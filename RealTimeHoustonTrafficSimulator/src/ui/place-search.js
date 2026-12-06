@@ -39,7 +39,29 @@ export function attachPlaceSearch(sel, opts = {}) {
     }
   };
   inp.addEventListener('input', apply);
+  /* free address/house search (OSM Nominatim) when the built-in list has no good match */
+  let remT = 0, remSeq = 0;
+  const visibleCount = () => { let n = 0; for (const o of sel.options) if (o.value && !o.hidden) n++; return n; };
+  const remote = (force) => {
+    if (typeof opts.remote !== 'function') return;
+    const q = inp.value.trim();
+    if (q.length < 4 || (!force && visibleCount() >= 3)) return;
+    const seq = ++remSeq;
+    inp.classList.add('busy');
+    Promise.resolve(opts.remote(q)).then((list) => {
+      if (seq !== remSeq || !list || !list.length) return;
+      let g = sel.querySelector('optgroup[data-remote]');
+      if (!g) { g = document.createElement('optgroup'); g.dataset.remote = '1'; g.label = 'Addresses & places (OpenStreetMap)'; sel.insertBefore(g, sel.firstChild); }
+      g.innerHTML = '';
+      for (const r of list) { const o = document.createElement('option'); o.value = r.id; o.textContent = r.label; g.appendChild(o); }
+      g.hidden = false;
+      if (force) { sel.value = list[0].id; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    }).catch(() => {}).finally(() => { if (seq === remSeq) inp.classList.remove('busy'); });
+  };
+  inp.addEventListener('input', () => { clearTimeout(remT); remT = setTimeout(() => remote(false), 750); });
   inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(remT); const first = [...sel.options].find((o) => o.value && !o.hidden);
+      if (first && visibleCount() < 3 && !/\d/.test(inp.value)) { sel.value = first.value; sel.dispatchEvent(new Event('change', { bubbles: true })); } else remote(true); return; }
     if (e.key === 'Escape') {
       inp.value = '';
       apply();
@@ -54,6 +76,8 @@ export function attachPlaceSearch(sel, opts = {}) {
       + '.placePick-q{width:100%;box-sizing:border-box;background:#241c16;border:1px solid rgba(224,122,46,.35);'
       + 'color:#f3ebe0;font:600 12.5px Overpass,system-ui,sans-serif;padding:9px 10px;border-radius:9px}'
       + '.placePick-q::placeholder{color:#8a7e70}'
+      + '.placePick-q.busy{background-image:linear-gradient(90deg,transparent,rgba(232,168,56,.25),transparent);background-size:200% 100%;animation:ppBusy 1s linear infinite}'
+      + '@keyframes ppBusy{from{background-position:200% 0}to{background-position:-200% 0}}'
       + '.placePick-q:focus{outline:none;border-color:rgba(232,168,56,.7);box-shadow:0 0 0 2px rgba(232,168,56,.15)}'
       + 'select.placePick-sel{max-height:min(220px,32vh);overflow:auto;margin-bottom:0}'
       + 'select.placePick-sel option:checked,select.placePick-sel option:hover{background:#e8a838;color:#1a1008}';

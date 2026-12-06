@@ -318,7 +318,8 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
       for (const [x, z, top, ang, w] of set.piers) {
         q.setFromAxisAngle(up, ang);
         const colH = Math.max(0.5, top - 1.2);
-        t.set(X(x), baseY, Z(z)); s.set(Math.min(2.2, w * 0.12) * k, colH * kv, 1.7 * k); m4.compose(t, q, s); im.setMatrixAt(j++, m4);
+        /* columns run 14 m below grade: hidden by flat ground, they reach the bottom of bayou cuts (houston-terrain) */
+        t.set(X(x), baseY - 14 * kv, Z(z)); s.set(Math.min(2.2, w * 0.12) * k, (colH + 14) * kv, 1.7 * k); m4.compose(t, q, s); im.setMatrixAt(j++, m4);
         t.set(X(x), baseY + colH * kv, Z(z)); s.set(w * 0.92 * k, 1.2 * kv, 2.0 * k); m4.compose(t, q, s); im.setMatrixAt(j++, m4);
       }
       im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere();

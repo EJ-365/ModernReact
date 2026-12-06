@@ -276,7 +276,9 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
   function lightSet(pts, color, rad, y) {
     if (!pts.length) return;
     const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0 });
-    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(rad, 6, 4), m, pts.length / 2);
+    const im = new THREE.InstancedMesh(new THREE.OctahedronGeometry(rad, 0), m, pts.length / 2);
+    /* opacity 0 by day: skip the draw entirely instead of shading ~35k invisible lamps */
+    Object.defineProperty(im, 'visible', { get: () => m.opacity > 0.01, set() {} });
     const o = new THREE.Object3D();
     for (let i = 0; i < pts.length; i += 2) { o.position.set(X(pts[i]), y * k, X(pts[i + 1])); o.updateMatrix(); im.setMatrixAt(i / 2, o.matrix); }
     root.add(im);

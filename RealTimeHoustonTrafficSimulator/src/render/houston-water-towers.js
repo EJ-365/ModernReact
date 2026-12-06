@@ -73,11 +73,11 @@ const at = (geo, x, y, z, sy = 1) => { if (sy !== 1) geo.scale(1, sy, 1); geo.tr
 /* geometry per design (metres, base at y=0): paint (instance-coloured), structure (concrete/steel), band (lettering) */
 function design(s) {
   if (s === 'composite') {
-    const paint = [at(new THREE.CylinderGeometry(13.5, 5.2, 8, 40, 1, true), 0, 35.2, 0), at(new THREE.CylinderGeometry(12.6, 13.6, 1.2, 40), 0, 43.8, 0),
-      at(new THREE.CylinderGeometry(1.4, 12.6, 2.4, 40), 0, 45.6, 0), at(new THREE.CircleGeometry(5.2, 24).rotateX(Math.PI / 2), 0, 31.2, 0)];
+    const paint = [at(new THREE.CylinderGeometry(13.5, 5.2, 8, 24, 1, true), 0, 35.2, 0), at(new THREE.CylinderGeometry(12.6, 13.6, 1.2, 24), 0, 43.8, 0),
+      at(new THREE.CylinderGeometry(1.4, 12.6, 2.4, 24), 0, 45.6, 0), at(new THREE.CircleGeometry(5.2, 24).rotateX(Math.PI / 2), 0, 31.2, 0)];
     const struct = [at(new THREE.CylinderGeometry(4.3, 5.0, 31, 28), 0, 15.5, 0), at(new THREE.CylinderGeometry(5.5, 5.5, 1.2, 28), 0, 31.0, 0),
       at(new THREE.BoxGeometry(2.4, 3.2, 0.4), 0, 1.6, 4.95)];
-    return { paint, struct, band: at(new THREE.CylinderGeometry(13.6, 13.6, 8.4, 56, 1, true), 0, 39.4, 0), top: 47.2, structCol: 0xb9b8b2 };
+    return { paint, struct, band: at(new THREE.CylinderGeometry(13.6, 13.6, 8.4, 28, 1, true), 0, 39.4, 0), top: 47.2, structCol: 0xb9b8b2 };
   }
   if (s === 'sphere') {
     const paint = [at(new THREE.CylinderGeometry(2.7, 6.2, 7, 24), 0, 3.5, 0), at(new THREE.CylinderGeometry(2.5, 2.7, 26, 24), 0, 20, 0),
@@ -85,8 +85,8 @@ function design(s) {
     const struct = [at(new THREE.BoxGeometry(2.2, 3, 0.4), 0, 1.5, 5.4), at(new THREE.CylinderGeometry(0.15, 0.15, 3, 6), 0, 51.9, 0)];
     return { paint, struct, band: at(new THREE.SphereGeometry(11.08, 56, 6, 0, Math.PI * 2, Math.PI * 0.36, Math.PI * 0.26), 0, 41, 0, 0.88), top: 53.4, structCol: 0x8b9096 };
   }
-  const paint = [at(new THREE.SphereGeometry(8, 32, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), 0, 28, 0, 0.6), at(new THREE.CylinderGeometry(0.8, 8.4, 4, 40), 0, 40, 0)];
-  const struct = [at(new THREE.CylinderGeometry(1.2, 1.2, 28, 12), 0, 14, 0), at(new THREE.CylinderGeometry(9, 9, 0.35, 40), 0, 28.2, 0)];
+  const paint = [at(new THREE.SphereGeometry(8, 24, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), 0, 28, 0, 0.6), at(new THREE.CylinderGeometry(0.8, 8.4, 4, 24), 0, 40, 0)];
+  const struct = [at(new THREE.CylinderGeometry(1.2, 1.2, 28, 12), 0, 14, 0), at(new THREE.CylinderGeometry(9, 9, 0.35, 24), 0, 28.2, 0)];
   for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
     const a = new THREE.Vector3(dx * 10, 0, dz * 10), b = new THREE.Vector3(dx * 5.4, 29, dz * 5.4), L = a.distanceTo(b);
     const leg = new THREE.CylinderGeometry(0.42, 0.6, L, 8); leg.translate(0, L / 2, 0);

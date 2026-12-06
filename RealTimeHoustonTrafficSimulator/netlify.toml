@@ -18,6 +18,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/adsbfi/*"
+  to = "https://opendata.adsb.fi/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/adsblol/*"
   to = "https://api.adsb.lol/:splat"
   status = 200

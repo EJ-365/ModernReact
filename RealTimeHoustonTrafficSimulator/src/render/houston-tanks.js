@@ -9,8 +9,8 @@ const SHELL = [0xeef0f1, 0xe4e6e8, 0xd5d8db, 0xc9cdd1, 0xe8e2d4, 0xd9d2c0, 0xb9b
 
 export function createHoustonTanks({ parent, baseY = 0, url = '/data/houston/tanks.json' }) {
   const root = new THREE.Group(); root.name = 'houston-tanks'; parent.add(root);
-  const shellG = new THREE.CylinderGeometry(1, 1, 1, 18, 1); shellG.translate(0, 0.5, 0);
-  const roofG = new THREE.ConeGeometry(1, 1, 18, 1); roofG.translate(0, 0.5, 0);
+  const shellG = new THREE.CylinderGeometry(1, 1, 1, 14, 1); shellG.translate(0, 0.5, 0);
+  const roofG = new THREE.ConeGeometry(1, 1, 14, 1); roofG.translate(0, 0.5, 0);
   const ready = fetch(url).then((r) => r.json()).then((d) => {
     const n = d.t.length;
     const shells = new THREE.InstancedMesh(shellG, new THREE.MeshLambertMaterial({ color: 0xffffff }), n);

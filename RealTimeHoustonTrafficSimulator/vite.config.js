@@ -133,6 +133,11 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api\/adsblol/, ""),
         },
+        "/api/adsbfi": {
+          target: "https://opendata.adsb.fi",
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/adsbfi/, ""),
+        },
         "/api/adsbdb": {
           target: "https://api.adsbdb.com",
           changeOrigin: true,

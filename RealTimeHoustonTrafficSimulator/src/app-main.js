@@ -16,6 +16,7 @@ import { createHoustonTraffic } from './render/houston-traffic.js';
 import { createHoustonAirports } from './render/houston-airports.js';
 import { createHoustonStreetlights } from './render/houston-streetlights.js';
 import { createHoustonTanks } from './render/houston-tanks.js';
+import { createHoustonTerrain } from './render/houston-terrain.js';
 import { createHoustonStadiums } from './render/houston-stadiums.js';
 import { createHoustonSignals } from './render/houston-signals.js';
 import { createHoustonPlaces } from './render/houston-places.js';
@@ -947,7 +948,7 @@ function patchFlightCardStats(el,f){
   const type=f.actype&&f.actype!=='—'?String(f.actype).toUpperCase():'';
   const isLive=f.kind==='live';
   const isBoard=f.kind==='board';
-  const srcTag=isLive?'Live ADS-B (airplanes.live)':(isBoard?'airplanes.live':'');
+  const srcTag=isLive?'Live ADS-B ('+((window.LIVE_FLIGHT_STATUS&&window.LIVE_FLIGHT_STATUS.src)||'airplanes.live')+')':(isBoard?'airplanes.live':'');
   const ph=el.querySelector('.fphase');
   if(ph){
     ph.className='fphase'+(phase.cls?' '+phase.cls:'');
@@ -1008,7 +1009,7 @@ function renderFlightCard(f){
   const posTxt=(lat!=null&&lon!=null)?(lat.toFixed(3)+'°, '+lon.toFixed(3)+'°'):'';
   const fr=flightVerifyUrl(f);
   const linkLab=flightLinkLabel(f);
-  const srcTag=isLive?'Live ADS-B (airplanes.live)':(isBoard?'airplanes.live':'');
+  const srcTag=isLive?'Live ADS-B ('+((window.LIVE_FLIGHT_STATUS&&window.LIVE_FLIGHT_STATUS.src)||'airplanes.live')+')':(isBoard?'airplanes.live':'');
   const fltNo=cs.main&&cs.main!=='—'?cs.main:'';
   const routeIcon=flightRouteIcon(f,phase);
   return '<div class="fhead"><div class="fcs">'+(fltNo||'—')+(cs.iata?'<small>'+cs.iata+'</small>':'')+'</div>'
@@ -1386,6 +1387,11 @@ if(!HTS_IS_AUS){
   };
 }
 ground.userData.baseColor=new THREE.Color(HTS_IS_AUS?0xb8d090:0xb4c890);
+/* real USGS 3DEP topography: bayou gullies, detention basins, reservoirs (houston-terrain.js) */
+const HTS_TERR=(!HTS_IS_AUS&&WS!==1&&!/[?&]flat\b/.test(location.search))?createHoustonTerrain({scene,groundMesh:ground}):null;
+window.HTS_TERRAIN=HTS_TERR;
+if(HTS_TERR){HTS_TERR.ready.then((i)=>i&&console.log('%cHouston terrain: '+i.source,'color:#9fd28a'));
+  setInterval(()=>HTS_TERR.update(cam.target.x,cam.target.z,cam.radius),HTS_PEEK?900:260);}
 /* Cinematic: soft shadows + env — skip in homepage peek (iframe FPS) */
 const htsCinematic=HTS_PEEK?null:createCinematic({renderer,scene,camera,sun,ground,isAus:HTS_IS_AUS,lowGpu:_lowGpu});
 window.HTS_CINEMATIC=htsCinematic;
@@ -1430,6 +1436,7 @@ const matLawn =new THREE.MeshLambertMaterial({color:HTS_IS_AUS?0x68a84a:0x4a7a3a
 const matScrub =new THREE.MeshLambertMaterial({color:HTS_IS_AUS?0x5a8a42:0x456038});
 const matPlaza =new THREE.MeshLambertMaterial({color:HTS_IS_AUS?0x5a9848:0x3a6832});
 for(const m of [matForest,matPark,matLawn,matScrub,matPlaza])m.userData.baseColor=m.color.clone();
+if(HTS_TERR){for(const m of [matForest,matPark,matLawn,matScrub,matPlaza])HTS_TERR.patch(m,'clip');for(const m of [matWater,matBayou,matLake])HTS_TERR.patch(m,'flat');}
 function blobShape(r,irr,n){
   const sh=new THREE.Shape();
   for(let i=0;i<=n;i++){const a=i/n*TAU;
@@ -4928,6 +4935,7 @@ window.FLIGHTS=[];
   function corsHost(url){return /^https?:\/\//.test(url)?url.split('/')[2]:'';}
   function corsBlocked(url){const h=corsHost(url);return !!h&&CORS_DEAD_HOSTS.has(h);}
   function noteCorsFail(){/* recorded centrally in fetchWithTimeout */}
+  const ADSB_COOLDOWN=new Map();
   async function fetchLiveAir(){
     /* Production: call public ADS-B hosts directly (CORS). Prefer airplanes.live —
        adsb.lol / OpenSky often 429 from shared Netlify egress IPs. */
@@ -4937,14 +4945,18 @@ window.FLIGHTS=[];
     const adHosts=[
       {src:'airplanes.live', direct:'https://api.airplanes.live'+pointPath, proxy:'/api/airplanes'+pointPath},
       {src:'adsb.lol', direct:'https://api.adsb.lol'+pointPath, proxy:'/api/adsblol'+pointPath},
+      {src:'adsb.fi', direct:'https://opendata.adsb.fi/api/v2/lat/'+METRO_LAT+'/lon/'+METRO_LNG+'/dist/'+radiusNm, proxy:'/api/adsbfi/api/v2/lat/'+METRO_LAT+'/lon/'+METRO_LNG+'/dist/'+radiusNm},
     ];
+    /* a feed that refuses us (403/429) is skipped for 10 min so the next free feed answers at once */
+    const now=Date.now();
     for(const h of adHosts){
+      if((ADSB_COOLDOWN.get(h.src)||0)>now)continue;
       try{
         const urls=local?[h.proxy,h.direct]:[h.direct,h.proxy];
         const j2=await tryJson(urls);
-        const rows=mapAdsbLol(j2&&j2.ac);
+        const rows=mapAdsbLol(j2&&(j2.ac||j2.aircraft));
         if(rows.length)return {src:h.src,rows};
-      }catch(e){}
+      }catch(e){ADSB_COOLDOWN.set(h.src,now+10*60*1000);}
     }
     const b=bbox();
     const qs='lamin='+b.lamin+'&lomin='+b.lomin+'&lamax='+b.lamax+'&lomax='+b.lomax;
@@ -7070,6 +7082,9 @@ function pickType(){let r=rand();for(const t of VEH_TYPES){if(r<t.p)return t;r-=
 const MPH=WS!==1?0.44704:0.338; /* world u/s per mph — WS!==1 is the metre-scale world, which runs real time (1 mph = 0.447 m/s) */
 const VS=1.28;        /* vehicle visual scale */
 const MAX_INST=HTS_PEEK?320:(_isWin?1700:2800);
+/* free GPU buffers/textures of a removed one-off group (incidents, floods, traps); without this every refresh leaked VRAM */
+function htsDispose(o){if(!o)return;try{o.traverse((q)=>{if(q.geometry&&q.geometry.dispose)q.geometry.dispose();const ms=Array.isArray(q.material)?q.material:q.material?[q.material]:[];
+  for(const m of ms){if(m._htsShared)continue;for(const k of ['map','emissiveMap','alphaMap'])if(m[k]&&m[k].dispose&&!m[k]._htsShared)m[k].dispose();m.dispose();}});}catch(_e){}}
 
 /* glasshouse texture: dark glass w/ pillars + light roofline */
 /* greenhouse texture: dark glass UPPER band, body-colored LOWER band
@@ -8980,6 +8995,7 @@ function forecastAt(offsetSec){
 }
 /* ---------------- camera (custom orbit) ---------------- */
 const cam={theta:-0.62,phi:0.86,radius:2300*WS,target:new THREE.Vector3(W(-120),0,60)};
+if(window.HTS_DEBUG)window.HTS_DEBUG.cam=cam;
 const camGoal={theta:cam.theta,phi:cam.phi,radius:cam.radius,target:cam.target.clone()};
 if(window.HTS_DEBUG){window.HTS_DEBUG.cam=cam;window.HTS_DEBUG.camGoal=camGoal;}
 /* World map (src/world): loaded on demand; returning drops the camera on the chosen spot */
@@ -9259,7 +9275,7 @@ function tryPickVehicle(e){
   if(!bodies.visible)return;
   const hits=_ray.intersectObject(bodies,false);
   if(hits.length&&hits[0].instanceId!=null&&hits[0].instanceId<bodies.count){
-    const v=vehRef[hits[0].instanceId];
+    const v=_simpleRef[hits[0].instanceId];
     if(v){follow=v;followPlane=null;document.getElementById('followChip').style.display='flex';}
   }
 }
@@ -11696,7 +11712,7 @@ function syncLiveIncidentMeshes(list){
   }
   for(const [guid,m] of liveIncidentMeshes){
     if(keep.has(guid))continue;
-    scene.remove(m.grp);
+    scene.remove(m.grp);htsDispose(m.grp);
     liveIncidentMeshes.delete(guid);
   }
 }
@@ -11735,7 +11751,7 @@ function updateIncidents(dt){
   for(let i=incidents.length-1;i>=0;i--){
     const inc=incidents[i];
     if(inc.t>=inc.dur){
-      scene.remove(inc.grp);
+      scene.remove(inc.grp);htsDispose(inc.grp);
       if(inc.el){inc.el.style.opacity=0;inc.el.style.transition='opacity .5s';const el=inc.el;setTimeout(()=>el.remove(),600);}
       incidents.splice(i,1);
     }
@@ -11825,7 +11841,7 @@ function updatePolice(dt){
     tr.red.opacity=(b?0.95:0.08)*fade;
     tr.blue.opacity=(b?0.08:0.95)*fade;
     if(tr.t>=tr.dur){
-      scene.remove(tr.grp);
+      scene.remove(tr.grp);htsDispose(tr.grp);
       const el=tr.el;el.style.opacity=0;el.style.transition='opacity .5s';
       setTimeout(()=>el.remove(),600);
       POLICE_TRAPS.splice(i,1);
@@ -11967,7 +11983,7 @@ function updateFloods(dt){
     f.waterMat.opacity=f.level*0.72;
     f.signMat.opacity=Math.min(1,f.level*2);
     if(f.draining&&f.level<=0){
-      scene.remove(f.grp);
+      scene.remove(f.grp);htsDispose(f.grp);
       const el=f.el;el.style.opacity=0;el.style.transition='opacity .5s';setTimeout(()=>el.remove(),600);
       floods.splice(i,1);
     }
@@ -13029,10 +13045,24 @@ const DT=(function(){const p={};for(const t of VEH_TYPES){const st=LOD_STYLE[t.i
     build:st.startsWith('h_')?()=>makeTrafficHeavy(st.slice(2)):()=>makeTourCar(0xffffff,st,false)};
   return createDetailedTraffic(scene,defs);})();
 const _lamp={h:0,t:0,hg:0,tg:0};
+/* distance LOD (metres from the camera): full detailed model up close, the light instanced body further out, nothing past
+   TRAFFIC_FAR (a 4.7 m car is under one pixel there). Hidden/detailed slots are compacted out of the simple meshes so the
+   GPU no longer runs ~1.4M zero-scaled vertices a frame. */
+const TRAFFIC_DET=1300,TRAFFIC_FAR=6500,TRAFFIC_WHEEL=450;
+const _keep=new Uint8Array(MAX_INST),_simpleRef=new Array(MAX_INST);
+function _compactInst(im,n,stride){const a=im.instanceMatrix.array,c=im.instanceColor?im.instanceColor.array:null;let j=0;
+  for(let i=0;i<n;i++){if(!_keep[i])continue;if(j!==i){a.copyWithin(j*16*stride,i*16*stride,(i+1)*16*stride);if(c)c.copyWithin(j*3*stride,i*3*stride,(i+1)*3*stride);}j++;}
+  im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;return j;}
 function detailedTraffic(n){
   DT.begin();
-  const nf=window._htsNightF||0;
-  for(let i=0;i<n;i++){const v=vehRef[i];if(!v||!v.type||v._px==null)continue;const st=LOD_STYLE[v.type.id];if(!st)continue;
+  const nf=window._htsNightF||0,cp=camera.position;
+  for(let i=0;i<n;i++){_keep[i]=1;const v=vehRef[i];if(!v||!v.type||v._px==null)continue;
+    const dx=v._px-cp.x,dy=v._py-cp.y,dz=v._pz-cp.z,d2=dx*dx+dy*dy+dz*dz;
+    if(d2>TRAFFIC_FAR*TRAFFIC_FAR&&v!==follow&&!v.police){_keep[i]=0;pools.setMatrixAt(i,_lodZero);extras.setMatrixAt(i,_lodZero);
+      if(v._rig>=0){rigWheels.setMatrixAt(v._rig,_lodZero);rigWheels.setMatrixAt(v._rig+1,_lodZero);}continue;}
+    if(d2>TRAFFIC_WHEEL*TRAFFIC_WHEEL)for(let w=0;w<4;w++)wheels.setMatrixAt(i*4+w,_lodZero);
+    const st=LOD_STYLE[v.type.id];if(!st)continue;
+    if(d2>TRAFFIC_DET*TRAFFIC_DET&&v!==follow)continue;
     const s=(LOD_LEN[st]?v.type.len/LOD_LEN[st]:1)*VS*(v._sc||1);
     _lodP.set(v._px,v._py,v._pz);_lodQ.setFromAxisAngle(_lodY,v._hd);_lodS.set(s,s,s);_lodM.compose(_lodP,_lodQ,_lodS);
     const nl=nf>0.18,lit=nl||v.drl;
@@ -13041,6 +13071,7 @@ function detailedTraffic(n){
     _lamp.hg=nl?0xffe4ae:v.drl?0x302c24:0;
     _lamp.tg=v.brake?(nl?0xff2410:0x801208):nl?0x8a1408:0;
     if(!DT.add(st,_lodM,v.police?0xf2f4f6:v.col,v.tcol,_lamp))continue;
+    _keep[i]=0;
     heads2.setMatrixAt(i,_lodZero);tails.setMatrixAt(i,_lodZero);
     bodies.setMatrixAt(i,_lodZero);cabs.setMatrixAt(i,_lodZero);
     for(let w=0;w<4;w++)wheels.setMatrixAt(i*4+w,_lodZero);
@@ -13049,6 +13080,9 @@ function detailedTraffic(n){
     else extras.setMatrixAt(i,_lodZero);
   }
   DT.end();
+  let j=0;for(let i=0;i<n;i++)if(_keep[i])_simpleRef[j++]=vehRef[i];
+  _compactInst(bodies,n,1);_compactInst(cabs,n,1);_compactInst(heads2,n,1);_compactInst(tails,n,1);_compactInst(wheels,n,4);
+  return j;
 }
 const _col=new THREE.Color();
 function drawVeh(idx,v,px,pz,deckY,fx,fz,heading,sc,detail){
@@ -13397,8 +13431,8 @@ function moveVehicles(dt,nightF){
       },dt,{cx:cam.target.x,cz:cam.target.z,r2:cullR*cullR});
     }
   }
-  detailedTraffic(idx);
-  bodies.count=idx;cabs.count=idx;
+  const simN=detailedTraffic(idx);
+  bodies.count=simN;cabs.count=simN;
   speedSum=renderedSpeedSum;totalVeh=renderedVeh;
   /* Soft fade only at very wide overview — freeways keep bright car lights */
   const lightZoom=cam.radius<(WS===1?2000:2200)?1:cam.radius>(WS===1?4200:4500)?0.15:
@@ -13409,7 +13443,7 @@ function moveVehicles(dt,nightF){
   if(cabs.instanceColor)cabs.instanceColor.needsUpdate=true;
   /* Night: always publish head/tail/pool instances — never zero them for FPS lite */
   if(nightLights||!vehLite){
-    heads2.count=idx;tails.count=idx;pools.count=idx;
+    heads2.count=simN;tails.count=simN;pools.count=idx;
     pools.instanceMatrix.needsUpdate=true;
     if(pools.instanceColor)pools.instanceColor.needsUpdate=true;
     heads2.instanceMatrix.needsUpdate=true;tails.instanceMatrix.needsUpdate=true;
@@ -13420,7 +13454,7 @@ function moveVehicles(dt,nightF){
   if(vehLite){
     wheels.count=0;extras.count=0;rigWheels.count=0;
   }else{
-    wheels.count=idx*4;extras.count=idx;rigWheels.count=idx?rigN:0;rigWheels.instanceMatrix.needsUpdate=true;
+    wheels.count=simN*4;extras.count=idx;rigWheels.count=idx?rigN:0;rigWheels.instanceMatrix.needsUpdate=true;
     extras.instanceMatrix.needsUpdate=true;
     if(extras.instanceColor)extras.instanceColor.needsUpdate=true;
     wheels.instanceMatrix.needsUpdate=true;
@@ -13823,6 +13857,7 @@ function updateWhereAmI(){
   else if(kind==='ic')roadTxt=road;
   else if(road)roadTxt='near '+road;
   else roadTxt='open country';
+  {const el=HTS_TERR&&HTS_TERR.elevationAt(cam.target.x,cam.target.z);if(el!=null&&kind!=='ic')roadTxt+=' · '+Math.round(el*3.2808)+' ft elev';}
   $('waRoad').textContent=roadTxt;
   const mLoc=$('mHudLocLabel');
   if(mLoc)mLoc.textContent=name||CITY_NAME;
@@ -14927,6 +14962,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
       detailRadius:HTS_PEEK?2800:(_isWin?4200:5200),
     });
     window.HTS_LAND2=land;
+    if(HTS_TERR){const M=land.materials;HTS_TERR.patch(M.land,'clip');HTS_TERR.patch(M.water,'flat');for(const k of ['crown','trunk','body','flat','roof'])HTS_TERR.patch(M[k],'inst');}
     if(!window.RWEDGE)window.RWEDGE=[];
     const ap=createHoustonAirports({parent:scene,k:1,liveryFor,nightMats:window.RWEDGE,
       planeTemplate:makeAirliner(0xff00ff,[0x00ff00,0x9aa2ab,0xff00ff,0x9aa2ab]),planeTemplates:Object.fromEntries(Object.keys(AIRLINER_TYPES).map((t)=>[t,makeAirliner(0xff00ff,[0x00ff00,0x9aa2ab,0xff00ff,0x9aa2ab],t)])),gaTemplate:makeProp(0x00ff00)});
@@ -14960,7 +14996,11 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
       window.HTS_ROUTE=createRoutePlanner({scene,cam,camGoal,geoToWorld,$,
         getTraffic:()=>window.HTS_TRAFFIC2,getRoads:()=>window.HTS_ROADS2,getUserGeo:()=>userGeo,nearRoad:(x,z,r)=>nearRoadFast(x,z,r),
         requestGeo,getCamViews:()=>CAM_VIEWS,
-        startTourDrive:(dest,o)=>{if(window.HTS_TOUR)HTS_TOUR.start('car','tour',dest,o);}});
+        startTourDrive:(dest,o)=>{if(window.HTS_TOUR)HTS_TOUR.start('car','tour',dest,o);},
+        /* any Houston-area address, house number, business or landmark — free OSM Nominatim, metro-bounded */
+        geocode:(q)=>fetchWithTimeout(nominatimHost()+'/search?format=jsonv2&limit=6&countrycodes=us&bounded=1&viewbox=-96.35,30.65,-94.35,28.9&q='+encodeURIComponent(q),{},9000)
+          .then((r)=>r.json()).then((L)=>(L||[]).map((e)=>{const w=geoToWorld(+e.lat,+e.lon);const parts=String(e.display_name||'').split(', ');
+            return {key:e.osm_type+e.osm_id,n:parts.slice(0,3).join(', '),x:w.x,z:w.z};}))});
       const signs=createHoustonSigns({parent:scene});
       window.HTS_SIGNS=signs;
       signs.ready.then(()=>setInterval(()=>signs.update(cam.target.x,cam.target.z,cam.radius),900))

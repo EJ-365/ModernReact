@@ -80,6 +80,10 @@ export const CITIES = {
     [44.965, -93.285, 44.988, -93.255], /* Downtown Minneapolis */
     [44.940, -93.105, 44.955, -93.085], /* Downtown St. Paul */
   ] },
+  elpaso: { origin: [31.7619, -106.485], max: 5000, tiles: [
+    [31.750, -106.500, 31.775, -106.470], /* Downtown / Union Plaza / Segundo Barrio */
+    [31.765, -106.515, 31.782, -106.495], /* UTEP / Sunset Heights */
+  ] },
   neworleans: { origin: [29.9511, -90.0715], max: 6000, tiles: [
     [29.940, -90.085, 29.962, -90.058], /* CBD / French Quarter / Superdome */
   ] },

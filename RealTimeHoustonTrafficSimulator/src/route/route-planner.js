@@ -40,7 +40,7 @@ function tubeFor(path, col, op, radScale) {
 export function createRoutePlanner({
   scene, cam, camGoal, geoToWorld, $,
   getTraffic, getRoads, getUserGeo, requestGeo,
-  getCamViews, startTourDrive,
+  getCamViews, startTourDrive, geocode = null,
 }) {
   const places = [];
   let placeId = 0;
@@ -72,9 +72,9 @@ export function createRoutePlanner({
   }
 
   fetch('/data/houston/places.json').then((r) => r.json()).then((d) => {
-    for (const [x, z, rk, n] of d.p || []) if (rk <= 2) {
-      push(rk <= 1 ? 'Cities & towns' : 'Neighbourhoods', n, x, z);
-    }
+    /* every OSM-named place in the metro: cities, suburbs, neighbourhoods, subdivisions and rural localities */
+    const G = ['Cities & towns', 'Cities & towns', 'Suburbs & communities', 'Neighbourhoods & subdivisions', 'Localities'];
+    for (const [x, z, rk, n] of d.p || []) push(G[Math.min(4, rk)], n, x, z);
     syncFromCamViews();
     fillSelects();
   }).catch(() => { syncFromCamViews(); fillSelects(); });
@@ -104,6 +104,10 @@ export function createRoutePlanner({
           : (gall ? gall.id : (places.find((p) => /downtown/i.test(p.n)) || places[0] || {}).id || 'cam');
       }
       attachPlaceSearch(sel, {
+        remote: geocode ? (q) => geocode(q).then((list) => list.map((r) => {
+          const id = 'g:' + r.key; if (!places.some((p) => p.id === id)) push('Addresses', r.n, r.x, r.z, id);
+          return { id, label: r.n };
+        })) : null,
         placeholder: id === 'routeFrom' ? 'Search from…' : 'Search destination…',
         ariaLabel: id === 'routeFrom' ? 'Search route from' : 'Search route to',
         size: 8,
