@@ -52,9 +52,23 @@ const DEST_BLURB = {
   'Hobby Airport (HOU)': 'Southwest’s Houston home field.',
   'Bush Intercontinental (IAH)': 'United hub — five terminals of traffic.',
 };
-const VIEWS = { car: [['chase', 'Chase'], ['driver', 'Driver'], ['side', 'Side'], ['top', 'Top'], ['orbit', 'Free look']],
-  plane: [['chase', 'Chase'], ['cockpit', 'Cockpit'], ['window', 'Window'], ['wing', 'Wing'], ['top', 'Top'], ['orbit', 'Free look']] };
-const CAR_STYLES = [['sedan', 'Sedan'], ['suv', 'SUV'], ['pickup', 'Pickup'], ['coupe', 'Coupe'], ['van', 'Van'], ['sport', 'Sports car'], ['super', 'Supercar'], ['moto', 'Motorbike']];
+const VIEWS = { car: [['chase', 'Chase'], ['driver', 'Driver'], ['side', 'Side'], ['top', 'Top'], ['orbit', 'Free look'], ['drone', 'Drone follow']],
+  plane: [['chase', 'Chase'], ['cockpit', 'Cockpit'], ['window', 'Window'], ['wing', 'Wing'], ['top', 'Top'], ['orbit', 'Free look'], ['drone', 'Drone follow']] };
+/* Drone follow (experimental): [label, distance, height, angle off the tail, orbit rad/s, fov]; a new shot every 9 s, the drone glides between them */
+const DRONE_SHOTS = [['Close chase', 8, 3, 0, 0, 55], ['High follow', 40, 24, 0, 0, 50], ['Orbit', 20, 7, 0, 0.35, 55], ['Side flyby', 14, 2.2, Math.PI / 2, 0, 45],
+  ['Front reveal', 18, 4, Math.PI, 0, 45], ['Top-down', 0.6, 75, 0, 0, 55], ['Wide aerial', 110, 70, 0.6, 0, 42]];
+function droneLabel(n) {
+  let el = document.getElementById('droneTag');
+  if (!el && !n) return;
+  if (!el) {
+    el = document.createElement('div'); el.id = 'droneTag';
+    el.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:60;padding:5px 12px;border-radius:14px;background:rgba(20,14,10,.72);color:#f3ebe0;font:700 12px Overpass,system-ui,sans-serif;letter-spacing:.06em;pointer-events:none;border:1px solid rgba(232,168,56,.45)';
+    document.body.appendChild(el);
+  }
+  el.textContent = n ? 'DRONE · ' + n.toUpperCase() + '  (press the view again to turn off)' : '';
+  el.style.display = n ? '' : 'none';
+}
+const CAR_STYLES = [['sedan', 'Sedan'], ['suv', 'SUV'], ['pickup', 'Pickup'], ['coupe', 'Coupe'], ['van', 'Van'], ['ev', 'EV sedan'], ['hatch', 'Hatchback'], ['muscle', 'Muscle car'], ['cyber', 'Electric truck'], ['sport', 'Sports car'], ['super', 'Supercar'], ['moto', 'Motorbike']];
 const PLANE_STYLES = [['prop', 'Cessna'], ['jet', 'Jet'], ['heli', 'Helicopter'], ['fighter', 'F-16 fighter'], ['b2', 'B-2 Spirit'], ['c130', 'C-130 Hercules']];
 /* tour aircraft picker: [id, name, family]; family drives physics/cockpit/audio, id picks the airliner model */
 const AIRCRAFT = [['b737', 'Boeing 737-800', 'jet'], ['b747', 'Boeing 747-8', 'jet'], ['b777', 'Boeing 777-300ER', 'jet'], ['b787', 'Boeing 787-9 Dreamliner', 'jet'],
@@ -71,7 +85,10 @@ const WHEEL_COLORS = [0xc8ccd0, 0x1a1c1f, 0x4a5058, 0xc9a23a, 0x8a5a2b, 0xf2f2f2
 const CAR_COLORS = [0xb3202a, 0x1e4d8c, 0x22262c, 0xe8e8ea, 0xd4a017, 0x2f7a4a, 0x6b3d8c, 0xc45a2a, 0x14a3a3, 0x5bb8ff, 0xd94f8a, 0x8cc63f, 0x9aa3ad, 0x6e1f2b];
 /* accent palette (cheat-line, tail, nose, engines); -1 = none */
 const PLANE_ACCENTS = [0xc23a2c, 0x5bb8ff, 0x2b5ea8, 0x1b2a4a, 0xd9a441, 0xe6c34a, 0xf3f4f6, 0x9aa3ad, 0x1a1c22, 0x1a6b4a, 0xff7a1a, 0xd94f8a, 0x5a2d7a, 0x14a3a3];
-const PLANE_COLORS = [0xc23a2c, 0x2b5ea8, 0xf3f4f6, 0xd9a441, 0x1a6b4a, 0x5a2d7a, 0x9aa3ad, 0x1a1c22, 0x14a3a3, 0xff7a1a, 0x5bb8ff, 0xd94f8a, 0x1b2a4a]; /* one white; silver instead of a second off-white */
+const PLANE_COLORS = [0xc23a2c, 0x2b5ea8, 0xf3f4f6, 0xd9a441, 0x1a6b4a, 0x5a2d7a, 0x9aa3ad, 0x1a1c22, 0x14a3a3, 0xff7a1a, 0x5bb8ff, 0xd94f8a, 0x1b2a4a, 0xf2d21b]; /* one white; silver instead of a second off-white */
+/* airline livery presets [name, body, accent] — carriers you see at IAH and Hobby */
+const LIVERIES = [['United', 0xf3f4f6, 0x1b2a4a], ['Southwest', 0x2b5ea8, 0xe6c34a], ['American', 0x9aa3ad, 0xc23a2c], ['Delta', 0xf3f4f6, 0xc23a2c],
+  ['Spirit', 0xf2d21b, 0x1a1c22], ['Frontier', 0xf3f4f6, 0x1a6b4a], ['Alaska', 0xf3f4f6, 0x14a3a3], ['Qatar', 0xf3f4f6, 0x5a2d7a], ['KLM', 0x5bb8ff, 0xf3f4f6], ['Emirates', 0xf3f4f6, 0xc23a2c]];
 const PREF_KEY = 'hts-tour-veh';
 function loadPrefs() {
   try {
@@ -82,6 +99,7 @@ function loadPrefs() {
       wheelColor: WHEEL_COLORS.includes(+j.wheelColor) ? +j.wheelColor : WHEEL_COLORS[0],
       planeColor: PLANE_COLORS.includes(+j.planeColor) ? +j.planeColor : PLANE_COLORS[0],
       planeAccent: PLANE_ACCENTS.includes(+j.planeAccent) ? +j.planeAccent : -1,
+      planeTail: (+j.planeTail >= 1 && +j.planeTail <= 10) ? +j.planeTail : 0,
       planeStyle: PLANE_STYLES.some((s) => s[0] === j.planeStyle) ? j.planeStyle : 'prop',
       jetModel: AIRCRAFT.some((a) => a[0] === j.jetModel && a[2] === 'jet') ? j.jetModel : 'b737',
       hudX: Number.isFinite(+j.hudX) ? +j.hudX : null,
@@ -198,7 +216,7 @@ export function makeTourCar(color, style, detail = true, rimCol = null) {
     const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m);
     me.position.set(x, y, z); me.rotation.set(rx, ry, rz); g.add(me); return me;
   };
-  const pick = style === 'pickup', coupe = style === 'coupe' || style === 'sport' || style === 'super', sporty = style === 'sport' || style === 'super';
+  const pick = style === 'pickup', coupe = style === 'coupe' || style === 'muscle' || style === 'sport' || style === 'super', sporty = style === 'sport' || style === 'super';
   /* side-profile stations (m): nose/tail overhang, ground clearance, beltline, hood/trunk height, windscreen base, roof front/back,
      rear-window base, roof height, width, axle positions and wheel radius — based on real sedans, SUVs, pickups, vans and GT/supercars */
   const PS = {
@@ -208,6 +226,11 @@ export function makeTourCar(color, style, detail = true, rimCol = null) {
     coupe: { Lf: 2.25, Lr: 2.2, gc: 0.15, belt: 0.86, hood: 0.76, trunk: 0.88, wsB: 0.75, rf: -0.05, rb: -0.75, rwB: -1.55, roof: 1.32, W: 1.86, zF: 1.36, zR: -1.33, r: 0.34 },
     van: { Lf: 2.55, Lr: 2.55, gc: 0.22, belt: 1.15, hood: 1.02, trunk: 1.9, wsB: 1.6, rf: 1.0, rb: -2.42, rwB: -2.5, roof: 2.1, W: 2.0, zF: 1.75, zR: -1.6, r: 0.38 },
     sport: { Lf: 2.3, Lr: 2.2, gc: 0.12, belt: 0.8, hood: 0.66, trunk: 0.84, wsB: 0.95, rf: 0.05, rb: -0.55, rwB: -1.6, roof: 1.18, W: 1.98, zF: 1.38, zR: -1.38, r: 0.36 },
+    /* 2020s shapes: fastback EV sedan (Model 3 / Ioniq 6), hot hatch (Golf / Civic), muscle car (Mustang / Camaro), wedge electric truck (Cybertruck) */
+    ev: { Lf: 2.3, Lr: 2.37, gc: 0.14, belt: 0.88, hood: 0.72, trunk: 0.9, wsB: 1.05, rf: 0.1, rb: -0.9, rwB: -1.85, roof: 1.44, W: 1.85, zF: 1.44, zR: -1.44, r: 0.34 },
+    hatch: { Lf: 2.0, Lr: 2.15, gc: 0.15, belt: 0.92, hood: 0.82, trunk: 1.0, wsB: 0.85, rf: 0.15, rb: -1.7, rwB: -1.95, roof: 1.46, W: 1.79, zF: 1.32, zR: -1.32, r: 0.32 },
+    muscle: { Lf: 2.4, Lr: 2.38, gc: 0.13, belt: 0.86, hood: 0.82, trunk: 0.9, wsB: 0.7, rf: -0.15, rb: -0.8, rwB: -1.7, roof: 1.38, W: 1.92, zF: 1.36, zR: -1.36, r: 0.36 },
+    cyber: { Lf: 2.85, Lr: 2.85, gc: 0.3, belt: 1.15, hood: 1.1, trunk: 1.15, wsB: 0.9, rf: 0.3, rb: -0.5, rwB: -2.4, roof: 1.9, W: 2.03, zF: 1.9, zR: -1.9, r: 0.44 },
     super: { Lf: 2.35, Lr: 2.3, gc: 0.1, belt: 0.74, hood: 0.54, trunk: 0.84, wsB: 1.15, rf: 0.2, rb: -0.4, rwB: -1.9, roof: 1.12, W: 2.05, zF: 1.45, zR: -1.4, r: 0.36 },
   };
   const P = PS[style] || PS.sedan, { Lf, Lr, gc, belt, hood, trunk, wsB, rf, rb, rwB, roof, W, zF, zR, r } = P, ar = r + 0.12;
@@ -380,7 +403,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   const music = createTourMusic();
   const S = { mode: null, kind: 'car', view: 'chase', speedX: 1, obj: null, p: new THREE.Vector3(), hd: 0, v: 0, pitch: 0, roll: 0,
     route: null, s: 0, dest: null, phase: '', keys: {}, info: '', roadName: '', hudT: 0, orbitR: 900, runways: null, cruise: 0, odo: 0, yawRate: 0, th0: 0, ph0: 1, limit: 0, sm: null,
-    carColor: prefs.carColor, carStyle: prefs.carStyle, wheelColor: prefs.wheelColor, planeColor: prefs.planeColor, planeAccent: prefs.planeAccent, planeStyle: prefs.planeStyle, jetModel: prefs.jetModel, acClass: 'prop',
+    carColor: prefs.carColor, carStyle: prefs.carStyle, wheelColor: prefs.wheelColor, planeColor: prefs.planeColor, planeAccent: prefs.planeAccent, planeTail: prefs.planeTail || 0, planeStyle: prefs.planeStyle, jetModel: prefs.jetModel, acClass: 'prop',
     soundOn: prefs.soundOn !== false, soundVol: Number.isFinite(prefs.soundVol) ? prefs.soundVol : 0.45,
     radioOn: prefs.radioOn !== false, musicOn: !!prefs.musicOn };
   const dests = [];
@@ -1069,14 +1092,14 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       S.soundOn = !S.soundOn; audio.setMuted(!S.soundOn); persistVeh(); renderHud(); e.preventDefault(); return;
     }
-    if (/^Digit[1-5]$/.test(e.code)) { const v = VIEWS[S.kind][+e.code.slice(5) - 1]; if (v) setView(v[0]); return; }
+    if (/^Digit[1-7]$/.test(e.code)) { const v = VIEWS[S.kind][+e.code.slice(5) - 1]; if (v) setView(v[0]); return; }
     if (S.mode === 'free' && FREE_KEYS.has(e.code)) { S.keys[e.code] = true; e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   addEventListener('keyup', (e) => { S.keys[e.code] = false; }, true);
   const key = (...c) => c.some((k) => S.keys[k]);
 
   function persistVeh() {
-    prefs.carColor = S.carColor; prefs.carStyle = S.carStyle; prefs.wheelColor = S.wheelColor; prefs.planeColor = S.planeColor; prefs.planeAccent = S.planeAccent; prefs.planeStyle = S.planeStyle; prefs.jetModel = S.jetModel;
+    prefs.carColor = S.carColor; prefs.carStyle = S.carStyle; prefs.wheelColor = S.wheelColor; prefs.planeColor = S.planeColor; prefs.planeAccent = S.planeAccent; prefs.planeTail = S.planeTail || 0; prefs.planeStyle = S.planeStyle; prefs.jetModel = S.jetModel;
     prefs.soundOn = S.soundOn; prefs.soundVol = S.soundVol;
     prefs.radioOn = S.radioOn; prefs.musicOn = S.musicOn;
     savePrefs(prefs);
@@ -1146,7 +1169,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       const heli = S.planeStyle === 'heli' && typeof makeHeli === 'function';
       const mil = /^(fighter|c130|b2)$/.test(S.planeStyle) && typeof makeMil === 'function';
       const acc = S.planeAccent >= 0 ? S.planeAccent : null;
-      S.obj = jet ? makeJet(S.planeColor, acc, S.jetModel) : heli ? makeHeli(S.planeColor, acc, S.heliModel) : mil ? makeMil(S.planeStyle, S.planeColor, acc) : makePlane(S.planeColor, acc);
+      S.obj = jet ? makeJet(S.planeColor, acc, S.jetModel, S.planeTail || 0) : heli ? makeHeli(S.planeColor, acc, S.heliModel) : mil ? makeMil(S.planeStyle, S.planeColor, acc) : makePlane(S.planeColor, acc);
       S.acClass = (jet || mil) ? 'jet' : 'prop';
       S.obj.scale.setScalar(jet ? 0.55 : 1);
       S._gearK = null; S._pwr = null; animGear(gearWanted(), 1e3);
@@ -1182,7 +1205,9 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     const accs = S.kind === 'car' ? (S.carStyle === 'moto' ? '' : '<span style="flex-basis:100%;height:0"></span><span style="color:#8a96a3">Wheels</span>'
       + WHEEL_COLORS.map((c) => '<button type="button" class="sw' + (S.wheelColor === c ? ' on' : '') + '" data-whl="' + c + '" style="background:#' + c.toString(16).padStart(6, '0') + '" title="Wheel colour"></button>').join('')) : '<span style="flex-basis:100%;height:0"></span><span style="color:#8a96a3">Accent</span>'
       + '<button type="button" class="sw none' + (S.planeAccent < 0 ? ' on' : '') + '" data-acc="-1" title="No accent — one solid colour"></button>'
-      + PLANE_ACCENTS.map((c) => '<button type="button" class="sw' + (S.planeAccent === c ? ' on' : '') + '" data-acc="' + c + '" style="background:#' + c.toString(16).padStart(6, '0') + '" title="Accent: stripe, tail, nose, engines"></button>').join('');
+      + PLANE_ACCENTS.map((c) => '<button type="button" class="sw' + (S.planeAccent === c ? ' on' : '') + '" data-acc="' + c + '" style="background:#' + c.toString(16).padStart(6, '0') + '" title="Accent: stripe, tail, nose, engines"></button>').join('')
+      + '<span style="flex-basis:100%;height:0"></span><span style="color:#8a96a3">Airline</span>'
+      + LIVERIES.map(([n, b, a], i) => '<button type="button" class="' + (S.planeTail === i + 1 ? 'on' : '') + '" data-liv="' + i + '" style="font-size:11px;padding:2px 6px" title="' + n + ' livery">' + n + '</button>').join('');
     hud.innerHTML = '<div class="tt"><span><span class="drag" title="Drag panel">⠿</span><span id="tourTitle"></span></span>'
       + '<span class="acts"><button type="button" class="hide" data-hide="1" title="Hide panel (H)">Hide</button>'
       + '<button type="button" class="x" data-exit="1">Exit (Esc)</button></span></div>'
@@ -1280,15 +1305,20 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     }));
     hud.querySelectorAll('[data-col]').forEach((b) => b.addEventListener('click', () => {
       const c = +b.getAttribute('data-col');
-      if (S.kind === 'car') S.carColor = c; else S.planeColor = c;
+      if (S.kind === 'car') S.carColor = c; else { S.planeColor = c; S.planeTail = 0; }
       persistVeh(); spawnVehicle(); renderHud();
     }));
     hud.querySelectorAll('[data-whl]').forEach((b) => b.addEventListener('click', () => {
       S.wheelColor = +b.getAttribute('data-whl');
       persistVeh(); spawnVehicle(); renderHud();
     }));
+    hud.querySelectorAll('[data-liv]').forEach((b) => b.addEventListener('click', () => {
+      const L = LIVERIES[+b.getAttribute('data-liv')]; if (!L) return;
+      S.planeColor = L[1]; S.planeAccent = L[2]; S.planeTail = +b.getAttribute('data-liv') + 1;
+      persistVeh(); spawnVehicle(); renderHud();
+    }));
     hud.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => {
-      S.planeAccent = +b.getAttribute('data-acc');
+      S.planeAccent = +b.getAttribute('data-acc'); S.planeTail = 0;
       persistVeh(); spawnVehicle(); renderHud();
     }));
   }
@@ -1340,6 +1370,8 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     }
   }
   function setView(v) {
+    if (v === 'drone' && S.view === 'drone') v = 'chase'; /* Drone follow toggles */
+    if (v !== 'drone') { droneLabel(null); S.droneP = null; S.droneT0 = 0; S.droneIdx = -1; }
     S.view = v; renderHud();
     window._followOff = { x: 0, z: 0 };
     const car = S.kind === 'car';
@@ -1466,7 +1498,7 @@ function icRealLeft(x, z, t) {
     clearEscorts();
     S.escorts = [];
     if (S.kind === 'car' && S.route && S.route.length > 4) {
-      const styles = ['sedan', 'suv', 'pickup', 'coupe'];
+      const styles = ['sedan', 'suv', 'pickup', 'coupe', 'ev', 'hatch', 'muscle'];
       const offsets = _isWin ? [48, -55] : [48, 95, -55, -120];
       for (let i = 0; i < offsets.length; i++) {
         const mesh = makeTourCar(CAR_COLORS[(i + 2) % CAR_COLORS.length], styles[i % styles.length], false);
@@ -1854,6 +1886,7 @@ function icRealLeft(x, z, t) {
   function stop() {
     if (crashSim) crashSim.clear();
     S.mode = null; S.hudHid = false; clearObj(); clearGround();
+    droneLabel(null); S.droneP = null; S.droneT0 = 0; S.droneIdx = -1;
     { const T = getTraffic && getTraffic(); if (T && T.setEgo) T.setEgo(null); }
     { const AP3 = window.HTS_AIRPORTS2; if (AP3 && AP3.clearTaxiLane) AP3.clearTaxiLane(); }
     audio.stop();
@@ -2584,6 +2617,18 @@ function icRealLeft(x, z, t) {
       camera.up.set(0, 1, 0).applyQuaternion(ob.quaternion);
       fov = 55;
       near = 0.1;
+    } else if (S.view === 'drone') {
+      if (ob) ob.visible = true;
+      const k = car ? 1 : 4, t = performance.now() / 1000;
+      if (!S.droneT0) S.droneT0 = t;
+      const idx = Math.floor((t - S.droneT0) / 9) % DRONE_SHOTS.length, sh = DRONE_SHOTS[idx];
+      if (idx !== S.droneIdx) { S.droneIdx = idx; droneLabel(sh[0]); }
+      const a = hdv + Math.PI + sh[3] + (sh[4] ? (t - S.droneT0) * sh[4] : 0);
+      const want = v3.set(S.p.x + Math.sin(a) * sh[1] * k, S.p.y + sh[2] * k + Math.sin(t * 1.3) * 0.25 * k, S.p.z + Math.cos(a) * sh[1] * k);
+      if (!S.droneP) S.droneP = want.clone(); else S.droneP.lerp(want, 1 - Math.exp(-Math.min(dt, 0.1) * 1.8));
+      camera.position.copy(S.droneP);
+      look.set(S.p.x + fx * 4 * k, S.p.y + k, S.p.z + fz * 4 * k);
+      fov = sh[5]; near = 0.3;
     } else if (S.view === 'side' || S.view === 'wing') {
       if (ob) ob.visible = true;
       const d = car ? 4.6 : ((ob && ob.userData.sideD) || 15);

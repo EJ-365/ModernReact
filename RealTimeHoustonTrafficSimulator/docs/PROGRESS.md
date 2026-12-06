@@ -1,7 +1,20 @@
 # Progress log — Live Traffic Simulator
 
 **Author:** Ejay Gabriel  
-**Current build:** **v10.127.0** — real USGS Houston topography (bayou gullies, basins, reservoirs), leak fixes for long sessions, traffic distance LOD, whole-metro route planner with address search, 4-feed live ADS-B fallback
+**Current build:** **v10.129.0** — airline tail art, 2020s cars in road traffic, reshaped Airbus noses, self-healing music list
+
+### v10.129.0
+- **Airline tail designs** painted in the fin shader (one shared program, no textures): United globe, Southwest bands, American flag stripes, Delta two-tone, Spirit, Frontier, Alaska swoosh, Qatar emblem, KLM crown band, Emirates UAE flag. Used by the tour plane's airline buttons and by live ADS-B airliners whose callsign matches (UAL, SWA, AAL/ENY, DAL, NKS, FFT, ASA, QTR, KLM, UAE).
+- **New cars on the roads:** EV fastbacks, hatchbacks, muscle cars and electric trucks now drive in traffic (about 11% of cars) using the same instanced detailed models; freeways mix them in too.
+- **Airbus noses** are rounder-but-tapered with a lower radome instead of a blunt dome (A220/A320/A321/A330/A350/A380).
+- **Music:** removed "A Holly Jolly Christmas" (YouTube blocks it from embedding); added Pump It and Old Town Road (Remix). Any video YouTube refuses to embed (errors 100/101/150/153) is now skipped and remembered, so it drops out of the list on that device.
+
+### v10.128.0
+- **Drone Follow (experimental, optional):** new last view button in the driving/flying HUD (key 6 in a car, 7 in a plane). The drone glides between seven shots every 9 s — close chase, high follow, orbit, side flyby, front reveal, top-down, wide aerial — and shows the current shot at the top. Click the view (or press its key) again to turn it off and return to Chase; it also resets on Exit.
+- **Fireworks** (`src/render/fireworks.js`): pooled additive particles (one draw call, no per-frame allocation, hidden when idle). Shells rise on a gold spark trail and burst at 120–220 m into peony, chrysanthemum (trailing stars), gold willow, ring, crossette and glitter shells; stars follow gravity and air drag and cool from their metal-salt colour to an orange ember. Booms arrive at the speed of sound. Panel button "Fireworks show" fires a 75 s show with finale at the nearest real site (Discovery Green, Eleanor Tinsley Park, Kemah Boardwalk, Sugar Land Town Square, The Woodlands Waterway); auto shows at night Dec 20 – Jan 1 and July 4.
+- **Today's cars:** EV fastback sedan (Model 3 / Ioniq 6), hatchback (Golf / Civic), muscle car (Mustang / Camaro) and electric wedge truck (Cybertruck) body profiles; tour cars now pick from them too.
+- **Planes:** one-click airline liveries for carriers at IAH/HOU (United, Southwest, American, Delta, Spirit, Frontier, Alaska, Qatar, KLM, Emirates).
+- **Music:** new Christmas genre with 14 tracks (Last Christmas, All I Want for Christmas Is You, Jingle Bell Rock, Rockin' Around the Christmas Tree, Feliz Navidad, Santa Tell Me, Mistletoe, Wonderful Christmastime, Happy Xmas, Snowman, Holly Jolly Christmas, Do They Know It's Christmas?, Most Wonderful Time of the Year, Merry Christmas Everyone).
 
 ### v10.127.0
 - **Real Houston topography** (`src/render/houston-terrain.js`): USGS 3DEP bare-earth elevation (free AWS/Mapzen Terrain Tiles, z13 ≈ 17 m) baked by `scripts/fetch-terrain-tiles.py` + `scripts/bake-terrain.py` into `public/data/houston/terrain/` (40 m relief texture + 400 m absolute elevation). Bayou gullies (Buffalo, Brays, White Oak, Sims, Greens, Hunting, Cypress, Spring Creek), detention basins, reservoirs and the Ship Channel are now cut 1–16 m into the coastal plain with sloped, shaded banks. Every at-grade road is masked flat so traffic and streets keep their grades, while bridges span the cuts and their piers reach the gully floor. GPU-only: a camera-following 16 km near-ground grid (50 m cells), plus land cover, water ribbons, trees and houses displaced in the vertex shader; the grid hides above ~32 km altitude. `?flat` turns it off.

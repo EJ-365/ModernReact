@@ -17,6 +17,7 @@ import { createHoustonAirports } from './render/houston-airports.js';
 import { createHoustonStreetlights } from './render/houston-streetlights.js';
 import { createHoustonTanks } from './render/houston-tanks.js';
 import { createHoustonTerrain } from './render/houston-terrain.js';
+import { createFireworks } from './render/fireworks.js';
 import { createHoustonStadiums } from './render/houston-stadiums.js';
 import { createHoustonSignals } from './render/houston-signals.js';
 import { createHoustonPlaces } from './render/houston-places.js';
@@ -1390,6 +1391,9 @@ ground.userData.baseColor=new THREE.Color(HTS_IS_AUS?0xb8d090:0xb4c890);
 /* real USGS 3DEP topography: bayou gullies, detention basins, reservoirs (houston-terrain.js) */
 const HTS_TERR=(!HTS_IS_AUS&&WS!==1&&!/[?&]flat\b/.test(location.search))?createHoustonTerrain({scene,groundMesh:ground}):null;
 window.HTS_TERRAIN=HTS_TERR;
+/* realistic aerial fireworks (render/fireworks.js): panel button + auto at night over the holidays */
+const HTS_FW=(!HTS_IS_AUS&&WS!==1)?createFireworks({scene,camera,geoToWorld,getTarget:()=>cam.target,scale:UNITS_PER_MILE/1609.34,panel:document.getElementById('panel')}):null;
+window.HTS_FIREWORKS=HTS_FW;
 if(HTS_TERR){HTS_TERR.ready.then((i)=>i&&console.log('%cHouston terrain: '+i.source,'color:#9fd28a'));
   setInterval(()=>HTS_TERR.update(cam.target.x,cam.target.z,cam.radius),HTS_PEEK?900:260);}
 /* Cinematic: soft shadows + env — skip in homepage peek (iframe FPS) */
@@ -4097,7 +4101,36 @@ function airlinerTypeFor(actype,seed){
   const r=((seed|0)*2654435761>>>0)%100;
   return r<35?'b737':r<65?'a320':r<75?'b787':r<85?'b777':r<92?'a350':r<96?'b747':'a380';
 }
-function makeAirliner(finCol,liv,type){
+/* airline tail art painted in the fin shader (no textures, one shared program): 1 United globe, 2 Southwest bands, 3 American flag,
+   4 Delta two-tone, 5 Spirit, 6 Frontier, 7 Alaska swoosh, 8 Qatar emblem, 9 KLM crown band, 10 Emirates UAE flag */
+const TAIL_GLSL=`vec3 tL(vec3 c){return pow(c,vec3(2.2));}
+vec3 tailCol(vec3 base){
+  float v=clamp(vTailP.y/uTailH,0.0,1.0),le=mix(uTail.x,uTail.y,v),cw=mix(uTail.z,uTail.w,v),u=clamp((le-vTailP.z)/cw,0.0,1.0);
+  int id=int(uTailId+0.5); vec3 col=base;
+  if(id==1){col=tL(vec3(0.04,0.13,0.36));vec2 q=vec2((u-0.55)*1.6,v-0.5);float r=length(q);
+    if(r<0.3){float lat=abs(fract(q.y*9.0+0.5)-0.5),lon=abs(fract(q.x/max(0.05,sqrt(max(0.0,0.09-q.y*q.y)))*2.0+0.5)-0.5);col=(lat<0.12||lon<0.1)?tL(vec3(0.85,0.9,0.97)):tL(vec3(0.12,0.36,0.78));}}
+  else if(id==2){col=tL(vec3(0.18,0.3,0.7));float d=u*0.9-v;if(d>0.15&&d<0.32)col=tL(vec3(0.83,0.17,0.12));else if(d>=0.32&&d<0.45)col=tL(vec3(0.99,0.73,0.07));}
+  else if(id==3){col=u<0.38?tL(vec3(0.04,0.2,0.5)):(mod(floor((u-0.38)*12.0),2.0)<1.0?tL(vec3(0.78,0.1,0.15)):tL(vec3(0.95,0.95,0.97)));}
+  else if(id==4){col=(v>0.5+(0.5-u)*0.35)?tL(vec3(0.78,0.06,0.18)):tL(vec3(0.48,0.04,0.1));}
+  else if(id==5){col=tL(vec3(1.0,0.82,0.0));if(abs(v-0.45-u*0.15)<0.07)col=tL(vec3(0.08));}
+  else if(id==6){col=tL(vec3(0.1,0.48,0.23));if(length(vec2((u-0.5)*1.4,v-0.55))<0.2)col=tL(vec3(0.95,0.96,0.97));}
+  else if(id==7){col=tL(vec3(0.0,0.17,0.34));float w=v-(0.18+0.45*u*u);if(abs(w)<0.05)col=tL(vec3(0.0,0.62,0.69));else if(w>0.05&&w<0.09)col=tL(vec3(0.45,0.75,0.2));}
+  else if(id==8){col=tL(vec3(0.36,0.02,0.2));float e=length(vec2((u-0.5)*1.5,(v-0.55)*1.6));if(e<0.2&&e>0.12)col=tL(vec3(0.95,0.95,0.96));}
+  else if(id==9){col=tL(vec3(0.0,0.63,0.87));if(abs(v-0.62)<0.03||length(vec2((u-0.5)*1.4,v-0.78))<0.06)col=tL(vec3(0.97,0.98,1.0));}
+  else if(id==10){col=u<0.24?tL(vec3(0.85,0.1,0.13)):(v>0.66?tL(vec3(0.0,0.48,0.24)):(v>0.33?tL(vec3(0.97)):tL(vec3(0.05))));}
+  return col;
+}`;
+const TAIL_BY_ICAO={UAL:1,SWA:2,AAL:3,ENY:3,DAL:4,NKS:5,FFT:6,ASA:7,QTR:8,KLM:9,UAE:10};
+function tailDesign(m,id,le0,leT,cr,ct,fh){
+  m.onBeforeCompile=(sh)=>{
+    sh.uniforms.uTail={value:new THREE.Vector4(le0,leT,cr,ct)};sh.uniforms.uTailH={value:fh};sh.uniforms.uTailId={value:id};
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vTailP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvTailP=position;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vTailP;uniform vec4 uTail;uniform float uTailH;uniform float uTailId;\n'+TAIL_GLSL)
+      .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=tailCol(diffuseColor.rgb);');
+  };
+  m.customProgramCacheKey=()=>'hts-tail';
+}
+function makeAirliner(finCol,liv,type,tail=0){
   if(type==='conc')return makeConcorde(finCol,liv);
   const T=AIRLINER_TYPES[type]||AIRLINER_TYPES.b737;
   const g=new THREE.Group();
@@ -4196,6 +4229,7 @@ function makeAirliner(finCol,liv,type){
     }
   }
   /* swept, tapered fin (span built along x, stood up on the fuselage) */
+  if(tail)tailDesign(finM,tail,fLe0,fLeT,crF,ctF,fh);
   {const fg=wingSurf([{x:0,y:0,le:fLe0,te:fLe0-crF,th:crF*0.11},{x:fh,y:0,le:fLeT,te:fLeT-ctF,th:ctF*0.1}],1,true);fg.rotateZ(Math.PI/2);add(fg,finM,0,fy0,0);}
   /* passenger windows — shared mats (batched below); A380 gets two decks, 747 an upper-deck row on the hump */
   const winGlass=new THREE.MeshLambertMaterial({color:0x5a82a0,transparent:true,opacity:0.55,depthWrite:false});
@@ -4278,7 +4312,8 @@ function tailConeGeo(R,L,Y,yc,z0){
   return g;
 }
 function noseProf(u,R,boeing){
-  const pw=boeing?2.1:2.8,ex=boeing?0.56:0.5,dr=boeing?0.3:0.16;
+  /* Airbus: round but tapered nose with a slightly lower radome (A320/A350 side views), not a blunt dome */
+  const pw=boeing?2.1:2.35,ex=boeing?0.56:0.6,dr=boeing?0.3:0.24;
   return {r:R*Math.pow(Math.max(0,1-Math.pow(u,pw)),ex),dy:-dr*R*u*u};
 }
 function loftGeo(st,z0,z1,t0,t1,g=0,nz=40,nt=20){
@@ -4364,11 +4399,11 @@ function makeConcorde(finCol,liv){
   batchStaticChildren(g,{cell:1e6});
   return g;
 }
-function tourJet(c,a,type){
+function tourJet(c,a,type,tail=0){
   if(type==='conc')return makeConcorde(c,[c,c,a==null?c:a,c]);
   /* tour jet: main colour everywhere; optional accent paints fin, winglets, engines, a cheat-line and a nose crown */
   if(a==null)return makeAirliner(c,[c,c,c,c],type);
-  const g=makeAirliner(c,[c,c,a,a],type),D=g.userData.dims;
+  const g=makeAirliner(c,[c,c,a,a],type,tail),D=g.userData.dims;
   const m=new THREE.MeshLambertMaterial({color:a});
   for(const sd of [1,-1]){const st=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.42*D.R/2.35,D.Lc*1.03),m);st.position.set(sd*(D.R+0.01),D.yc+0.02,0.5);g.add(st);}
   return g;
@@ -5276,7 +5311,7 @@ window.FLIGHTS=[];
     let m;
     if(cls==='heli')m=makeHeli(HELI_COLS[seed%HELI_COLS.length],actype);
     else if(cls==='prop')m=makeProp(PROP_COLS[seed%PROP_COLS.length]);
-    else m=makeAirliner(FIN_COLS[seed%FIN_COLS.length],liveryFor(cs,seed),airlinerTypeFor(actype,seed));
+    else m=makeAirliner(FIN_COLS[seed%FIN_COLS.length],liveryFor(cs,seed),airlinerTypeFor(actype,seed),TAIL_BY_ICAO[String(cs||'').slice(0,3).toUpperCase()]||0);
     scene.add(m);
     /* keep real livery colours at range instead of washing out to haze blue */
     m.traverse((o)=>{if(o.isMesh&&o.material&&!o.material.transparent)o.material.fog=false;});
@@ -7056,7 +7091,7 @@ window.updateRail=function(dt){
 })();
 /* ---------------- vehicles ---------------- */
 const VEH_TYPES=[
- {id:'car',   w:2.3,h:1.42,len:4.8, wr:0.42, ffk:1.0,  p:0.35},
+ {id:'car',   w:2.3,h:1.42,len:4.8, wr:0.42, ffk:1.0,  p:0.24},
  {id:'sport', w:2.35,h:1.2,len:4.6, wr:0.43, ffk:1.08, p:0.03},  /* low sports coupes */
  {id:'suv',   w:2.5,h:1.85,len:5.2, wr:0.48, ffk:1.0,  p:0.12},
  {id:'pickup',w:2.5,h:1.95,len:5.9, wr:0.50, ffk:1.0,  p:0.14},  /* it's Texas */
@@ -7068,6 +7103,11 @@ const VEH_TYPES=[
  {id:'moto',  w:1.0,h:1.5, len:2.3, wr:0.36, ffk:1.08, p:0.09},
  {id:'scooter',w:0.85,h:1.35,len:1.9,wr:0.32, ffk:0.95, p:0.035},
  {id:'bike',  w:0.55,h:1.55,len:1.7, wr:0.28, ffk:0.55, p:0.02}, /* road cyclists in traffic */
+ /* 2020s body styles (same models as the drivable tour cars) */
+ {id:'ev',    w:2.3,h:1.44,len:4.7, wr:0.42, ffk:1.02, p:0.05},  /* Model 3 / Ioniq 6 fastbacks */
+ {id:'hatch', w:2.25,h:1.46,len:4.3, wr:0.40, ffk:1.0,  p:0.03},  /* Golf / Civic hatch */
+ {id:'muscle',w:2.35,h:1.36,len:4.8, wr:0.44, ffk:1.06, p:0.015}, /* Mustang / Camaro */
+ {id:'cyber', w:2.5,h:1.9, len:5.7, wr:0.50, ffk:1.0,  p:0.015}, /* Cybertruck */
 ];
 /* real-world paint mix: ~25% white, 22% black, 18% grey, 14% silver, 9% blue, 8% red, rest earth tones */
 const VEH_COLORS=(function(){const mix=[[25,[0xf2f3f5,0xe8e8ea,0xfafafa,0xdedfe0]],[22,[0x111215,0x17181c,0x1c1e22,0x22252b]],
@@ -7077,6 +7117,7 @@ const VEH_COLORS=(function(){const mix=[[25,[0xf2f3f5,0xe8e8ea,0xfafafa,0xdedfe0
 const TRAILER_COLS=[0xe9eaec,0xdadde0,0xc4c8cc,0xd8d2c4];
 const TAXI_YELLOW=0xf5c542;
 const SPORT_COLS=[0xc8141c,0xe8e8ea,0x111215,0xf2c200,0x1d4fb8,0xe86a10,0x2a8a4a,0xb9bec4];
+const FWY_CARS=['car','sport','suv','ev','hatch'].map((id)=>VEH_TYPES.find((t)=>t.id===id));
 function pickType(){let r=rand();for(const t of VEH_TYPES){if(r<t.p)return t;r-=t.p;}return VEH_TYPES[0];}
 
 const MPH=WS!==1?0.44704:0.338; /* world u/s per mph — WS!==1 is the metre-scale world, which runs real time (1 mph = 0.447 m/s) */
@@ -7210,7 +7251,7 @@ function makeVehicle(road,s,speedMph){
   /* keep big rigs off surface streets; bikes/scooters prefer arterials */
   if((road.def.arterial||road.def.surface)&&t.len>9)t=VEH_TYPES[0];
   if(!(road.def.arterial||road.def.surface)&&(t.id==='bike'||t.id==='scooter')&&rand()<0.7){
-    t=VEH_TYPES[Math.floor(rand()*3)]; /* freeways: mostly cars */
+    t=FWY_CARS[Math.floor(rand()*FWY_CARS.length)]; /* freeways: mostly cars */
   }
   const ff=road.def.ff||60;
   const v0=speedMph!=null?speedMph*MPH:(6+rand()*8);
@@ -13037,8 +13078,8 @@ function tryMerge(dir,li,lane,i,v){
 }
 /* every car, SUV, pickup, van, taxi, sports car, bus, box truck and 18-wheeler is drawn with its detailed model
    (instanced per type and material); motorbikes/bikes keep their own instanced shapes */
-const LOD_STYLE={car:'sedan',taxi:'sedan',sport:'sport',suv:'suv',pickup:'pickup',van:'van',bus:'h_bus',box:'h_box',semi:'h_semi'};
-const LOD_LEN={sedan:4.7,suv:4.8,pickup:5.5,van:5.1,sport:4.5};
+const LOD_STYLE={car:'sedan',taxi:'sedan',sport:'sport',suv:'suv',pickup:'pickup',van:'van',bus:'h_bus',box:'h_box',semi:'h_semi',ev:'ev',hatch:'hatch',muscle:'muscle',cyber:'cyber'};
+const LOD_LEN={sedan:4.7,suv:4.8,pickup:5.5,van:5.1,sport:4.5,ev:4.67,hatch:4.15,muscle:4.78,cyber:5.7};
 const _lodZero=new THREE.Matrix4().makeScale(0,0,0),_lodM=new THREE.Matrix4(),_lodQ=new THREE.Quaternion(),_lodP=new THREE.Vector3(),_lodS=new THREE.Vector3(),_lodY=new THREE.Vector3(0,1,0);
 const DT=(function(){const p={};for(const t of VEH_TYPES){const st=LOD_STYLE[t.id];if(st)p[st]=(p[st]||0)+t.p;}
   const defs={};for(const st in p)defs[st]={cap:Math.min(MAX_INST,Math.ceil(MAX_INST*p[st]*2.2)+48),
@@ -14894,6 +14935,7 @@ function frame(now){
       HTS_OSM_CITY.update(camera);
   }
   if(!window.HTS_WORLD_ACTIVE)updateRose(document.getElementById('rose')); /* after tours move the camera */
+  if(HTS_FW){try{HTS_FW.update(dt,nightF);}catch(e){if(!window._fwErr){window._fwErr=1;console.warn('[HTS] fireworks',e);}}}
   /* Always paint the frame first — HUD/API errors must never blank the canvas */
   if(htsCull){try{htsCull.update(scene.fog?scene.fog.far:42000*WS);}catch(e){if(!window._cullErr){window._cullErr=1;console.warn('[HTS] cull',e);}}}
   if(window.HTS_CINEMATIC&&HTS_CINEMATIC.update){
@@ -14991,7 +15033,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
       }).catch(()=>{});
       window.HTS_TOUR=createTour({scene,camera,cam,camGoal,geoToWorld,$,
         getTraffic:()=>window.HTS_TRAFFIC2,getRoads:()=>window.HTS_ROADS2,
-        airports:()=>AIRPORTS.map((a)=>({code:a.code,x:a.x,z:a.z})),makePlane:makeProp,makeJet:(c,a,t)=>tourJet(c,a,t),makeHeli:makeTourHeli,makeMil:makeMilitary,
+        airports:()=>AIRPORTS.map((a)=>({code:a.code,x:a.x,z:a.z})),makePlane:makeProp,makeJet:(c,a,t,tl)=>tourJet(c,a,t,tl),makeHeli:makeTourHeli,makeMil:makeMilitary,
         stopFollow:()=>stopFollow(),isFollowing:()=>!!(followPlane||follow),getUserGeo:()=>userGeo,nearRoad:(x,z,r)=>nearRoadFast(x,z,r)});
       window.HTS_ROUTE=createRoutePlanner({scene,cam,camGoal,geoToWorld,$,
         getTraffic:()=>window.HTS_TRAFFIC2,getRoads:()=>window.HTS_ROADS2,getUserGeo:()=>userGeo,nearRoad:(x,z,r)=>nearRoadFast(x,z,r),

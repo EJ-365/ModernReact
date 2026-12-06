@@ -684,9 +684,20 @@ const TRACKS = [
   /* Nov 2026 request pack — skip dupes via ALL id-set */
   { g: 'rock', id: 'd020hcWA_Wg', title: 'Clocks', a: 'Coldplay' },
   { g: 'classics', id: 'OMOGaugKpzs', title: 'Every Breath You Take', a: 'The Police' },
-  { g: 'pop', id: 'E8gmARGvPlI', title: 'Last Christmas', a: 'Wham!' },
-  { g: 'pop', id: 'aAkMkVFwAoo', title: 'All I Want for Christmas Is You', a: 'Mariah Carey' },
-  { g: 'pop', id: 'ZeyHl1tQeaQ', title: 'Merry Christmas Everyone', a: 'Shakin\' Stevens' },
+  { g: 'christmas', id: 'E8gmARGvPlI', title: 'Last Christmas', a: 'Wham!' },
+  { g: 'christmas', id: 'aAkMkVFwAoo', title: 'All I Want for Christmas Is You', a: 'Mariah Carey' },
+  { g: 'christmas', id: 'ZeyHl1tQeaQ', title: 'Merry Christmas Everyone', a: 'Shakin\' Stevens' },
+  /* Dec 2026 Christmas pack (YouTube oEmbed-verified) */
+  { g: 'christmas', id: 'itcMLwMEeMQ', title: 'Jingle Bell Rock', a: 'Bobby Helms' },
+  { g: 'christmas', id: '1qYz7rfgLWE', title: "Rockin' Around the Christmas Tree", a: 'Brenda Lee' },
+  { g: 'christmas', id: 'nlR0MkrRklg', title: 'Santa Tell Me', a: 'Ariana Grande' },
+  { g: 'christmas', id: 'N8NcQzMQN_U', title: 'Feliz Navidad', a: 'José Feliciano' },
+  { g: 'christmas', id: 'LUjn3RpkcKY', title: 'Mistletoe', a: 'Justin Bieber' },
+  { g: 'christmas', id: 'yN4Uu0OlmTg', title: 'Happy Xmas (War Is Over)', a: 'John & Yoko, Plastic Ono Band' },
+  { g: 'christmas', id: '94Ye-3C1FC8', title: 'Wonderful Christmastime', a: 'Paul McCartney' },
+  { g: 'christmas', id: 'gset79KMmt0', title: 'Snowman', a: 'Sia' },
+  { g: 'christmas', id: 'bjQzJAKxTrE', title: "Do They Know It's Christmas?", a: 'Band Aid' },
+  { g: 'christmas', id: 'AN_R4pR1hck', title: "It's the Most Wonderful Time of the Year", a: 'Andy Williams' },
   { g: 'pop', id: 'yKNxeF4KMsY', title: 'Yellow', a: 'Coldplay' },
   { g: 'pop', id: 'ko70cExuzZM', title: 'The Fate of Ophelia', a: 'Taylor Swift' },
   { g: 'hiphop', id: 'CTFtOOh47oo', title: 'Unforgettable', a: 'French Montana ft. Swae Lee' },
@@ -1271,7 +1282,19 @@ const TRACKS = [
   { g: 'afrobeat', id: 'DR5dPcoIjOQ', title: 'Motigbana (Jaiye vibe alt)', a: 'Olamide' },
   /* —— User list Hong Kong vibe —— */
   { g: 'pop', id: 'RtXRW5XJys8', title: 'Hong Kong', a: 'The Weeknd' },
+  { g: 'pop', id: 'ZaI2IlHwmgQ', title: 'Pump It', a: 'The Black Eyed Peas' },
+  { g: 'country', id: 'w2Ov5jzm3j8', title: 'Old Town Road (Remix)', a: 'Lil Nas X ft. Billy Ray Cyrus' },
 ];
+/* videos YouTube refused to embed on this device (error 100/101/150) are remembered and dropped from the list */
+const YT_BAD_KEY = 'hts-yt-bad';
+function ytBad() { try { return new Set(JSON.parse(localStorage.getItem(YT_BAD_KEY) || '[]')); } catch (e) { return new Set(); } }
+function markYtBad(id) {
+  if (!id) return;
+  const b = ytBad(); b.add(id);
+  try { localStorage.setItem(YT_BAD_KEY, JSON.stringify([...b].slice(-300))); } catch (e) { /* ignore */ }
+  for (let i = TRACKS.length - 1; i >= 0; i--) if (TRACKS[i].id === id) TRACKS.splice(i, 1);
+}
+{ const b = ytBad(); for (let i = TRACKS.length - 1; i >= 0; i--) if (b.has(TRACKS[i].id)) TRACKS.splice(i, 1); }
 
 const ALL = (() => {
   const seen = new Set(), out = [];
@@ -1322,7 +1345,7 @@ function searchTracks(q, limit) {
   return scored.slice(0, lim);
 }
 
-const GENRES = [['all', 'All'], ['pop', 'Pop'], ['hiphop', 'Hip-hop / Rap'], ['rock', 'Rock'], ['electronic', 'Electronic'], ['latin', 'Latin'], ['afrobeat', 'Afrobeat'], ['gospel', 'Gospel'], ['country', 'Country'], ['soul', 'Soul / R&B'], ['classics', 'Classics'], ['movies', 'Movie soundtracks']];
+const GENRES = [['all', 'All'], ['pop', 'Pop'], ['hiphop', 'Hip-hop / Rap'], ['rock', 'Rock'], ['electronic', 'Electronic'], ['latin', 'Latin'], ['afrobeat', 'Afrobeat'], ['gospel', 'Gospel'], ['country', 'Country'], ['soul', 'Soul / R&B'], ['classics', 'Classics'], ['movies', 'Movie soundtracks'], ['christmas', 'Christmas']];
 const BED = { bpm: 110, root: 110, pattern: [1, 0, 0.5, 0, 1, 0, 0.35, 0.2], wave: 'triangle' };
 
 const POS_KEY = 'hts-tour-yt-pos';
@@ -2108,8 +2131,9 @@ export function createTourMusic() {
             resolve(player);
           },
           onStateChange: onPlayerState,
-          onError: () => {
+          onError: (ev) => {
             ytOk = false;
+            if (ev && [100, 101, 150, 153].includes(ev.data)) { try { markYtBad(player && player.getVideoData && player.getVideoData().video_id); } catch (e) { /* ignore */ } }
             try { if (player && player.stopVideo) player.stopVideo(); } catch (e) { /* ignore */ }
             startBed();
             syncFoot();
