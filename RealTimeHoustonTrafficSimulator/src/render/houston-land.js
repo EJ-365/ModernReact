@@ -322,11 +322,9 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
   }
 
   const yieldIf = async (st) => { if (performance.now() - st.t > slice) { await new Promise((r) => setTimeout(r, 0)); st.t = performance.now(); } };
-  const MAX_TREES = 3600, MAX_HOUSES = 4800;
+  const MAX_TREES = 3600, MAX_HOUSES = 3600;
   const TREE_SCALE = 1;
-  const HOUSE_STEP = 11; /* Houston lots run tight: ~11-15 m frontage in the big master-planned
-    subdivisions (Bridgeland, Cinco Ranch, Sienna, First Colony) and the inner-Loop townhouse rows,
-    so lots step closer together than the old sparse 14 m + jitter did */
+  const HOUSE_STEP = 14; /* typical Houston suburban lot frontage ~15-20 m */
 
   /** Base layer: land-use polygons, water, bayous, rail. Cheap; kept for the whole 12 km ring. */
   async function buildTile(key) {
@@ -436,16 +434,16 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
       const free = (x, z) => { for (const ox of [-6, 0, 6]) for (const oz of [-6, 0, 6]) if (occ.has(ck(Math.floor((x + ox) / cell), Math.floor((z + oz) / cell)))) return false; return true; };
       outer: for (const r of (lr && lr.roads) || []) {
         if (r.h !== 'residential' && r.h !== 'living_street' && r.h !== 'unclassified') continue;
-        const p = r.p, setback = r.w / 2 + 16;
+        const p = r.p, setback = r.w / 2 + 18;
         let acc = 6 + rnd() * 8;
         for (let i = 2; i < p.length; i += 2) {
           const ax = p[i - 2], az = p[i - 1], dx = p[i] - ax, dz = p[i + 1] - az, L = Math.hypot(dx, dz);
           if (L < 1) continue;
           const ux = dx / L, uz = dz / L, ang = Math.atan2(ux, uz);
-          for (; acc < L - 6; acc += HOUSE_STEP + rnd() * 4) {
+          for (; acc < L - 6; acc += HOUSE_STEP + rnd() * 6) {
             for (const sd of [-1, 1]) {
               const x = ax + ux * acc - uz * setback * sd, z = az + uz * acc + ux * setback * sd;
-              if (rnd() < 0.015 || t.block.hit(x, z) || !free(x, z) || inField(x, z) || (window.HTS_HOUSE_EXCL && window.HTS_HOUSE_EXCL(X(x), X(z)))) continue;
+              if (rnd() < 0.04 || t.block.hit(x, z) || !free(x, z) || inField(x, z) || (window.HTS_HOUSE_EXCL && window.HTS_HOUSE_EXCL(X(x), X(z)))) continue;
               const w = 11 + rnd() * 5, dep = 12 + rnd() * 6, h = rnd() < 0.25 ? 6.8 + rnd() * 1.4 : 3.6 + rnd() * 1.2;
               /* also test the live Houston road network (freeways/arterials/ramps streamed by the road renderer) */
               if (!clearLot(x, z, w, dep, ang) || (window.HTS_ROAD_NEAR && window.HTS_ROAD_NEAR(X(x), X(z), X(Math.max(w, dep) * 0.6) - X(0)))) continue;
@@ -508,8 +506,7 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
       lastCam = [camX, camZ];
       const moving = moved > 120 * k;
       const mx = (camX - offset) / k + offset, mz = (camZ - offset) / k + offset, T = index.tile;
-      const showDetail = camDist < 16000 * k; /* keep houses/trees on screen from tour altitude;
-        at the old 9000 gate the whole detail layer vanished and the metro read as empty plots */
+      const showDetail = camDist < 9000 * k;
       const dist = (key) => { const [ax, az] = key.split('_').map(Number); return Math.hypot((ax + 0.5) * T - mx, (az + 0.5) * T - mz); };
       /* detail: show/hide, drop far ones, build at most one nearby per tick */
       let nextDetail = null;

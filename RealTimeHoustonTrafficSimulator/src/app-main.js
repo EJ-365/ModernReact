@@ -530,12 +530,6 @@ function isBoardFlightCurrent(f){
   if(eta&&eta>=now-30*60000&&eta<=now+12*3600000)return true;
   if(etd&&etd>=now-4*3600000&&etd<=now+8*3600000)return true;
   if(/en route|airborne|departed|taxi|approach|landing|scheduled|filed/.test(st))return true;
-  /* Board rows are rebuilt from the live ADS-B map every 10 s, so an airborne
-     live flight is current by definition even though ADS-B carries no
-     schedule times or status text for the checks above. Without this, every
-     reconstructed board row was filtered out and the board rendered empty
-     while its header still counted the rows. */
-  if(f.kind==='live'&&!f.onGround)return true;
   return false;
 }
 function acFullName(t){
@@ -14297,22 +14291,21 @@ window.renderAirportBoard=function(force){
   if(!force&&window._boardRenderKey===key)return;
   window._boardRenderKey=key;
   const rows=(pack&&pack[ui.kind])||[];
-  const show=rows.filter(f=>isBoardFlightCurrent(f)).slice(0,14);
   const aptInfoN=aptInfo(ui.apt);
   if(src){
     const st=window.HOUSTON_BOARD_STATUS||{};
     const age=pack&&pack.at?Math.max(0,Math.round((Date.now()-pack.at)/60000)):null;
     const ageTxt=age==null?'':(age===0?' · just now':(' · '+age+'m ago'));
-    if(show.length){
+    if(rows.length){
       src.style.color='#7fd6a0';
-      src.textContent='· live ADS-B · '+ui.apt+' '+ui.kind+' · '+show.length+ageTxt;
+      src.textContent='· live ADS-B · '+ui.apt+' '+ui.kind+' · '+rows.length+ageTxt;
     }
     else if(st.ok){src.style.color='#ffb400';src.textContent='· '+ui.apt+' '+ui.kind+' · no flights';}
     else{src.style.color='#ffb400';src.textContent='· '+(st.err||'loading…');}
   }
   if(empty){
-    empty.style.display=show.length?'none':'block';
-    if(!show.length){
+    empty.style.display=rows.length?'none':'block';
+    if(!rows.length){
       const err=(pack&&pack.err)||(window.HOUSTON_BOARD_STATUS&&HOUSTON_BOARD_STATUS.err)||'';
       if(err){
         empty.textContent=err;
@@ -14322,6 +14315,7 @@ window.renderAirportBoard=function(force){
     }
   }
   el.innerHTML='';
+  const show=rows.filter(f=>isBoardFlightCurrent(f)).slice(0,14);
   for(const f of show){
     const route=resolveFlightAirports(f);
     const other=ui.kind==='departures'?route.arr:route.dep;
@@ -15016,7 +15010,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
     const land=createHoustonLand({
       parent:scene,k:1,
       radius:HTS_PEEK?7000:(_isWin?10000:12000),
-      detailRadius:HTS_PEEK?2800:(_isWin?5800:7200),
+      detailRadius:HTS_PEEK?2800:(_isWin?4200:5200),
     });
     window.HTS_LAND2=land;
     if(HTS_TERR){const M=land.materials;HTS_TERR.patch(M.land,'clip');HTS_TERR.patch(M.water,'flat');for(const k of ['crown','trunk','body','flat','roof'])HTS_TERR.patch(M[k],'inst');}
