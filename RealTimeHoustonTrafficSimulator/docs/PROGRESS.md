@@ -1,7 +1,28 @@
 # Progress log — Live Traffic Simulator
 
 **Author:** Ejay Gabriel  
-**Current build:** **v10.129.0** — airline tail art, 2020s cars in road traffic, reshaped Airbus noses, self-healing music list
+**Current build:** **v10.132.0** — lawn-textured Houston land cover (no more pale beige suburbs), fuller north-Houston pines, Photo mode (P / Shift+P saves a PNG)
+
+### v10.132.0
+- **Suburb ground fixed:** big OSM land-cover polygons (residential, farm, parks…) were flat untextured colour, so whole subdivisions in The Woodlands, Spring and Cypress washed out to pale beige in the sun. Land cover now carries a shared world-mapped lawn texture (mowed mottling, clumps, dry patches) tinted by the class colour, and residential / farm tones are greener. One 256 px texture, no extra draw calls.
+- **Pines:** fuller two-tier loblolly crowns in the north-Houston pine belt.
+- **Photo mode:** press **P** to hide every panel for a clean cinematic view, **Shift+P** (or *Save PNG*) downloads the current frame; Esc / P exits. Hint added to the on-map controls line.
+
+### v10.131.0
+- **Local news restored:** the news function now pulls free RSS from KHOU 11, KPRC 2, ABC13, FOX 26 and Houston Public Media (plus Google News), dedupes and interleaves them, and the app keeps the last good headlines for up to 12 h instead of showing "unavailable". Netlify, Vercel-style `api/` and the Vite dev/preview proxy all share one implementation.
+- **Live data health panel removed** (not requested); feeds still report their source in their own cards.
+- **Headlights:** longer (58 m) and wider (18 m) warm low-beam footprint with a soft falloff, single wider SpotLight — no ray.
+- **North Houston pine belt:** loblolly pines (tall bare trunk, two-tier crown) blend in from Aldine/Greenspoint to ~75 % of trees in Spring, Kingwood and The Woodlands. Same instanced draw path, shared crown material.
+- **Water:** bayous are silty olive-brown with low reflection, lakes/reservoirs and Galveston Bay a muddy green-grey — closer to how Houston water actually looks from the air.
+
+### v10.130.0
+- **Street signs across Houston:** speed-limit signs along major roads (limits from road class), stop signs at minor/local intersections, green street-name blades, freeway exit guide signs and route shields, and "Welcome to …" city-limit signs for 35+ suburbs (Katy, Sugar Land, Pearland, The Woodlands, Kingwood, Pasadena, Baytown, League City, Friendswood, Missouri City, Humble, Tomball, Cypress, Conroe, Bellaire, West U and more). Signs follow the tour car, use cached materials + instanced poles, glow under headlights at night, and are capped near the camera.
+- **Tour-car headlights rebuilt:** the narrow "ray" is gone. One shared soft low-beam footprint on the road, small lens glare sprites and a single centred SpotLight (was several lights) — looks like real low beams and is cheaper.
+- **Lane discipline:** traffic lane changes now ease in over ~2–3 s with a rate-limited lateral move and the car body yaws into the change; freeway cars keep right after passing when the gap allows. Lane-change and keep-right counters exposed in `HOUSTON_TRAFFIC.stats`.
+- **Overpasses & interchanges:** elevated decks get under-deck girder lines, and piers are now multi-column bents (1–3 round columns by deck width) — all instanced, no extra draw calls per pier.
+- **Live data health panel** (Live tab) — removed again in v10.131.0.
+- **Drive-time fix:** off-peak TranStar corridor times (e.g. US-290 at 22 min, I-10 East at 17 min) were being thrown away by a too-strict sanity floor and replaced with modelled times; live TranStar times are now accepted down to a physical floor.
+- **Music:** added Boulevard of Broken Dreams plus 30 more (Green Day, White Stripes, ELO, Journey, Eagles, Oasis, AC/DC, Guns N' Roses, System Of A Down, Gorillaz, RHCP, R.E.M., Santana, Coolio, Jimmy Eat World, Counting Crows, The Strokes, My Chemical Romance, WALK THE MOON…). The whole existing library is kept — nothing removed.
 
 ### v10.129.0
 - **Airline tail designs** painted in the fin shader (one shared program, no textures): United globe, Southwest bands, American flag stripes, Delta two-tone, Spirit, Frontier, Alaska swoosh, Qatar emblem, KLM crown band, Emirates UAE flag. Used by the tour plane's airline buttons and by live ADS-B airliners whose callsign matches (UAL, SWA, AAL/ENY, DAL, NKS, FFT, ASA, QTR, KLM, UAE).

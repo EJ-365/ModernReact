@@ -40,11 +40,13 @@ export function corridorAbsMinMinutes(c) {
  * @param {number} mins
  * @returns {number|null}
  */
-export function saneCorridorMinutes(c, mins) {
+export function saneCorridorMinutes(c, mins, live = false) {
   const usual = c.typMin || c.baseMin || c.realMi || 20;
   if (!(mins > 0)) return null;
   const abs = corridorAbsMinMinutes(c);
-  const lo = Math.max(abs, c.minMin != null ? c.minMin : Math.round(usual * 0.72));
+  let lo = Math.max(abs, c.minMin != null ? c.minMin : Math.round(usual * 0.72));
+  /* live TranStar segment times can legitimately beat the modelled floor off-peak */
+  if (live) lo = Math.max(6, Math.round(lo * 0.6));
   const hi = c.maxMin != null ? c.maxMin : Math.round(usual * 2.6);
   if (mins < lo || mins > hi) return null;
   return Math.round(mins);

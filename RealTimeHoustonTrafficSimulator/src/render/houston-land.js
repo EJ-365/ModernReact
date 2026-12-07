@@ -9,11 +9,11 @@
 import * as THREE from 'three';
 
 const LAND = {
-  residential: { c: 0x8f9c7a, y: 0.05 }, commercial: { c: 0xa9a59c, y: 0.05 }, industrial: { c: 0x9d988c, y: 0.05 },
-  farm: { c: 0x9ea56e, y: 0.04 }, cemetery: { c: 0x7f9a62, y: 0.06 }, grass: { c: 0x73894f, y: 0.07 },
+  residential: { c: 0x93a676, y: 0.05 }, commercial: { c: 0xa9a59c, y: 0.05 }, industrial: { c: 0x9d988c, y: 0.05 },
+  farm: { c: 0xa3ae72, y: 0.04 }, cemetery: { c: 0x7f9a62, y: 0.06 }, grass: { c: 0x73894f, y: 0.07 },
   pitch: { c: 0x638a45, y: 0.08 }, golf: { c: 0x628f47, y: 0.07 }, park: { c: 0x587c3f, y: 0.08 },
   scrub: { c: 0x76804e, y: 0.07 }, wood: { c: 0x34512a, y: 0.09 }, wetland: { c: 0x5f7a58, y: 0.08 },
-  parking: { c: 0x8a8b8c, y: 0.11 }, water: { c: 0x3a6f8a, y: 0.12 },
+  parking: { c: 0x8a8b8c, y: 0.11 }, water: { c: 0x3e5d58, y: 0.12 },
 };
 const ORDER = ['farm', 'residential', 'commercial', 'industrial', 'cemetery', 'grass', 'golf', 'pitch', 'park', 'scrub', 'wetland', 'wood', 'parking', 'water'];
 const TREE_DENS = { wood: 1 / 90, park: 1 / 700, golf: 1 / 900, cemetery: 1 / 500, wetland: 1 / 400, residential: 0, scrub: 1 / 260 };
@@ -23,6 +23,7 @@ const HOUSE_COLS = [0xcfc4ad, 0xbfae90, 0xd8d0c0, 0xa9aeb0, 0xb48c70, 0xc9bfa6, 
 const ROOF_COLS = [0x55504a, 0x6a5848, 0x4c5056, 0x6f655a, 0x3f4245];
 /* Houston canopy: dark glossy live oak, loblolly pine, yaupon/wax myrtle, crepe myrtle (lighter), water oak */
 const TREE_COLS = [0x2f4824, 0x37522a, 0x2a3f22, 0x41592e, 0x4b6533, 0x334a2a];
+const PINE_COLS = [0x26391f, 0x2c4224, 0x223419, 0x31472a];
 
 /* airfields (houston-airports.js) stay clear of trees and houses */
 const inField = (x, z) => !!(globalThis.HTS_AIRPORTS2 && globalThis.HTS_AIRPORTS2.inAerodrome(x, z));
@@ -145,6 +146,21 @@ function houseRoofMaterial() {
   return m;
 }
 
+/* near-white lawn mottle (mowed stripes, clumps, dry patches); multiplied by the land-cover vertex colour so big
+   residential / farm polygons read as turf instead of flat pale paint under the Texas sun */
+function lawnTexture() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d');
+  let sd = 9137; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  x.fillStyle = '#d2d8c6'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1800; i++) { const v = r(); x.globalAlpha = 0.12 + r() * 0.22;
+    x.fillStyle = v < 0.35 ? '#b8c4a4' : v < 0.65 ? '#e4e8d8' : v < 0.85 ? '#a9b893' : '#cfc9ad';
+    x.fillRect(r() * 256, r() * 256, 1 + r() * 7, 1 + r() * 7); }
+  for (let i = 0; i < 26; i++) { x.globalAlpha = 0.1 + r() * 0.12; x.fillStyle = r() < 0.6 ? '#9fb088' : '#d9cfae';
+    x.beginPath(); x.ellipse(r() * 256, r() * 256, 10 + r() * 26, 6 + r() * 18, r() * 6.28, 0, 6.28); x.fill(); }
+  x.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+
 function makeTreeGeos() {
   /* live-oak style crown: three merged lobes (wide, slightly flat), baked light-top / dark-underside shading */
   const lobes = [[0, 1.6, 0, 1], [0.55, 1.35, 0.25, 0.72], [-0.5, 1.4, -0.2, 0.75]], P = [];
@@ -156,6 +172,15 @@ function makeTreeGeos() {
   { let y0 = 1e9, y1 = -1e9; for (let i = 1; i < P.length; i += 3) { y0 = Math.min(y0, P[i]); y1 = Math.max(y1, P[i]); }
     const col = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { const k = 0.55 + 0.45 * (P[i + 1] - y0) / (y1 - y0); col[i] = col[i + 1] = col[i + 2] = k; }
     crown.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+  /* loblolly pine (north Houston: Spring, Kingwood, The Woodlands): tall bare trunk, narrow two-tier crown */
+  const PP = [];
+  for (const [ry, rr, hh] of [[2.45, 0.95, 1.7], [3.3, 0.66, 1.35]]) {
+    const g = new THREE.ConeGeometry(rr, hh, 7, 1).toNonIndexed(); g.translate(0, ry, 0);
+    const a = g.attributes.position.array; for (let i = 0; i < a.length; i++) PP.push(a[i]); g.dispose();
+  }
+  const pine = new THREE.BufferGeometry(); pine.setAttribute('position', new THREE.Float32BufferAttribute(PP, 3)); pine.computeVertexNormals();
+  { const col = new Float32Array(PP.length); for (let i = 0; i < PP.length; i += 3) { const k = 0.5 + 0.5 * Math.min(1, Math.max(0, (PP[i + 1] - 1.8) / 2.3)); col[i] = col[i + 1] = col[i + 2] = k; }
+    pine.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
   const trunk = new THREE.CylinderGeometry(0.09, 0.13, 1, 5); trunk.translate(0, 0.5, 0);
   const body = new THREE.BoxGeometry(1, 1, 1); body.translate(0, 0.5, 0);
   /* top/bottom faces map to the dark corner of the window texture (no "windows" on roofs) */
@@ -175,7 +200,7 @@ function makeTreeGeos() {
     }
     roof.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   }
-  return { crown, trunk, body, roof };
+  return { crown, pine, trunk, body, roof };
 }
 
 export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offset = 60, slice = 16, radius = 12000, detailRadius = 5200, onHouse = null }) {
@@ -183,7 +208,7 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
   const X = (x) => (x - offset) * k + offset;
   const geos = makeTreeGeos();
   const mats = {
-    land: new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    land: new THREE.MeshLambertMaterial({ vertexColors: true, map: lawnTexture(), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     water: new THREE.MeshLambertMaterial({ color: LAND.water.c, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     crown: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }),
     trunk: new THREE.MeshLambertMaterial({ color: 0x5a4632 }),
@@ -273,6 +298,7 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     if (C) g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    if (C && mat.map) { const uv = new Float32Array(P.length / 3 * 2); for (let i = 0, j = 0; i < P.length; i += 3, j += 2) { uv[j] = P[i] / 22; uv[j + 1] = P[i + 2] / 22; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
     g.setIndex(P.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
     const nrm = new Float32Array(P.length); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
@@ -448,9 +474,18 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
       }
     }
     const detail = new THREE.Group();
+    /* pine belt: share of pines rises north of ~Aldine to ~75% in Spring / Kingwood / The Woodlands */
+    const oaks = [], pines = [];
+    for (const o of trees) {
+      const pz = Math.min(1, Math.max(0, (-o.z - 14000) / 20000)) * 0.75;
+      if (pz > 0 && hash((o.x * 7.1 + o.z * 3.3) | 0) < pz) { o.c = PINE_COLS[(hash((o.x | 0) ^ 0x5bd1) * PINE_COLS.length) | 0]; o.sy *= 1.35; pines.push(o); }
+      else oaks.push(o);
+    }
     for (const im of [
-      instanced(geos.crown, mats.crown, trees.concat(bushes), true),
-      instanced(geos.trunk, mats.trunk, trees.map((o) => ({ x: o.x, z: o.z, sx: o.sx, sy: o.sy * 2.2, sz: o.sx, r: 0 })), false),
+      instanced(geos.crown, mats.crown, oaks.concat(bushes), true),
+      instanced(geos.pine, mats.crown, pines, true),
+      instanced(geos.trunk, mats.trunk, oaks.map((o) => ({ x: o.x, z: o.z, sx: o.sx, sy: o.sy * 2.2, sz: o.sx, r: 0 }))
+        .concat(pines.map((o) => ({ x: o.x, z: o.z, sx: o.sx * 0.9, sy: o.sy * 2.9, sz: o.sx * 0.9, r: 0 }))), false),
       instanced(geos.body, mats.body, houses.concat(garages), true),
       instanced(geos.roof, mats.roof, roofs, true),
       instanced(geos.body, mats.flat, flats, false),

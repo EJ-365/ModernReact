@@ -112,7 +112,7 @@ export function indexTranStarCorridorTimes(items, deps) {
         if (!best || mins < best.mins) best = { mins, title };
       }
       if (!best) continue;
-      const okMins = sane(c, pad(c, best.mins));
+      const okMins = sane(c, pad(c, best.mins), true);
       if (okMins == null) continue;
       const sign = travelSign(c, outbound);
       store.set(corridorPanelKey(c, sign), {
@@ -137,7 +137,7 @@ export function indexTranStarCorridorTimes(items, deps) {
     const corr = findCorridorForTranStarItem(title, roadId, corridors);
     if (!corr) continue;
     if (corr.toDt && (corr.tsIn || corr.tsOut)) continue;
-    const okMins = sane(corr, pad(corr, mins));
+    const okMins = sane(corr, pad(corr, mins), true);
     if (okMins == null) continue;
     const sign = mapDir(title, roadId);
     const key = corridorPanelKey(corr, sign);

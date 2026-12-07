@@ -46,7 +46,7 @@ function tangentAt(f, i0, i1) {
 export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 0, env, mkCar, rand = Math.random, budget = 5000 }) {
   const X = (x) => (x - offset) * k + offset;
   const active = new Set();
-  const stats = { carriageways: 0, active: 0, cars: 0, spawned: 0, removed: 0, waits: 0 };
+  const stats = { carriageways: 0, active: 0, cars: 0, spawned: 0, removed: 0, waits: 0, laneChanges: 0, keepRight: 0 };
   const sig = { grid: new Map(), n: 0 };
   const C = [], byFrom = new Map(), byTo = new Map(), grid = new Map(), tagged = new Map();
   const push = (m, key, c) => { let l = m.get(key); if (!l) m.set(key, (l = [])); l.push(c); };
@@ -302,12 +302,26 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
       const gf = front ? front.u - car.u - (front.len + car.len) / 2 : 1e4;
       const fv = front ? front.v : c.v0;
       if (gb > IDM.s0 + 3 + Math.max(0, (back ? back.v : 0) - car.v) * 1.5 && gf > IDM.s0 + car.v * 0.7 && (gf > gapF + 8 || fv > vF + 1.5)) {
-        lane.splice(i, 1); t.splice(j, 0, car); car.li = tl;
+        lane.splice(i, 1); t.splice(j, 0, car); car.li = tl; stats.laneChanges++;
         if (car.nx && car.nx.link && tl !== 0) car.nx = pickNext(c, tl);
         return true;
       }
     }
     return false;
+  }
+  function keepRight(c, lane, i, car) {
+    car.cd = simT + 6 + rand() * 8;
+    const tl = car.li - 1, t = c.lanes[tl];
+    if (!t) return false;
+    let j = 0; while (j < t.length && t[j].u < car.u) j++;
+    const back = j > 0 ? t[j - 1] : null, front = j < t.length ? t[j] : null;
+    const gb = back ? car.u - back.u - (back.len + car.len) / 2 : 1e4;
+    const gf = front ? front.u - car.u - (front.len + car.len) / 2 : 1e4;
+    if (gb < IDM.s0 + 6 + Math.max(0, (back ? back.v : 0) - car.v) * 2.5) return false;
+    if (gf < Math.max(45, car.v * 2.8) || (front && front.v < car.v * 0.92)) return false;
+    lane.splice(i, 1); t.splice(j, 0, car); car.li = tl; stats.keepRight++;
+    if (car.nx && car.nx.link && tl !== 0) car.nx = pickNext(c, tl);
+    return true;
   }
   function handover(c, lane, car) {
     const nx = car.nx;
@@ -350,7 +364,9 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
           let [gap, lv] = leaderAhead(car, lane, i);
           if (ego) { const eg = egoGap(car); if (eg < gap) { gap = eg; lv = ego.v; } }
           const v0 = Math.max(0.5, c.v0 * car.aggr);
-          if (gap < 40 && car.v < v0 * 0.8 && !(c.stops && car.v < 3) && tryLaneChange(c, lane, i, car, gap, lv)) continue;
+          if (gap < 40 && car.v < v0 * 0.8 && !(c.stops && car.v < 3) && c.L - car.u > 25 && tryLaneChange(c, lane, i, car, gap, lv)) continue;
+          /* Texas "left lane for passing only": with open road ahead, freeway drivers drift back to the right */
+          if (car.li > 0 && !c.street && gap > 80 && c.L - car.u > 60 && simT > car.cd && rand() < dt * 0.12 && keepRight(c, lane, i, car)) continue;
           const ss = IDM.s0 + Math.max(0, car.v * IDM.T + car.v * (car.v - lv) / (2 * Math.sqrt(IDM.a * IDM.b)));
           const g = Math.max(0.1, gap);
           let acc = IDM.a * (1 - Math.pow(car.v / v0, 4) - (ss / g) * (ss / g));
@@ -389,8 +405,16 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
     const seg = f.cum[i + 1] - f.cum[i], t = seg > 0 ? Math.min(1, Math.max(0, (s - f.cum[i]) / seg)) : 0;
     const ax = f.pts[2 * i], az = f.pts[2 * i + 1], bx = f.pts[2 * i + 2], bz = f.pts[2 * i + 3];
     const nxm = f.nx[i] * f.m[i] * (1 - t) + f.nx[i + 1] * f.m[i + 1] * t, nzm = f.nz[i] * f.m[i] * (1 - t) + f.nz[i + 1] * f.m[i + 1] * t;
-    const tl = laneOff(c, car.li);
-    car.lat += (tl - car.lat) * Math.min(1, dt * 1.1);
+    /* lane changes: rate-limited lateral move (~1.2 m/s, eased at both ends) so a car takes 3–4 s to cross a lane
+       like a real driver, and the body yaws toward the new lane instead of sliding sideways */
+    const tl = laneOff(c, car.li), dl = tl - car.lat, adl = Math.abs(dl);
+    let stepL = 0;
+    if (adl > 0.004) {
+      const ramp = Math.min(1, (car._lcR = Math.min(1, (car._lcR || 0) + dt * 1.6)));
+      stepL = Math.sign(dl) * Math.min(adl, dt * Math.min(1.25 * ramp + 0.05, adl * 1.8 + 0.12));
+      car.lat += stepL;
+    } else { car.lat = tl; car._lcR = 0; }
+    const latV = dt > 0 ? stepL / dt : 0;
     const off = car.lat * c.sign;
     car._px = X(ax + (bx - ax) * t + nxm * off);
     car._pz = X(az + (bz - az) * t + nzm * off);
@@ -398,6 +422,7 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
     car._py = c.y0 + (ys ? (ys[i] * (1 - t) + ys[i + 1] * t) * kv : 0) + 0.03 * kv;
     let fx = (bx - ax) * c.sign, fz = (bz - az) * c.sign;
     const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+    if (latV && car.v > 1) { const nn = Math.hypot(nxm, nzm) || 1, k2 = latV * c.sign / car.v; fx += nxm / nn * k2; fz += nzm / nn * k2; }
     const hd = Math.atan2(fx, fz);
     if (car._hd == null) car._hd = hd;
     else { let d = hd - car._hd; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; car._hd += d * Math.min(1, dt * 9); }

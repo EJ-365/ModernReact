@@ -177,6 +177,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
   const tmpC = new THREE.Color();
   const X = (x) => (x - offset) * k + offset, Z = X;
   const pierGeo = new THREE.BoxGeometry(1, 1, 1); pierGeo.translate(0, 0.5, 0);
+  const colGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1, true); colGeo.translate(0, 0.5, 0);
   const stats = { ways: 0, tris: 0, tiles: 0 };
   /* 10 m grid of deck heights on the major network: heightAt(x,z,hint) → world Y of the surface */
   /* numeric cell keys: heightAt runs per car per frame, and string keys cost 9 concatenations a call */
@@ -281,6 +282,8 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
         un.vert(X(x - f.nx[i] * (hw + 0.25) * mm), y, Z(z - f.nz[i] * (hw + 0.25) * mm), 0, -1, 0, 0, 0);
         if (i) un.quad(b + 2 * (i - 1));
       }
+      /* precast I-girders under the deck (TxDOT Tx-girder look): two dark beams read from below / from the side */
+      if (w > 7) { const gx = hw * 0.55; wall(un, gx, -2.55, -1.72); wall(un, -gx, -2.55, -1.72); }
       let next = 12;
       for (let i = 0; i < f.n; i++) if (f.cum[i] >= next && ys[i] > 3.2) {
         next = f.cum[i] + 34;
@@ -312,18 +315,24 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
       group.add(mesh);
     }
     if (set.piers.length) {
-      const P = set.piers.length * 2, im = new THREE.InstancedMesh(pierGeo, mats.pier, P);
+      /* multi-column bents: wide freeway decks stand on 2–3 round columns under a hammerhead cap, ramps on one */
+      const nCol = (w) => (w > 22 ? 3 : w > 12.5 ? 2 : 1);
+      let C = 0; for (const p of set.piers) C += nCol(p[4]);
+      const im = new THREE.InstancedMesh(pierGeo, mats.pier, set.piers.length), ic = new THREE.InstancedMesh(colGeo, mats.pier, C);
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), t = new THREE.Vector3();
-      let j = 0;
+      let j = 0, jc = 0;
       for (const [x, z, top, ang, w] of set.piers) {
         q.setFromAxisAngle(up, ang);
-        const colH = Math.max(0.5, top - 1.2);
-        /* columns run 14 m below grade: hidden by flat ground, they reach the bottom of bayou cuts (houston-terrain) */
-        t.set(X(x), baseY - 14 * kv, Z(z)); s.set(Math.min(2.2, w * 0.12) * k, (colH + 14) * kv, 1.7 * k); m4.compose(t, q, s); im.setMatrixAt(j++, m4);
-        t.set(X(x), baseY + colH * kv, Z(z)); s.set(w * 0.92 * k, 1.2 * kv, 2.0 * k); m4.compose(t, q, s); im.setMatrixAt(j++, m4);
+        const colH = Math.max(0.5, top - 1.2), n = nCol(w), d = n === 1 ? Math.min(2.0, 1.1 + w * 0.06) : 1.25;
+        const cx = Math.cos(ang), cz = -Math.sin(ang);
+        for (let c = 0; c < n; c++) {
+          const o = n === 1 ? 0 : (c / (n - 1) - 0.5) * w * 0.62;
+          /* columns run 14 m below grade: hidden by flat ground, they reach the bottom of bayou cuts (houston-terrain) */
+          t.set(X(x + cx * o), baseY - 14 * kv, Z(z + cz * o)); s.set(d * k, (colH + 14) * kv, d * k); m4.compose(t, q, s); ic.setMatrixAt(jc++, m4);
+        }
+        t.set(X(x), baseY + colH * kv, Z(z)); s.set(w * 0.9 * k, 1.2 * kv, 1.9 * k); m4.compose(t, q, s); im.setMatrixAt(j++, m4);
       }
-      im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere();
-      group.add(im);
+      for (const m of [im, ic]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); }
     }
   }
 

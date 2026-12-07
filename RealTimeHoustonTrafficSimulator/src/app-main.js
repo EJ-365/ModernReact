@@ -1408,12 +1408,13 @@ window.EXCLUDES=[]; /* circles where nothing may be built: water, airfields, sta
 /* Austin water: flat F4 blue + ripple map (Lambert). Houston keeps reflective PBR. */
 const matWater=HTS_IS_AUS
   ?new THREE.MeshLambertMaterial({color:0x2a8ab8})
-  :new THREE.MeshStandardMaterial({color:0x2a5f78,metalness:0.12,roughness:0.42,envMapIntensity:0.55});
-const matBayou=new THREE.MeshStandardMaterial({color:0x2f5a48,metalness:0.08,roughness:0.5,envMapIntensity:0.45});
+  :new THREE.MeshStandardMaterial({color:0x2b5560,metalness:0.1,roughness:0.46,envMapIntensity:0.4});
+/* Houston bayous run silty olive-brown, not sky blue: low reflection, muddy tint */
+const matBayou=new THREE.MeshStandardMaterial({color:0x4a5a3c,metalness:0.04,roughness:0.62,envMapIntensity:0.2});
 const matLake =HTS_IS_AUS
   ?new THREE.MeshLambertMaterial({color:0x2488b8})
-  :new THREE.MeshStandardMaterial({color:0x2a6488,metalness:0.12,roughness:0.4,envMapIntensity:0.55});
-const matBay  =new THREE.MeshStandardMaterial({color:0x235a76,metalness:0.12,roughness:0.42,envMapIntensity:0.5});
+  :new THREE.MeshStandardMaterial({color:0x305a62,metalness:0.1,roughness:0.44,envMapIntensity:0.42});
+const matBay  =new THREE.MeshStandardMaterial({color:0x3a5a5a,metalness:0.1,roughness:0.45,envMapIntensity:0.42}); /* Galveston Bay: brown-green, silty */
 if(htsCinematic&&htsCinematic.envMap&&!HTS_IS_AUS){
   for(const m of [matWater,matBayou,matLake,matBay])m.envMap=htsCinematic.envMap;
 }
@@ -8211,16 +8212,22 @@ function renderLocalNews(items,status){
   list.innerHTML=items.slice(0,8).map(item=>'<a class="newsItem" href="'+escHtml(item.url)+'" target="_blank" rel="noopener">'
     +'<span class="newsHeadline">'+escHtml(item.title)+'</span><span class="newsMeta">'+escHtml(item.domain||'Local reporting')+' · '+newsTimeLabel(item.published)+'</span></a>').join('');
 }
+const NEWS_CACHE_KEY='hts-news-'+CITY_NAME;
 async function fetchLocalNews(){
   const url='/api/news?city='+encodeURIComponent(CITY_NAME);
   try{
-    const response=await fetchWithTimeout(url,{headers:{Accept:'application/json'}},7000);
+    const response=await fetchWithTimeout(url,{headers:{Accept:'application/json'}},12000);
     if(!response.ok)throw new Error('news '+response.status);
     const payload=await response.json();
     const articles=Array.isArray(payload.articles)?payload.articles.filter(item=>item&&item.title&&item.url):[];
+    if(!articles.length)throw new Error('no headlines');
+    try{localStorage.setItem(NEWS_CACHE_KEY,JSON.stringify({at:Date.now(),articles}));}catch(e){}
     renderLocalNews(articles,'Free feed');
   }catch(error){
     console.warn('[HTS] local news unavailable',error&&error.message?error.message:error);
+    /* keep showing the last good headlines (up to 12 h old) instead of an empty panel */
+    let cached=null;try{cached=JSON.parse(localStorage.getItem(NEWS_CACHE_KEY)||'null');}catch(e){}
+    if(cached&&cached.articles&&cached.articles.length&&Date.now()-cached.at<12*3600e3){renderLocalNews(cached.articles,'Free feed');return;}
     renderLocalNews([], 'Offline');
   }
 }
@@ -9770,12 +9777,13 @@ function corridorAbsMinMinutes(c){
   const maxAvgMph=c.toDt?62:70;
   return Math.max(8,Math.ceil(mi/maxAvgMph*60));
 }
-function saneCorridorMinutes(c,mins){
-  if(window.HTS_CORE&&window.HTS_CORE.saneCorridorMinutes)return window.HTS_CORE.saneCorridorMinutes(c,mins);
+function saneCorridorMinutes(c,mins,live){
+  if(window.HTS_CORE&&window.HTS_CORE.saneCorridorMinutes)return window.HTS_CORE.saneCorridorMinutes(c,mins,live);
   const usual=c.typMin||c.baseMin||c.realMi||20;
   if(!(mins>0))return null;
   const abs=corridorAbsMinMinutes(c);
-  const lo=Math.max(abs,c.minMin!=null?c.minMin:Math.round(usual*0.72));
+  let lo=Math.max(abs,c.minMin!=null?c.minMin:Math.round(usual*0.72));
+  if(live)lo=Math.max(6,Math.round(lo*0.6));
   const hi=c.maxMin!=null?c.maxMin:Math.round(usual*2.6);
   if(mins<lo||mins>hi)return null;
   return Math.round(mins);
@@ -11339,7 +11347,7 @@ function indexTranStarCorridorTimes(items){
         if(!best||mins<best.mins)best={mins,title};
       }
       if(!best)continue;
-      const okMins=saneCorridorMinutes(c,applyCorridorPad(c,best.mins));
+      const okMins=saneCorridorMinutes(c,applyCorridorPad(c,best.mins),true);
       if(okMins==null)continue;
       const sign=corridorTravelSign(c,outbound);
       window.LIVE_TRAFFIC.corridorTimes.set(corridorPanelKey(c,sign),{
@@ -11355,7 +11363,7 @@ function indexTranStarCorridorTimes(items){
     const mins=parseTravelMinutes(it.desc);if(!(mins>0))continue;
     const corr=findCorridorForTranStarItem(title,roadId);if(!corr)continue;
     if(corr.toDt&&(corr.tsIn||corr.tsOut))continue;
-    const okMins=saneCorridorMinutes(corr,applyCorridorPad(corr,mins));if(okMins==null)continue;
+    const okMins=saneCorridorMinutes(corr,applyCorridorPad(corr,mins),true);if(okMins==null)continue;
     const sign=mapTranStarDirSign(title,roadId);
     const key=corridorPanelKey(corr,sign);
     if(window.LIVE_TRAFFIC.corridorTimes.has(key))continue;
@@ -11370,7 +11378,7 @@ function corridorLiveEntry(c,outbound){
   const sign=corridorTravelSign(c,outbound);
   const live=ct.get(corridorPanelKey(c,sign))||ct.get(corridorPanelKey(c,-sign));
   if(live&&live.mins>0&&(Date.now()-live.at)<LIVE_FLOW_STALE_MS){
-    const ok=saneCorridorMinutes(c,live.mins);
+    const ok=saneCorridorMinutes(c,live.mins,true);
     if(ok!=null)return {mins:ok,src:live.src||'transtar',title:live.title||'',miles:live.miles};
   }
   return null;
@@ -14949,6 +14957,7 @@ function frame(now){
   }else{
     renderer.render(scene,camera);
   }
+  if(window._htsSnap){window._htsSnap=false;htsSaveSnapshot();}
   hudT-=dt;
   if(hudT<=0&&!HTS_PEEK){
     try{updateHUD(nightF,simH);}catch(e){console.warn('[HTS] HUD',e&&e.message?e.message:e);}
@@ -15045,7 +15054,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
             return {key:e.osm_type+e.osm_id,n:parts.slice(0,3).join(', '),x:w.x,z:w.z};}))});
       const signs=createHoustonSigns({parent:scene});
       window.HTS_SIGNS=signs;
-      signs.ready.then(()=>setInterval(()=>signs.update(cam.target.x,cam.target.z,cam.radius),900))
+      signs.ready.then(()=>setInterval(()=>{const T=window.HTS_TOUR,S=T&&T.active&&T.state;if(S&&S.p&&S.kind!=='plane')signs.update(S.p.x,S.p.z,300);else signs.update(cam.target.x,cam.target.z,cam.radius);},900))
         .catch((e)=>console.warn('[HTS] signs',e&&e.message));
     }
     Promise.all([land.ready,ap.ready.catch(()=>null)]).then(()=>setInterval(()=>land.update(cam.target.x,cam.target.z,cam.radius),HTS_PEEK?900:600))
@@ -15491,5 +15500,32 @@ if('serviceWorker' in navigator){
       const rows=Object.entries(st.corridors).sort((a,b)=>b[1]-a[1]).map(([n,m])=>'<li><i></i>'+n+' <small>'+Math.round(m/2)+' mi</small></li>').join('');
       leg.innerHTML='<b>Toll roads</b> <small>EZ TAG / TxTag — no cash lanes</small><ul>'+rows+'</ul>';
     }).catch(()=>{leg.innerHTML='<b>Toll roads</b><div>Could not load road data</div>';});
+  });
+})();
+
+/* ---------------- Photo mode: P hides every panel for a clean view, Shift+P saves a PNG of the frame ---------------- */
+function htsSaveSnapshot(){
+  try{renderer.domElement.toBlob((b)=>{if(!b)return;const a=document.createElement('a');const d=new Date();
+    a.download='houston-'+d.toISOString().slice(0,19).replace(/[T:]/g,'-')+'.png';a.href=URL.createObjectURL(b);
+    document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    const h=document.getElementById('photoHint');if(h){h.classList.add('saved');setTimeout(()=>h.classList.remove('saved'),1400);}
+  },'image/png');}catch(e){console.warn('[HTS] snapshot',e);}
+}
+(function photoMode(){
+  const hint=document.createElement('div');hint.id='photoHint';
+  hint.innerHTML='<span>Photo mode</span><button type="button" id="photoSave">Save PNG</button><button type="button" id="photoExit">Exit</button><small>P exit · Shift+P save</small>';
+  document.body.appendChild(hint);
+  let fadeT=0;
+  const wake=()=>{hint.classList.remove('dim');clearTimeout(fadeT);fadeT=setTimeout(()=>hint.classList.add('dim'),2600);};
+  const set=(on)=>{document.body.classList.toggle('photo-mode',on);if(on)wake();window.dispatchEvent(new Event('resize'));};
+  window.HTS_PHOTO={toggle:()=>set(!document.body.classList.contains('photo-mode')),snap:()=>{window._htsSnap=true;}};
+  hint.addEventListener('mousemove',wake);
+  document.getElementById('photoSave').addEventListener('click',()=>{window._htsSnap=true;});
+  document.getElementById('photoExit').addEventListener('click',()=>set(false));
+  addEventListener('keydown',(e)=>{
+    if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+    const t=e.target;if(t&&(/INPUT|SELECT|TEXTAREA/.test(t.tagName)||t.isContentEditable))return;
+    if(e.code==='KeyP'){if(e.shiftKey){window._htsSnap=true;}else set(!document.body.classList.contains('photo-mode'));e.preventDefault();}
+    else if(e.key==='Escape'&&document.body.classList.contains('photo-mode'))set(false);
   });
 })();

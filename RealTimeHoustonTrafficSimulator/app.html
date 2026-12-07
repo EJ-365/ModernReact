@@ -935,6 +935,16 @@
   @media (prefers-reduced-motion:reduce){
     #tourSpot,#tourCard,.tour-target-pulse{transition:none;animation:none}
   }
+  /* photo mode: canvas only + a small fading control chip */
+  body.photo-mode > :not(#scene):not(#photoHint):not(#vignette):not(script){display:none!important}
+  #photoHint{display:none}
+  body.photo-mode #photoHint{display:flex;position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;
+    background:rgba(16,18,22,.72);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(6px);color:#e8edf2;font:600 12px/1 system-ui,sans-serif;transition:opacity .5s}
+  body.photo-mode #photoHint.dim{opacity:.18}
+  body.photo-mode #photoHint:hover{opacity:1}
+  #photoHint button{font:600 12px/1 system-ui,sans-serif;padding:6px 10px;border-radius:999px;border:1px solid rgba(232,168,56,.5);background:rgba(232,168,56,.16);color:#f3d9a8;cursor:pointer}
+  #photoHint small{opacity:.6;font-weight:500}
+  #photoHint.saved{box-shadow:0 0 0 2px #7fd6a0}
 </style>
 <style>
 /* loading: dusk sky + silhouette (no paste, no HOUSTON label) */
@@ -980,7 +990,7 @@
 <div id="leftCol">
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
-  <div class="sub">Live conditions <span id="vtag">v10.129.0</span></div>
+  <div class="sub">Live conditions <span id="vtag">v10.132.0</span></div>
   <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
@@ -1421,7 +1431,7 @@
   </button>
   <div id="driveDockContent">
     <div id="drivetimes"></div>
-    <div id="camhint">drag&nbsp;·&nbsp;rotate&nbsp;&nbsp;|&nbsp;&nbsp;scroll&nbsp;·&nbsp;zoom&nbsp;&nbsp;|&nbsp;&nbsp;right-drag&nbsp;·&nbsp;pan<br>touch: 1&nbsp;finger rotate · pinch zoom · 2&nbsp;fingers pan<br><a href="/">← Website home</a> · <button type="button" id="tourReplay">Replay tour</button> · Created by Ejay Gabriel</div>
+    <div id="camhint">drag&nbsp;·&nbsp;rotate&nbsp;&nbsp;|&nbsp;&nbsp;scroll&nbsp;·&nbsp;zoom&nbsp;&nbsp;|&nbsp;&nbsp;right-drag&nbsp;·&nbsp;pan&nbsp;&nbsp;|&nbsp;&nbsp;P&nbsp;·&nbsp;photo mode<br>touch: 1&nbsp;finger rotate · pinch zoom · 2&nbsp;fingers pan<br><a href="/">← Website home</a> · <button type="button" id="tourReplay">Replay tour</button> · Created by Ejay Gabriel</div>
   </div>
 </div>
 

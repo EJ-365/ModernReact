@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 
 const texCache = new Map();
+const matCache = new Map(); /* texture key → { mat, ref } — signs share one material per face instead of one per mesh */
 function signTex(lines, kind) {
   const key = kind + '|' + lines.join('|');
   let t = texCache.get(key);
@@ -17,7 +18,31 @@ function signTex(lines, kind) {
   const W = kind === 'blade' ? 256 : 256, H = kind === 'blade' ? 48 : kind === 'shield' ? 128 : 128;
   c.width = W; c.height = H;
   const g = c.getContext('2d');
-  if (kind === 'shield') {
+  if (kind === 'welcome') {
+    const W2 = 256, H2 = 128; c.width = W2; c.height = H2;
+    const g2 = c.getContext('2d');
+    const gr = g2.createLinearGradient(0, 0, 0, H2); gr.addColorStop(0, '#efe6d2'); gr.addColorStop(1, '#d9cdb2');
+    g2.fillStyle = gr; g2.fillRect(0, 0, W2, H2);
+    g2.strokeStyle = '#7a5a3a'; g2.lineWidth = 6; g2.strokeRect(5, 5, W2 - 10, H2 - 10);
+    g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.fillStyle = '#5b4632'; g2.font = 'italic 20px Georgia, serif'; g2.fillText(lines[1] || 'Welcome to', W2 / 2, 30);
+    g2.fillStyle = '#1f3d2b'; g2.font = 'bold 40px Georgia, serif'; g2.fillText(lines[0].toUpperCase(), W2 / 2, 70, W2 - 24);
+    g2.fillStyle = '#5b4632'; g2.font = 'bold 16px Georgia, serif'; g2.fillText('TEXAS  \u2605', W2 / 2, 104);
+  } else if (kind === 'stop') {
+    const W2 = 128; c.width = c.height = W2;
+    const g2 = c.getContext('2d');
+    const oct = (r, fill) => { g2.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; g2.lineTo(64 + r * Math.cos(a), 64 + r * Math.sin(a)); } g2.closePath(); g2.fillStyle = fill; g2.fill(); };
+    oct(63, '#f4f4f0'); oct(57, '#c4161c');
+    g2.fillStyle = '#ffffff'; g2.font = 'bold 40px Arial, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('STOP', 64, 66, 108);
+  } else if (kind === 'speed') {
+    const W2 = 96, H2 = 128; c.width = W2; c.height = H2;
+    const g2 = c.getContext('2d');
+    g2.fillStyle = '#f6f6f2'; g2.fillRect(0, 0, W2, H2);
+    g2.strokeStyle = '#111'; g2.lineWidth = 4; g2.strokeRect(5, 5, W2 - 10, H2 - 10);
+    g2.fillStyle = '#111'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.font = 'bold 18px Arial, sans-serif'; g2.fillText('SPEED', 48, 24); g2.fillText('LIMIT', 48, 44);
+    g2.font = 'bold 54px Arial, sans-serif'; g2.fillText(lines[0], 48, 90);
+  } else if (kind === 'shield') {
     const isI = /^I[- ]?\d/.test(lines[0]);
     g.fillStyle = isI ? '#1d4fa0' : '#ffffff'; g.fillRect(0, 0, W, H);
     if (isI) { g.fillStyle = '#c8202c'; g.fillRect(0, 0, W, 30); }
@@ -35,6 +60,7 @@ function signTex(lines, kind) {
       if (lines[2]) { g.font = '20px Arial, sans-serif'; g.fillText(lines[2], W / 2, 108, W - 20); }
     }
   }
+  if (kind !== 'blade') { const gg = c.getContext('2d'); gg.fillStyle = '#878b8f'; gg.fillRect(0, 0, 3, 3); } /* back-of-sign aluminium (sampled by the back face UVs) */
   t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   texCache.set(key, t);
   return t;
@@ -80,88 +106,275 @@ export function planFreewaySigns(roads) {
   return { exits, shields };
 }
 
-export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/roads-major.json', base = '/data/houston/', radius = 3200, maxSigns = 140, maxBlades = 160 }) {
+
+/* posted limits used by TxDOT / City of Houston where OSM has no maxspeed tag */
+export function speedFor(r, x, z) {
+  const inLoop = Math.hypot(x, z) < 9000;
+  if (r.h === 'motorway') return inLoop ? 60 : 65;
+  if (r.h === 'trunk') return 55;
+  if (r.h === 'primary') return inLoop ? 35 : 45;
+  if (r.h === 'secondary') return inLoop ? 35 : 40;
+  return 0;
+}
+export function planSpeedSigns(roads, every = 1400) {
+  const out = [];
+  for (const r of roads) {
+    const v0 = speedFor(r, r.p[0], r.p[1]);
+    if (!v0 || r.b || r.y > 0) continue;
+    const p = r.p, step = r.h === 'motorway' ? every * 1.6 : every;
+    let acc = step * 0.45;
+    for (let i = 2; i < p.length; i += 2) {
+      const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], L = Math.hypot(dx, dz);
+      if (L < 1) continue;
+      acc += L;
+      if (acc < step) continue;
+      acc = 0;
+      out.push({ x: p[i - 2] + dx * 0.5, z: p[i - 1] + dz * 0.5, ux: dx / L, uz: dz / L, w: r.w || 8, mph: String(speedFor(r, p[i], p[i + 1])) });
+    }
+  }
+  return out;
+}
+/* Houston-area cities / suburbs (city-hall area, WGS84) for "Welcome to …" monument signs */
+export const SUBURBS = [
+  ['Katy', 29.7858, -95.8245], ['Sugar Land', 29.6197, -95.6349], ['Missouri City', 29.6186, -95.5377], ['Stafford', 29.6161, -95.5577],
+  ['Pearland', 29.5636, -95.2860], ['Friendswood', 29.5294, -95.2010], ['League City', 29.5075, -95.0950], ['Webster', 29.5377, -95.1183],
+  ['Pasadena', 29.6911, -95.2091], ['Deer Park', 29.7052, -95.1238], ['La Porte', 29.6658, -95.0194], ['Baytown', 29.7355, -94.9774],
+  ['Seabrook', 29.5641, -95.0255], ['Kemah', 29.5427, -95.0205], ['South Houston', 29.6630, -95.2355], ['Galena Park', 29.7336, -95.2302],
+  ['Jacinto City', 29.7675, -95.2335], ['Bellaire', 29.7058, -95.4588], ['West University Place', 29.7180, -95.4338], ['Humble', 29.9988, -95.2622],
+  ['Kingwood', 30.0499, -95.1846], ['Atascocita', 29.9988, -95.1766], ['Spring', 30.0799, -95.4172], ['The Woodlands', 30.1658, -95.4613],
+  ['Conroe', 30.3119, -95.4561], ['Tomball', 30.0972, -95.6161], ['Cypress', 29.9691, -95.6972], ['Jersey Village', 29.8877, -95.5638],
+  ['Richmond', 29.5822, -95.7608], ['Rosenberg', 29.5572, -95.8086], ['Fulshear', 29.6930, -95.8999], ['Bunker Hill Village', 29.7677, -95.5297],
+  ['Hedwig Village', 29.7777, -95.5191], ['Piney Point Village', 29.7600, -95.5180], ['Spring Valley Village', 29.7897, -95.5033], ['Hunters Creek Village', 29.7705, -95.4966],
+  ['Channelview', 29.7761, -95.1146], ['Aldine', 29.9325, -95.3802], ['Mont Belvieu', 29.8477, -94.8910], ['Clear Lake', 29.5630, -95.1177],
+];
+export function planWelcome(roads, suburbs = SUBURBS) {
+  const out = [];
+  for (const [name, lat, lng] of suburbs) {
+    const x = (lng + 95.3698) * 111320 * Math.cos(29.7604 * Math.PI / 180), z = -(lat - 29.7604) * 110574;
+    let best = null, bd = 2600 * 2600;
+    for (const r of roads) {
+      if ((r.h !== 'primary' && r.h !== 'trunk') || r.b || r.y > 0) continue;
+      const p = r.p;
+      if (Math.abs(p[0] - x) > 9000 || Math.abs(p[1] - z) > 9000) continue;
+      for (let i = 2; i < p.length; i += 2) {
+        const d = (p[i] - x) ** 2 + (p[i + 1] - z) ** 2;
+        if (d < bd) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], L = Math.hypot(dx, dz); if (L > 2) { bd = d; best = { x: p[i], z: p[i + 1], ux: dx / L, uz: dz / L, w: r.w || 10 }; } }
+      }
+    }
+    if (best) out.push({ ...best, name });
+  }
+  return out;
+}
+const RANK = { motorway: 6, motorway_link: 5, trunk: 5, trunk_link: 4, primary: 4, primary_link: 3, secondary: 3, secondary_link: 2, tertiary: 2, tertiary_link: 2, residential: 1, unclassified: 1, living_street: 0, service: 0 };
+
+export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/roads-major.json', base = '/data/houston/', radius = 3200, maxSigns = 160, maxBlades = 170, maxStops = 90 }) {
   const root = new THREE.Group(); root.name = 'houston-signs'; parent.add(root);
   const postMat = new THREE.MeshLambertMaterial({ color: 0x8b8f93 });
-  const postGeo = new THREE.CylinderGeometry(0.18, 0.22, 1, 6); postGeo.translate(0, 0.5, 0);
+  const postGeo = new THREE.CylinderGeometry(0.09, 0.11, 1, 6); postGeo.translate(0, 0.5, 0);
+  const bigPostGeo = new THREE.CylinderGeometry(0.2, 0.24, 1, 8); bigPostGeo.translate(0, 0.5, 0);
   const armGeo = new THREE.BoxGeometry(1, 0.25, 0.25);
   const panelGeo = new THREE.PlaneGeometry(1, 1);
-  let plan = null; const live = new Map(); const blades = new Map(); let bladeTiles = new Set();
-  const ready = fetch(roadsMajorUrl).then((r) => r.json()).then((d) => { plan = planFreewaySigns(d.roads); return plan; });
+  /* one-sided signs: front face + plain aluminium back in a single geometry (no mirrored text from behind, no extra draw) */
+  const backedGeo = (() => {
+    const f = new THREE.PlaneGeometry(1, 1), b = new THREE.PlaneGeometry(1, 1);
+    b.rotateY(Math.PI); b.translate(0, 0, -0.02);
+    const uv = b.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.004, 0.996);
+    const g = new THREE.BufferGeometry(), n = f.attributes.position.count;
+    for (const a of ['position', 'normal', 'uv']) {
+      const A = f.attributes[a].array, B = b.attributes[a].array, o = new Float32Array(A.length + B.length);
+      o.set(A); o.set(B, A.length); g.setAttribute(a, new THREE.BufferAttribute(o, f.attributes[a].itemSize));
+    }
+    g.setIndex([...f.index.array, ...[...b.index.array].map((i) => i + n)]);
+    return g;
+  })();
+  const monoGeo = new THREE.BoxGeometry(1, 1, 1); monoGeo.translate(0, 0.5, 0);
+  const monoMat = new THREE.MeshLambertMaterial({ color: 0x9a6b4f });
+  /* every pole is one instanced draw (was one mesh per sign) */
+  const CAP = 900;
+  const poles = new THREE.InstancedMesh(postGeo, postMat, CAP), bigPoles = new THREE.InstancedMesh(bigPostGeo, postMat, 260);
+  for (const im of [poles, bigPoles]) { im.count = 0; im.frustumCulled = false; root.add(im); }
+  let plan = null; const live = new Map(); const blades = new Map(); const bladeTiles = new Set();
+  let majorNodes = null; let polesDirty = true;
+  const ready = fetch(roadsMajorUrl).then((r) => r.json()).then((d) => {
+    plan = planFreewaySigns(d.roads);
+    plan.speed = planSpeedSigns(d.roads);
+    plan.welcome = planWelcome(d.roads);
+    majorNodes = new Map();
+    for (const r of d.roads) { if (!r.n || r.b || r.y > 0) continue; const p = r.p; for (let i = 0; i < p.length; i += 2) majorNodes.set(nodeKey(p[i], p[i + 1]), r); }
+    return plan;
+  });
 
-  function panel(tex, w, h, x, y, z, yaw) {
-    const m = new THREE.Mesh(panelGeo, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
+  function faceMat(key, lines, kind) {
+    let m = matCache.get(key);
+    if (!m) {
+      const tex = signTex(lines, kind);
+      /* retroreflective sheeting: faint self-glow at night so signs read under headlights / streetlights */
+      const two = kind === 'blade';
+      m = { mat: new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0, side: two ? THREE.DoubleSide : THREE.FrontSide, alphaTest: kind === 'stop' ? 0.5 : 0 }), ref: 0, tex: kind + '|' + lines.join('|') };
+      m.mat.userData.signKey = key;
+      matCache.set(key, m);
+    }
+    m.ref++;
+    return m.mat;
+  }
+  function panel(lines, kind, w, h, x, y, z, yaw) {
+    const m = new THREE.Mesh(kind === 'blade' ? panelGeo : backedGeo, faceMat(kind + '|' + lines.join('|'), lines, kind));
     m.scale.set(w, h, 1); m.position.set(x, y, z); m.rotation.y = yaw; return m;
   }
-  function post(x, z, h) { const m = new THREE.Mesh(postGeo, postMat); m.scale.set(1, h, 1); m.position.set(x, 0, z); return m; }
+  function addPole(g, x, z, h, big) { (g.userData.poles || (g.userData.poles = [])).push([x, z, h, big ? 1 : 0]); polesDirty = true; }
 
   function makeExit(s) {
     const g = new THREE.Group();
     const nx = -s.uz, nz = s.ux, off = s.w / 2 + 2.5, H = 7.2;
     const px = s.x + nx * off - s.ux * 60, pz = s.z + nz * off - s.uz * 60; /* 60 m before the gore */
     const yaw = Math.atan2(s.ux, s.uz) + Math.PI;
-    g.add(post(px, pz, H));
+    addPole(g, px, pz, H, true);
     const arm = new THREE.Mesh(armGeo, postMat); arm.scale.set(7, 1, 1); arm.position.set(px - nx * 3.5, H - 0.4, pz - nz * 3.5); arm.rotation.y = Math.atan2(-nz, nx) * -1 + Math.PI / 2; g.add(arm);
-    g.add(panel(signTex(s.text, 'guide'), 6.4, 3.2, px - nx * 4, H + 0.9, pz - nz * 4, yaw));
+    g.add(panel(s.text, 'guide', 6.4, 3.2, px - nx * 4, H + 0.9, pz - nz * 4, yaw));
     return g;
   }
   function makeShield(s) {
     const g = new THREE.Group();
     const nx = -s.uz, nz = s.ux, off = s.w / 2 + 3, x = s.x + nx * off, z = s.z + nz * off;
-    g.add(post(x, z, 3.2));
-    g.add(panel(signTex([s.ref], 'shield'), 1.8, 1.8, x, 3.6, z, Math.atan2(s.ux, s.uz) + Math.PI));
+    addPole(g, x, z, 3.2, false);
+    g.add(panel([s.ref], 'shield', 1.8, 1.8, x, 3.6, z, Math.atan2(s.ux, s.uz) + Math.PI));
+    return g;
+  }
+  function makeSpeed(s) {
+    const g = new THREE.Group();
+    const nx = -s.uz, nz = s.ux, off = s.w / 2 + 2.4, x = s.x + nx * off, z = s.z + nz * off;
+    addPole(g, x, z, 2.6, false);
+    g.add(panel([s.mph], 'speed', 0.9, 1.2, x, 2.75, z, Math.atan2(s.ux, s.uz) + Math.PI));
+    return g;
+  }
+  function makeWelcome(s) {
+    const g = new THREE.Group();
+    const nx = -s.uz, nz = s.ux, off = s.w / 2 + 7, x = s.x + nx * off, z = s.z + nz * off, yaw = Math.atan2(s.ux, s.uz) + Math.PI;
+    const base = new THREE.Mesh(monoGeo, monoMat); base.scale.set(5.4, 0.7, 0.9); base.position.set(x, 0, z); base.rotation.y = yaw; g.add(base);
+    const wall = new THREE.Mesh(monoGeo, monoMat); wall.scale.set(4.8, 2.6, 0.6); wall.position.set(x, 0.7, z); wall.rotation.y = yaw; g.add(wall);
+    const f = panel([s.name], 'welcome', 4.2, 2.1, x, 2.0, z, yaw);
+    f.position.x -= Math.sin(yaw) * -0.32; f.position.z -= Math.cos(yaw) * -0.32;
+    g.add(f);
     return g;
   }
   function makeBlade(b) {
     const g = new THREE.Group();
-    g.add(post(b.x, b.z, 3.4));
-    g.add(panel(signTex([b.a], 'blade'), 2.6, 0.48, b.x, 3.55, b.z, b.yaw));
-    g.add(panel(signTex([b.b], 'blade'), 2.6, 0.48, b.x, 3.05, b.z, b.yaw + Math.PI / 2));
+    if (b.stop) {
+      addPole(g, b.x, b.z, 2.3, false);
+      g.add(panel(['STOP'], 'stop', 0.76, 0.76, b.x, 2.15, b.z, b.syaw));
+      g.add(panel([b.a], 'blade', 2.4, 0.42, b.x, 3.0, b.z, b.yaw));
+      g.add(panel([b.b], 'blade', 2.4, 0.42, b.x, 2.6, b.z, b.yaw + Math.PI / 2));
+      g.userData.h = 3.2;
+      return g;
+    }
+    addPole(g, b.x, b.z, 3.4, false);
+    g.add(panel([b.a], 'blade', 2.6, 0.48, b.x, 3.55, b.z, b.yaw));
+    g.add(panel([b.b], 'blade', 2.6, 0.48, b.x, 3.05, b.z, b.yaw + Math.PI / 2));
     return g;
   }
-  const dispose = (g) => g.traverse((o) => { if (o.isMesh && o.geometry === panelGeo) o.material.dispose(); });
+  const dummy = new THREE.Object3D();
+  function rebuildPoles() {
+    polesDirty = false;
+    let n = 0, nb = 0;
+    const put = (x, z, h, big) => {
+      const im = big ? bigPoles : poles, i = big ? nb : n;
+      if (i >= (big ? 260 : CAP)) return;
+      dummy.position.set(x, 0, z); dummy.scale.set(1, h, 1); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
+      if (big) nb++; else n++;
+    };
+    for (const g of live.values()) for (const p of g.userData.poles || []) put(p[0], p[1], p[2], p[3]);
+    for (const o of blades.values()) if (o.g) for (const p of o.g.userData.poles || []) put(p[0], p[1], p[2], p[3]);
+    poles.count = n; bigPoles.count = nb;
+    poles.instanceMatrix.needsUpdate = bigPoles.instanceMatrix.needsUpdate = true;
+  }
+  /* release materials (and their canvas textures once nothing uses them) — keeps GPU memory flat on long drives */
+  const dispose = (g) => {
+    polesDirty = true;
+    g.traverse((o) => {
+      if (!o.isMesh || (o.geometry !== panelGeo && o.geometry !== backedGeo)) return;
+      const k = o.material.userData.signKey, m = matCache.get(k);
+      if (m && --m.ref <= 0 && matCache.size > 220) {
+        m.mat.dispose(); matCache.delete(k);
+        const t = texCache.get(m.tex); if (t) { t.dispose(); texCache.delete(m.tex); }
+      }
+    });
+  };
 
   async function loadBlades(key) {
-    const d = await fetch(base + 'tiles/local/' + key + '.json').then((r) => r.json()).catch(() => null);
-    const ends = new Map(), out = [];
-    for (const r of (d && d.roads) || []) {
-      if (!r.n) continue; const p = r.p;
+    const [d, dm] = await Promise.all([
+      fetch(base + 'tiles/local/' + key + '.json').then((r) => r.json()).catch(() => null),
+      fetch(base + 'tiles/minor/' + key + '.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]);
+    const ends = new Map(), through = new Map(), out = [];
+    const roads = [...((d && d.roads) || []), ...((dm && dm.roads) || [])];
+    for (const r of roads) {
+      const p = r.p;
+      for (let i = 2; i < p.length - 2; i += 2) { const k = nodeKey(p[i], p[i + 1]); if (!through.has(k)) through.set(k, r); }
+      if (!r.n) continue;
       for (const [i, j] of [[0, 2], [p.length - 2, p.length - 4]]) {
         if (j < 0 || j >= p.length) continue;
         const k = nodeKey(p[i], p[i + 1]); let a = ends.get(k); if (!a) ends.set(k, (a = [])); a.push({ r, x: p[i], z: p[i + 1], ux: p[j] - p[i], uz: p[j + 1] - p[i + 1] });
       }
     }
-    for (const a of ends.values()) {
-      const u = a.find((o) => o.r.n), v = u && a.find((o) => o.r.n && o.r.n !== u.r.n);
-      if (!u || !v) continue;
-      const L = Math.hypot(u.ux, u.uz) || 1, nx = -u.uz / L, nz = u.ux / L, off = u.r.w / 2 + 2.2;
-      out.push({ x: u.x + nx * off + u.ux / L * -3, z: u.z + nz * off + u.uz / L * -3, a: shortName(u.r.n).slice(0, 20), b: shortName(v.r.n).slice(0, 20), yaw: Math.atan2(u.ux, u.uz) + Math.PI / 2 });
+    for (const [k, a] of ends) {
+      const u = a.find((o) => o.r.n);
+      if (!u) continue;
+      /* the cross street: another way ending here, a street passing through this node, or a major arterial */
+      const vEnd = a.find((o) => o.r.n && o.r.n !== u.r.n);
+      const t = through.get(k), maj = majorNodes && majorNodes.get(k);
+      const v = vEnd ? vEnd.r : (t && t.n && t.n !== u.r.n ? t : (maj && maj.n !== u.r.n ? maj : null));
+      if (!v) continue;
+      const L = Math.hypot(u.ux, u.uz) || 1, nx = u.uz / L, nz = -u.ux / L, off = (u.r.w || 7) / 2 + 2.2; /* driver's right on the approach */
+      const ru = RANK[u.r.h] ?? 1, rv = RANK[v.h] ?? 1;
+      /* two-way stop: the minor approach yields to the busier street (or the T-junction stem yields to the through street) */
+      const stop = ru <= 2 && (rv > ru || (!vEnd && v !== maj && rv >= ru) || v === maj);
+      out.push({
+        x: u.x + nx * off + (u.ux / L) * 3, z: u.z + nz * off + (u.uz / L) * 3,
+        a: shortName(u.r.n).slice(0, 20), b: shortName(v.n).slice(0, 20), yaw: Math.atan2(u.ux, u.uz) + Math.PI / 2,
+        stop, syaw: Math.atan2(u.ux, u.uz),
+      });
     }
     return out;
   }
 
-  let busy = false;
+  let busy = false, lastNf = -1;
   async function update(camX, camZ, camDist) {
     if (!plan || busy) return;
     busy = true;
     try {
       const show = camDist < 2600;
       root.visible = camDist < 6000;
+      const nf = Math.round((+window._nightF || 0) * 20) / 20;
+      if (nf !== lastNf) { lastNf = nf; for (const m of matCache.values()) m.mat.emissiveIntensity = nf * 0.32; }
       const want = [];
       for (const [i, s] of plan.exits.entries()) { const d = Math.hypot(s.x - camX, s.z - camZ); if (d < radius) want.push([d, 'e' + i, s]); }
       for (const [i, s] of plan.shields.entries()) { const d = Math.hypot(s.x - camX, s.z - camZ); if (d < radius) want.push([d, 's' + i, s]); }
+      for (const [i, s] of plan.welcome.entries()) { const d = Math.hypot(s.x - camX, s.z - camZ); if (d < 2400) want.push([d * 0.5, 'w' + i, s]); }
+      if (show) for (const [i, s] of plan.speed.entries()) { const d = Math.hypot(s.x - camX, s.z - camZ); if (d < 1600) want.push([d + 400, 'v' + i, s]); }
       want.sort((a, b) => a[0] - b[0]);
       const keep = new Set(want.slice(0, maxSigns).map((w) => w[1]));
       for (const [id, g] of live) if (!keep.has(id)) { dispose(g); root.remove(g); live.delete(id); }
-      for (const [, id, s] of want.slice(0, maxSigns)) if (!live.has(id)) { const g = id[0] === 'e' ? makeExit(s) : makeShield(s); live.set(id, g); root.add(g); }
-      /* street blades only when fairly close */
+      for (const [, id, s] of want.slice(0, maxSigns)) if (!live.has(id)) { const g = id[0] === 'e' ? makeExit(s) : id[0] === 's' ? makeShield(s) : id[0] === 'w' ? makeWelcome(s) : makeSpeed(s); live.set(id, g); root.add(g); polesDirty = true; }
+      /* street blades + stop signs only when fairly close */
       const T = 4000, key = Math.floor(camX / T) + '_' + Math.floor(camZ / T);
       if (show && !bladeTiles.has(key)) { bladeTiles.add(key); for (const b of await loadBlades(key)) blades.set(b.x.toFixed(0) + ',' + b.z.toFixed(0), { b, g: null }); }
       const bw = [];
       for (const [id, o] of blades) { const d = Math.hypot(o.b.x - camX, o.b.z - camZ); if (show && d < 1400) bw.push([d, id, o]); else if (o.g) { dispose(o.g); root.remove(o.g); o.g = null; } }
       bw.sort((a, b) => a[0] - b[0]);
-      bw.forEach(([, , o], i) => { if (i < maxBlades) { if (!o.g) { o.g = makeBlade(o.b); root.add(o.g); } } else if (o.g) { dispose(o.g); root.remove(o.g); o.g = null; } });
+      let ns = 0;
+      bw.forEach(([, , o], i) => {
+        const ok = i < maxBlades && (!o.b.stop || ns++ < maxStops);
+        if (ok) { if (!o.g) { o.g = makeBlade(o.b); root.add(o.g); polesDirty = true; } } else if (o.g) { dispose(o.g); root.remove(o.g); o.g = null; }
+      });
+      if (polesDirty) rebuildPoles();
     } finally { busy = false; }
   }
-  return { root, ready, update, get counts() { return { exits: plan ? plan.exits.length : 0, shields: plan ? plan.shields.length : 0, live: live.size, blades: [...blades.values()].filter((o) => o.g).length }; } };
+  const counts = () => {
+    let b = 0, st = 0, sp = 0;
+    for (const o of blades.values()) if (o.g) { b++; if (o.b.stop) st++; }
+    let wl = 0;
+    for (const id of live.keys()) { if (id[0] === 'v') sp++; if (id[0] === 'w') wl++; }
+    return { exits: plan ? plan.exits.length : 0, shields: plan ? plan.shields.length : 0, speedPlan: plan ? plan.speed.length : 0, live: live.size, speed: sp, welcome: wl, welcomePlan: plan ? plan.welcome.length : 0, blades: b, stops: st, mats: matCache.size };
+  };
+  return { root, ready, update, get counts() { return counts(); } };
 }

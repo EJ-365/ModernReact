@@ -317,74 +317,42 @@ export function makeTourCar(color, style, detail = true, rimCol = null) {
    * Player headlights: glowing lenses + soft road pools + SpotLights.
    * No air-cone “rays” — those read as fake geometry.
    */
-  const mkTex = (w, h, draw) => {
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    draw(c.getContext('2d'), w, h);
-    const t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
-  };
-  /* Soft LED-style ground beams (white, elongated) — no air cones */
-  const poolTex = mkTex(64, 256, (x, w, h) => {
-    x.clearRect(0, 0, w, h);
-    for (let i = 0; i < 72; i++) {
-      const t = i / 71;
-      const y = 10 + t * 236;
-      const halfW = 4 + t * t * 22;
-      const halfH = 3.5 + t * 14;
-      const a = Math.pow(1 - t, 1.35) * 0.88;
-      const g = x.createRadialGradient(32, y, 0.5, 32, y, halfW);
-      g.addColorStop(0, `rgba(255,255,255,${a})`);
-      g.addColorStop(0.35, `rgba(255,255,255,${a * 0.38})`);
-      g.addColorStop(0.72, `rgba(255,255,255,${a * 0.1})`);
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      x.fillStyle = g;
-      x.beginPath(); x.ellipse(32, y, halfW, halfH, 0, 0, Math.PI * 2); x.fill();
-    }
-  });
-  const lensTex = mkTex(64, 64, (x, w, h) => {
-    const g = x.createRadialGradient(32, 32, 1, 32, 32, 30);
-    g.addColorStop(0, 'rgba(255,252,240,1)');
-    g.addColorStop(0.25, 'rgba(255,240,200,0.75)');
-    g.addColorStop(0.55, 'rgba(255,220,160,0.25)');
-    g.addColorStop(1, 'rgba(255,200,140,0)');
-    x.fillStyle = g; x.fillRect(0, 0, w, h);
-  });
   const poolMats = [], lensMats = [], spots = [];
   if (detail) {
-    const beamLen = 18;
+    const { beam, glare } = headlightTextures();
+    /* one combined low-beam footprint (both lamps): wide near spread, hot zone 8–25 m out, soft lateral edges and a
+       crisp far cut-off with the US kick to the right shoulder — reads like light on asphalt, not two white rays */
+    const poolMat = new THREE.MeshBasicMaterial({
+      map: beam, color: 0xfff0d8, transparent: true, opacity: 0, depthWrite: false,
+      blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const BL = 58, BW = 18;
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(BW, BL), poolMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(0, 0.06, zNose + 0.2 + BL / 2);
+    pool.renderOrder = 4;
+    pool.userData.lit = true; g.add(pool);
+    poolMats.push(poolMat);
     for (const x of headX) {
-      const lensMat = new THREE.MeshBasicMaterial({
-        map: lensTex, transparent: true, opacity: 0, depthWrite: false,
-        blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide,
-      });
-      const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.55), lensMat);
-      lens.position.set(x, hY, zNose + 0.15);
+      /* small camera-facing glare on each lamp: visible from front and side, tiny from behind (car body occludes) */
+      const lensMat = new THREE.SpriteMaterial({ map: glare, color: 0xfff8ec, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+      const lens = new THREE.Sprite(lensMat);
+      lens.scale.set(0.95, 0.6, 1);
+      lens.position.set(x, hY, zNose + 0.2);
       lens.renderOrder = 6;
       g.add(lens);
       lensMats.push(lensMat);
-
-      const poolMat = new THREE.MeshBasicMaterial({
-        map: poolTex, color: 0xeef4ff, transparent: true, opacity: 0,
-        depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-        side: THREE.DoubleSide,
-      });
-      const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.4, beamLen), poolMat);
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.set(x * 0.85, 0.08, zNose + beamLen * 0.42);
-      pool.renderOrder = 4;
-      pool.userData.lit = true; g.add(pool);
-      poolMats.push(poolMat);
-
-      /* SpotLights are expensive on Windows — lenses + road pools are enough */
-      if (!_isWin) {
-        const spot = new THREE.SpotLight(0xeef4ff, 0, 42, Math.PI / 7.5, 0.58, 1.25);
-        spot.position.set(x, hY, zNose + 0.18);
-        spot.target.position.set(x * 1.2, -0.35, zNose + 24);
-        spot.castShadow = false;
-        spot.userData.lit = spot.target.userData.lit = true;
-        g.add(spot);
-        g.add(spot.target);
-        spots.push(spot);
-      }
+    }
+    /* a single centred SpotLight lights other cars, signs and kerbs (two doubled per-fragment light cost) */
+    if (!_isWin) {
+      const spot = new THREE.SpotLight(0xfff1dc, 0, 95, Math.PI / 4.4, 0.85, 1.15);
+      spot.position.set(0, hY + 0.05, zNose + 0.2);
+      spot.target.position.set(0.8, -0.9, zNose + 34);
+      spot.castShadow = false;
+      spot.userData.lit = spot.target.userData.lit = true;
+      g.add(spot);
+      g.add(spot.target);
+      spots.push(spot);
     }
   }
   g.userData.paint = paint; g.userData.lampHead = head; g.userData.lampTail = tail;
@@ -394,6 +362,48 @@ export function makeTourCar(color, style, detail = true, rimCol = null) {
     pool: poolMats[0] || null,
   };
   return g;
+}
+
+/* shared (built once) headlight textures — rebuilding the tour car no longer leaks canvas textures */
+let _hlTex = null;
+function headlightTextures() {
+  if (_hlTex) return _hlTex;
+  const mk = (w, h, draw) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  const beam = mk(128, 256, (x, w, h) => {
+    const img = x.createImageData(w, h), d = img.data;
+    for (let j = 0; j < h; j++) {
+      const t = j / (h - 1);                      /* canvas row 0 sits at the bumper (-z end of the rotated plane) */
+      const dist = t * 58;
+      const half = 0.9 + Math.min(dist, 30) * 0.3 + Math.max(0, dist - 30) * 0.08;             /* spread widens ahead (metres, half width) */
+      const along = Math.min(1, dist / 4) * (dist < 10 ? 0.4 + 0.6 * dist / 10 : 1) * (1 - 0.55 * smooth(22, 40, dist)) * (1 - smooth(42, 56, dist));
+      for (let i = 0; i < w; i++) {
+        const xm = (0.5 - i / (w - 1)) * 18;      /* metres across, + = driver's right (-x in car space) */
+        const kick = dist > 10 ? Math.max(0, xm) * 0.12 * Math.min(1, (dist - 10) / 10) : 0;
+        const e = Math.abs(xm) / (half * (1 + kick));
+        const lat = Math.exp(-e * e * 1.6);
+        const hot = 0.75 + 0.5 * Math.exp(-Math.pow((dist - 18) / 9, 2)) * Math.exp(-xm * xm / 14);
+        const v = Math.max(0, Math.min(1, along * lat * hot * 0.8));
+        const k = 4 * (j * w + i);
+        d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = v * 255;
+      }
+    }
+    x.putImageData(img, 0, 0);
+  });
+  const glare = mk(64, 64, (x, w, h) => {
+    const g = x.createRadialGradient(32, 32, 0.5, 32, 32, 31);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.12, 'rgba(255,250,236,0.9)');
+    g.addColorStop(0.35, 'rgba(255,236,205,0.28)');
+    g.addColorStop(1, 'rgba(255,220,180,0)');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+  });
+  function smooth(a, b, v) { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }
+  _hlTex = { beam, glare };
+  return _hlTex;
 }
 
 export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic, getRoads, airports, makePlane, makeJet, makeHeli, makeMil, stopFollow, isFollowing, $, getUserGeo = () => null, nearRoad = () => false }) {
@@ -2666,12 +2676,12 @@ function icRealLeft(x, z, t) {
       const on = nf > 0.08;
       L.head.opacity = on ? 0.65 + 0.35 * nf : 0.2;
       L.tail.opacity = 0.3 + 0.7 * nf;
-      const poolOp = on ? nf * 0.88 : 0;
-      const lensOp = on ? 0.55 + nf * 0.45 : 0;
+      const poolOp = on ? nf * 0.34 : 0;
+      const lensOp = on ? 0.45 + nf * 0.5 : 0.18;
       if (L.pools) for (const m of L.pools) m.opacity = poolOp;
       else if (L.pool) L.pool.opacity = poolOp;
       if (L.lenses) for (const m of L.lenses) m.opacity = lensOp;
-      if (L.spots) for (const s of L.spots) s.intensity = on ? nf * 55 : 0;
+      if (L.spots) for (const s of L.spots) s.intensity = on ? nf * 140 : 0;
     }
     if (S.kind === 'plane') {
       const t = (performance.now() * 0.001) % 1.3;
