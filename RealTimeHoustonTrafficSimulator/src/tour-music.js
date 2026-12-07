@@ -1315,6 +1315,12 @@ const TRACKS = [
   { g: 'rock', id: '-oqAU5VxFWs', title: 'Mr. Jones', a: 'Counting Crows' },
   { g: 'rock', id: 'TOypSnKFHrE', title: 'Last Nite', a: 'The Strokes' },
   { g: 'rock', id: 'RRKJiM9Njr8', title: 'Welcome to the Black Parade', a: 'My Chemical Romance' },
+  /* —— Ejay requests Dec 7, 2026 + similar —— */
+  { g: 'pop', id: '6zNHZkT3DXk', title: 'The Devil Doesn\'t Bargain', a: 'Alec Benjamin' },
+  { g: 'pop', id: '50VNCymT-Cs', title: 'Let Me Down Slowly', a: 'Alec Benjamin' },
+  { g: 'electronic', id: 'DTMo_wEwMnw', title: 'Shots (Broiler Remix)', a: 'Imagine Dragons ft. Broiler' },
+  { g: 'electronic', id: 'foE1mO2yM04', title: 'I Took a Pill in Ibiza (Seeb Remix)', a: 'Mike Posner' },
+  { g: 'electronic', id: '0qHGEgFucQU', title: 'Rich Love', a: 'OneRepublic, Seeb' },
 ];
 /* videos YouTube refused to embed on this device (error 100/101/150) are remembered and dropped from the list */
 const YT_BAD_KEY = 'hts-yt-bad';
