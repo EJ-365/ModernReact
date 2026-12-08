@@ -1,7 +1,14 @@
 # Progress log — Live Traffic Simulator
 
 **Author:** Ejay Gabriel  
-**Current build:** **v10.132.0** — lawn-textured Houston land cover (no more pale beige suburbs), fuller north-Houston pines, Photo mode (P / Shift+P saves a PNG)
+**Current build:** **v10.133.0** — houses and trees stay on from tour / aerial altitude, ~4x denser Houston lots (11 m frontages, inner-Loop townhome rows), airport boards list live ADS-B flights
+
+### v10.133.0
+- **Aerial detail:** the houses + trees layer no longer switches off above 9 km — it stays on up to ~26 km. Tiles away from the camera (or any tile seen from altitude) use a cheap aerial form of the same lots (roof-coloured house blocks, low-poly crowns, no trunks / garages / driveways / fences / shadows), so the whole ring is drawn with the same instanced meshes. The detail ring widens with altitude (≈5 km at street level as before, 8 km from the air).
+- **Denser lots:** the road-clearance brush was square and the lot probes too wide, so ~60–75% of suburban lots were rejected (Cinco Ranch ≈31 houses per km of street). Round brush + tighter probes + real setbacks give ≈120 houses / km: 10–12.5 m frontages in master-planned suburbs, 9–11.5 m inside the Loop, 1.5% skipped lots; very dense tiles thin evenly instead of leaving whole streets bare.
+- **Inner Loop:** about one street in five is now 3-storey townhome rows (6–7.5 m frontages), like the Heights, Montrose, Midtown, EaDo and Rice Military rebuilds.
+- **Pine belt:** lots in Spring, Kingwood and The Woodlands keep most of their trees.
+- **Airport boards:** the current-flight filter rejected every live ADS-B row (no schedule times), so boards showed a count and no rows. Live airborne flights now count as current, the header count is the number of rows actually listed, and rows with no schedule show "Airborne" with altitude and speed. Click a live row to find that aircraft in the sky.
 
 ### v10.132.0
 - **Suburb ground fixed:** big OSM land-cover polygons (residential, farm, parks…) were flat untextured colour, so whole subdivisions in The Woodlands, Spring and Cypress washed out to pale beige in the sun. Land cover now carries a shared world-mapped lawn texture (mowed mottling, clumps, dry patches) tinted by the class colour, and residential / farm tones are greener. One 256 px texture, no extra draw calls.

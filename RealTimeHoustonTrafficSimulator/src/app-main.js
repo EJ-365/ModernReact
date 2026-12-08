@@ -525,6 +525,8 @@ function isBoardFlightCurrent(f){
   if(/arrived|cancelled|canceled|diverted/.test(st)&&(!ata||now-ata>10*60000))return false;
   const eta=parseMaybeTime(f.eta);
   const etd=parseMaybeTime(f.atd)||parseMaybeTime(f.etd);
+  /* a live airborne ADS-B track is current by definition (those rows carry no schedule times) */
+  if(f.kind==='live'&&!f.onGround&&isLiveFlightActive(f))return true;
   if(eta&&now-eta>2*3600000)return false;
   if(etd&&now-etd>16*3600000&&(!eta||eta<now-30*60000))return false;
   if(eta&&eta>=now-30*60000&&eta<=now+12*3600000)return true;
@@ -10873,6 +10875,16 @@ function findNextAircraftInSky(){
 }
 document.getElementById('fX').addEventListener('click',stopFollow);
 addEventListener('keydown',e=>{if(e.key==='Escape')stopFollow();});
+(function wireBoardRows(){
+  const bd=$('aptBoard');
+  if(bd)bd.addEventListener('click',e=>{
+    if(e.target&&e.target.closest&&e.target.closest('a'))return;
+    const row=e.target&&e.target.closest&&e.target.closest('.brow.blive');
+    if(!row)return;
+    const f=(window.LIVE_FLIGHT_LIST||[]).find(x=>flightIdKey(x)===row.dataset.fkey);
+    if(f&&!focusAircraftInSky(f))highlightFlightCard(f);
+  });
+})();
 (function wireFindPlane(){
   const btn=$('findPlaneBtn');
   if(btn)btn.addEventListener('click',e=>{e.preventDefault();findNextAircraftInSky();});
@@ -14290,7 +14302,8 @@ window.renderAirportBoard=function(force){
   const key=ui.apt+'|'+ui.kind+'|'+stamp+'|'+(pack&&pack.departures?pack.departures.length:0)+'|'+(pack&&pack.arrivals?pack.arrivals.length:0);
   if(!force&&window._boardRenderKey===key)return;
   window._boardRenderKey=key;
-  const rows=(pack&&pack[ui.kind])||[];
+  const rows=((pack&&pack[ui.kind])||[]).filter(f=>isBoardFlightCurrent(f));
+  const show=rows.slice(0,14);
   const aptInfoN=aptInfo(ui.apt);
   if(src){
     const st=window.HOUSTON_BOARD_STATUS||{};
@@ -14298,7 +14311,7 @@ window.renderAirportBoard=function(force){
     const ageTxt=age==null?'':(age===0?' · just now':(' · '+age+'m ago'));
     if(rows.length){
       src.style.color='#7fd6a0';
-      src.textContent='· live ADS-B · '+ui.apt+' '+ui.kind+' · '+rows.length+ageTxt;
+      src.textContent='· live ADS-B · '+ui.apt+' '+ui.kind+' · '+show.length+(rows.length>show.length?' of '+rows.length:'')+ageTxt;
     }
     else if(st.ok){src.style.color='#ffb400';src.textContent='· '+ui.apt+' '+ui.kind+' · no flights';}
     else{src.style.color='#ffb400';src.textContent='· '+(st.err||'loading…');}
@@ -14315,7 +14328,6 @@ window.renderAirportBoard=function(force){
     }
   }
   el.innerHTML='';
-  const show=rows.filter(f=>isBoardFlightCurrent(f)).slice(0,14);
   for(const f of show){
     const route=resolveFlightAirports(f);
     const other=ui.kind==='departures'?route.arr:route.dep;
@@ -14323,12 +14335,17 @@ window.renderAirportBoard=function(force){
     const when=ui.kind==='departures'
       ?(parseMaybeTime(f.atd)||parseMaybeTime(f.etd))
       :(parseMaybeTime(f.eta)||parseMaybeTime(f.ata));
-    const timeTxt=when?fmtFlightTime(when):'—';
-    const rel=when?(when>Date.now()?('in '+fmtDur(when-Date.now())):(fmtDur(Date.now()-when)+' ago')):'';
+    const _alt=flightAltFt(f),_gs=flightGsKts(f);
+    const _air=!when&&f.kind==='live'&&!f.onGround;
+    const timeTxt=when?fmtFlightTime(when):(_air?'Airborne':'—');
+    const rel=when?(when>Date.now()?('in '+fmtDur(when-Date.now())):(fmtDur(Date.now()-when)+' ago'))
+      :(_air?[(_alt!=null?Math.round(_alt/100)*100+' ft':''),(_gs?Math.round(_gs)+' kt':'')].filter(Boolean).join(' · '):'');
     const href=flightVerifyUrl(f);
     const csShow=(f.csIata||f.cs||'—');
     const row=document.createElement('div');
-    row.className='brow';
+    row.className='brow'+(f.kind==='live'&&!f.onGround?' blive':'');
+    row.dataset.fkey=flightIdKey(f);
+    if(f.kind==='live'&&!f.onGround)row.title='Click to find this aircraft in the sky';
     row.innerHTML='<div class="bcs"><a href="'+href+'" target="_blank" rel="noopener">'+csShow+'</a></div>'
       +'<div><div class="brt">'+(ui.kind==='departures'?('→ '+other):('← '+other))+' · '+(otherInfo.c||otherInfo.n||'')+'</div>'
       +'<div class="bmeta">'+(f.status||'')+(f.actype&&f.actype!=='—'?' · '+f.actype:'')+(f.reg?' · '+f.reg:'')+(f.gate?' · gate '+f.gate:'')
@@ -15010,7 +15027,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
     const land=createHoustonLand({
       parent:scene,k:1,
       radius:HTS_PEEK?7000:(_isWin?10000:12000),
-      detailRadius:HTS_PEEK?2800:(_isWin?4200:5200),
+      detailRadius:HTS_PEEK?3600:(_isWin?6800:8000),
     });
     window.HTS_LAND2=land;
     if(HTS_TERR){const M=land.materials;HTS_TERR.patch(M.land,'clip');HTS_TERR.patch(M.water,'flat');for(const k of ['crown','trunk','body','flat','roof'])HTS_TERR.patch(M[k],'inst');}

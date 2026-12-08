@@ -181,7 +181,7 @@ function makeTreeGeos() {
   const pine = new THREE.BufferGeometry(); pine.setAttribute('position', new THREE.Float32BufferAttribute(PP, 3)); pine.computeVertexNormals();
   { const col = new Float32Array(PP.length); for (let i = 0; i < PP.length; i += 3) { const k = 0.5 + 0.5 * Math.min(1, Math.max(0, (PP[i + 1] - 1.8) / 2.3)); col[i] = col[i + 1] = col[i + 2] = k; }
     pine.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
-  const trunk = new THREE.CylinderGeometry(0.09, 0.13, 1, 5); trunk.translate(0, 0.5, 0);
+  const trunk = new THREE.CylinderGeometry(0.09, 0.13, 1, 5, 1, true); /* no caps: top is inside the crown, base on the ground */ trunk.translate(0, 0.5, 0);
   const body = new THREE.BoxGeometry(1, 1, 1); body.translate(0, 0.5, 0);
   /* top/bottom faces map to the dark corner of the window texture (no "windows" on roofs) */
   { const uv = body.attributes.uv; for (let i = 8; i < 16; i++) uv.setXY(i, 0.02, 0.02); uv.needsUpdate = true; }
@@ -200,7 +200,12 @@ function makeTreeGeos() {
     }
     roof.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   }
-  return { crown, pine, trunk, body, roof };
+  const shadeY = (g, y0, y1) => { const a = g.attributes.position.array, col = new Float32Array(a.length);
+    for (let i = 0; i < a.length; i += 3) { const kk = 0.55 + 0.45 * Math.min(1, Math.max(0, (a[i + 1] - y0) / (y1 - y0))); col[i] = col[i + 1] = col[i + 2] = kk; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; };
+  const crownLo = new THREE.OctahedronGeometry(1.25, 0); crownLo.scale(1.25, 0.8, 1.25); crownLo.translate(0, 1.5, 0); crownLo.computeVertexNormals(); shadeY(crownLo, 0.5, 2.5);
+  const pineLo = new THREE.ConeGeometry(0.95, 2.9, 5, 1).toNonIndexed(); pineLo.translate(0, 2.75, 0); pineLo.computeVertexNormals(); shadeY(pineLo, 1.3, 4.2);
+  return { crown, crownLo, pine, pineLo, trunk, body, roof };
 }
 
 export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offset = 60, slice = 16, radius = 12000, detailRadius = 5200, onHouse = null }) {
@@ -322,9 +327,12 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
   }
 
   const yieldIf = async (st) => { if (performance.now() - st.t > slice) { await new Promise((r) => setTimeout(r, 0)); st.t = performance.now(); } };
-  const MAX_TREES = 3600, MAX_HOUSES = 3600;
+  const MAX_TREES = 4200, MAX_HOUSES = 14000;
   const TREE_SCALE = 1;
-  const HOUSE_STEP = 14; /* typical Houston suburban lot frontage ~15-20 m */
+  /* Houston lot frontage: ~9-11.5 m inside the Loop (Heights / Montrose 33-50 ft lots, townhome rows), 10-12.5 m in the
+   master-planned suburbs (40-50 ft lots: Bridgeland, Cinco Ranch, Sienna, First Colony, Kingwood, The Woodlands) */
+const LOOP_R = 9800; /* ~I-610 from downtown */
+const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to its cheap aerial form */
 
   /** Base layer: land-use polygons, water, bayous, rail. Cheap; kept for the whole 12 km ring. */
   async function buildTile(key) {
@@ -379,7 +387,8 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
     if (!pr) { pr = fetch(base + 'tiles/local/' + k + '.json').then((r) => r.json()).catch(() => null); _lt.set(k, pr); if (_lt.size > 48) _lt.delete(_lt.keys().next().value); }
     return pr;
   }
-  async function buildDetail(key, t) {
+  const footDone = new Set(); /* register lot footprints once per tile, not on every LOD rebuild */
+  async function buildDetail(key, t, lite = false) {
     const seed = key.split('_').reduce((a, v) => a * 131 + (+v + 997), 7), rnd = rng(seed), st = { t: performance.now() };
     const trees = [], bushes = [], houses = [], roofs = [], flats = [], garages = [];
     for (const [cls, poly] of t.treeAreas) {
@@ -415,12 +424,17 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
       const occ = new Set(), cell = 4, ck = (gx, gz) => gx * 1000003 + gz;
       const maj = (await majorRoads()).get(key) || [];
       for (const r of ((lr && lr.roads) || []).concat((mr && mr.roads) || [], maj, nbRoads)) {
-        const p = r.p, R = Math.ceil((r.w / 2 + 3) / cell);
+        /* cells whose centre lies within half-width + 3 m of the centreline (a round brush, not a square one, so lots
+           can sit at a real 15-18 m setback without the corners of the brush rejecting them) */
+        const p = r.p, rad = r.w / 2 + 3, R = Math.ceil(rad / cell) + 1, rr = (rad + cell * 0.35) ** 2;
         for (let i = 2; i < p.length; i += 2) {
           const ax = p[i - 2], az = p[i - 1], L = Math.hypot(p[i] - ax, p[i + 1] - az), n = Math.max(1, Math.ceil(L / cell));
           for (let j = 0; j <= n; j++) {
-            const gx = Math.floor((ax + (p[i] - ax) * j / n) / cell), gz = Math.floor((az + (p[i + 1] - az) * j / n) / cell);
-            for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) occ.add(ck(gx + dx, gz + dz));
+            const qx = ax + (p[i] - ax) * j / n, qz = az + (p[i + 1] - az) * j / n, gx = Math.floor(qx / cell), gz = Math.floor(qz / cell);
+            for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+              const ex = (gx + dx + 0.5) * cell - qx, ez = (gz + dz + 0.5) * cell - qz;
+              if (ex * ex + ez * ez <= rr) occ.add(ck(gx + dx, gz + dz));
+            }
           }
         }
         await yieldIf(st);
@@ -429,41 +443,58 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
       for (const arr of [trees, bushes]) { let k = 0; for (const o of arr) if (!occ.has(ck(Math.floor(o.x / cell), Math.floor(o.z / cell)))) arr[k++] = o; arr.length = k; }
       const clearLot = (x, z, w, d, a) => { /* whole rotated footprint (+2 m) off every carriageway, not just its centre */
         const s = Math.sin(a), c = Math.cos(a);
-        for (const u of [-0.5, -0.25, 0, 0.25, 0.5]) for (const v of [-0.5, 0, 0.5]) { const lx = u * (w + 4), lz = v * (d + 4); if (occ.has(ck(Math.floor((x + lx * c + lz * s) / cell), Math.floor((z - lx * s + lz * c) / cell)))) return false; }
+        for (const u of [-0.5, -0.25, 0, 0.25, 0.5]) for (const v of [-0.5, 0, 0.5]) { const lx = u * (w + 2), lz = v * (d + 2); if (occ.has(ck(Math.floor((x + lx * c + lz * s) / cell), Math.floor((z - lx * s + lz * c) / cell)))) return false; }
         return true; };
-      const free = (x, z) => { for (const ox of [-6, 0, 6]) for (const oz of [-6, 0, 6]) if (occ.has(ck(Math.floor((x + ox) / cell), Math.floor((z + oz) / cell)))) return false; return true; };
-      outer: for (const r of (lr && lr.roads) || []) {
-        if (r.h !== 'residential' && r.h !== 'living_street' && r.h !== 'unclassified') continue;
-        const p = r.p, setback = r.w / 2 + 18;
-        let acc = 6 + rnd() * 8;
+      const free = (x, z) => { for (const ox of [-3, 0, 3]) for (const oz of [-3, 0, 3]) if (occ.has(ck(Math.floor((x + ox) / cell), Math.floor((z + oz) / cell)))) return false; return true; };
+      const regFoot = !lite && !footDone.has(key) && typeof window !== 'undefined' && !!window.registerBldgFoot;
+      if (regFoot) footDone.add(key);
+      const streets = ((lr && lr.roads) || []).filter((r) => r.h === 'residential' || r.h === 'living_street' || r.h === 'unclassified')
+        .concat(((mr && mr.roads) || []).filter((r) => r.h === 'tertiary' && rnd() < 0.7));
+      /* very dense tiles thin evenly instead of filling the first streets and leaving the rest bare */
+      let sLen = 0;
+      for (const r of streets) for (let i = 2; i < r.p.length; i += 2) sLen += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]);
+      const keep = Math.min(1, (MAX_HOUSES * 0.95) / Math.max(1, sLen * 0.125));
+      outer: for (const r of streets) {
+        const p = r.p, inner0 = Math.hypot(p[0] - offset, p[1] - offset) < LOOP_R;
+        /* inside the Loop ~1 street in 5 has rebuilt as 3-storey townhome rows (Heights, Montrose, Midtown, EaDo, Rice Military) */
+        const town = inner0 && rnd() < 0.22;
+        /* the pine belt (Spring, Kingwood, The Woodlands) keeps most of its trees on the lots */
+        const belt = Math.min(1, Math.max(0, (-p[1] - 14000) / 20000)), lotTree = 0.45 + 0.4 * belt;
+        const setback = r.w / 2 + (r.h === 'tertiary' ? 17 : inner0 ? 15.5 : 17.5); /* ROW half + front yard + half the house */
+        let acc = 4 + rnd() * 6;
         for (let i = 2; i < p.length; i += 2) {
           const ax = p[i - 2], az = p[i - 1], dx = p[i] - ax, dz = p[i + 1] - az, L = Math.hypot(dx, dz);
           if (L < 1) continue;
           const ux = dx / L, uz = dz / L, ang = Math.atan2(ux, uz);
-          for (; acc < L - 6; acc += HOUSE_STEP + rnd() * 6) {
+          for (let step = 12; acc < L - 5; acc += step) {
+            /* frontage (dep, along the street) first, so lots pack edge to edge with only a side yard between */
+            const fr = town ? 6.2 + rnd() * 1.4 : inner0 ? 9 + rnd() * 2.5 : 10 + rnd() * 2.5;
+            step = fr + (town ? 0.3 : inner0 ? 1.1 : 1.6) + rnd() * 0.9;
             for (const sd of [-1, 1]) {
               const x = ax + ux * acc - uz * setback * sd, z = az + uz * acc + ux * setback * sd;
-              if (rnd() < 0.04 || t.block.hit(x, z) || !free(x, z) || inField(x, z) || (window.HTS_HOUSE_EXCL && window.HTS_HOUSE_EXCL(X(x), X(z)))) continue;
-              const w = 11 + rnd() * 5, dep = 12 + rnd() * 6, h = rnd() < 0.25 ? 6.8 + rnd() * 1.4 : 3.6 + rnd() * 1.2;
+              if (rnd() > keep * 0.985 || t.block.hit(x, z) || !free(x, z) || inField(x, z) || (window.HTS_HOUSE_EXCL && window.HTS_HOUSE_EXCL(X(x), X(z)))) continue;
+              const w = town ? 13 + rnd() * 3 : inner0 ? 10 + rnd() * 4 : 12 + rnd() * 5, dep = fr, h2 = rnd(), h = town ? 9.4 + h2 * 1.6 : h2 < (inner0 ? 0.45 : 0.3) ? 6.8 + rnd() * 1.4 : 3.6 + rnd() * 1.2;
               /* also test the live Houston road network (freeways/arterials/ramps streamed by the road renderer) */
               if (!clearLot(x, z, w, dep, ang) || (window.HTS_ROAD_NEAR && window.HTS_ROAD_NEAR(X(x), X(z), X(Math.max(w, dep) * 0.6) - X(0)))) continue;
               houses.push({ x, z, sx: w, sy: h, sz: dep, r: ang, c: HOUSE_COLS[(rnd() * HOUSE_COLS.length) | 0] });
               /* so tour helis / traffic can avoid landing inside residential footprints */
-              if (typeof window !== 'undefined' && window.registerBldgFoot) window.registerBldgFoot(X(x), X(z), X(w), X(dep));
-              roofs.push({ x, z, y: h * k, sx: w * 1.06, sy: 3 + rnd() * 1.5, sz: dep * 1.06, r: ang, c: ROOF_COLS[(rnd() * ROOF_COLS.length) | 0] });
+              if (regFoot) window.registerBldgFoot(X(x), X(z), X(w), X(dep));
+              const rh = 3 + rnd() * 1.5, rc = ROOF_COLS[(rnd() * ROOF_COLS.length) | 0];
+              /* aerial (lite) tile: one 8-triangle gable block per house, ground to ridge, in its roof colour */
+              roofs.push(lite ? { x, z, y: 0, sx: w * 1.06, sy: (h + rh * 0.42) / 0.42, sz: dep * 1.06, r: ang, c: rc } : { x, z, y: h * k, sx: w * 1.06, sy: rh, sz: dep * 1.06, r: ang, c: rc });
               /* front garage + driveway to the kerb, backyard fence, sometimes a pool (common in Houston) */
               const px = -uz * sd, pz = ux * sd, gs = rnd() < 0.5 ? -1 : 1, ga = gs * (dep / 2 - 3.2);
               const gFront = setback - w / 2 - 6, dLen = Math.max(1.5, gFront - r.w / 2);
-              if (rnd() < 0.7) {
+              if (rnd() < 0.7 && !lite) {
                 const gd = setback - w / 2 - 3;
                 garages.push({ x: ax + ux * (acc + ga) + px * gd, z: az + uz * (acc + ga) + pz * gd, sx: 6, sy: 3.1, sz: 6.3, r: ang, c: houses[houses.length - 1].c });
               }
               const dd = r.w / 2 + dLen / 2;
-              flats.push({ x: ax + ux * (acc + ga) + px * dd, z: az + uz * (acc + ga) + pz * dd, y: 0.1 * k, sx: dLen + 0.4, sy: 0.08, sz: 5, r: ang, c: 0xb9b6ae });
+              if (!lite) flats.push({ x: ax + ux * (acc + ga) + px * dd, z: az + uz * (acc + ga) + pz * dd, y: 0.1 * k, sx: dLen + 0.4, sy: 0.08, sz: 5, r: ang, c: 0xb9b6ae });
               const back = setback + w / 2 + 10;
-              flats.push({ x: ax + ux * acc + px * back, z: az + uz * acc + pz * back, y: 0, sx: 0.12, sy: 1.8, sz: 20, r: ang, c: 0x86705a });
-              if (rnd() < 0.14) { const pd = setback + w / 2 + 4.5; flats.push({ x: ax + ux * (acc - ga * 0.4) + px * pd, z: az + uz * (acc - ga * 0.4) + pz * pd, y: 0.1 * k, sx: 4.2, sy: 0.06, sz: 8, r: ang, c: 0x3fa6cc }); }
-              if (rnd() < 0.6 && trees.length < MAX_TREES * 1.4) { const th = 6 + rnd() * 7; trees.push({ x: x - uz * sd * (dep * 0.5 + 6) + ux * (rnd() - 0.5) * 10, z: z + ux * sd * (dep * 0.5 + 6) + uz * (rnd() - 0.5) * 10, sx: th * 0.42, sy: th * 0.5, sz: th * 0.42, r: rnd() * 6.28, c: TREE_COLS[(rnd() * TREE_COLS.length) | 0] }); }
+              if (rnd() < 0.5 && !lite) flats.push({ x: ax + ux * acc + px * back, z: az + uz * acc + pz * back, y: 0, sx: 0.12, sy: 1.8, sz: step + 0.2, r: ang, c: 0x86705a });
+              if (rnd() < 0.14 && !lite) { const pd = setback + w / 2 + 4.5; flats.push({ x: ax + ux * (acc - ga * 0.4) + px * pd, z: az + uz * (acc - ga * 0.4) + pz * pd, y: 0.1 * k, sx: 4.2, sy: 0.06, sz: 8, r: ang, c: 0x3fa6cc }); }
+              if (rnd() < (town ? 0.15 : lotTree) && trees.length < MAX_TREES * 1.4) { const th = 6 + rnd() * 7; trees.push({ x: x - uz * sd * (dep * 0.5 + 6) + ux * (rnd() - 0.5) * 10, z: z + ux * sd * (dep * 0.5 + 6) + uz * (rnd() - 0.5) * 10, sx: th * 0.42, sy: th * 0.5, sz: th * 0.42, r: rnd() * 6.28, c: TREE_COLS[(rnd() * TREE_COLS.length) | 0] }); }
               if (onHouse) onHouse(x, z);
               if (houses.length >= MAX_HOUSES) break outer;
             }
@@ -481,15 +512,24 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
       if (pz > 0 && hash((o.x * 7.1 + o.z * 3.3) | 0) < pz) { o.c = PINE_COLS[(hash((o.x | 0) ^ 0x5bd1) * PINE_COLS.length) | 0]; o.sy *= 1.35; pines.push(o); }
       else oaks.push(o);
     }
-    for (const im of [
-      instanced(geos.crown, mats.crown, oaks.concat(bushes), true),
+    /* lite = aerial form of the same tile (same seed, same lots): low-poly crowns, no bushes / trunks / garages /
+       driveways / fences, roof-coloured house blocks only, no shadow casting */
+    const parts = lite ? [
+      instanced(geos.crownLo, mats.crown, oaks, false),
+      instanced(geos.pineLo, mats.crown, pines, false),
+      instanced(geos.roof, mats.roof, roofs, false),
+    ] : [
+      instanced(geos.crown, mats.crown, oaks, true),
+      instanced(geos.crownLo, mats.crown, bushes, false), /* knee-high shrubs: 8-tri crown, no shadow */
       instanced(geos.pine, mats.crown, pines, true),
       instanced(geos.trunk, mats.trunk, oaks.map((o) => ({ x: o.x, z: o.z, sx: o.sx, sy: o.sy * 2.2, sz: o.sx, r: 0 }))
         .concat(pines.map((o) => ({ x: o.x, z: o.z, sx: o.sx * 0.9, sy: o.sy * 2.9, sz: o.sx * 0.9, r: 0 }))), false),
       instanced(geos.body, mats.body, houses.concat(garages), true),
       instanced(geos.roof, mats.roof, roofs, true),
       instanced(geos.body, mats.flat, flats, false),
-    ]) if (im) detail.add(im);
+    ];
+    for (const im of parts) if (im) detail.add(im);
+    detail.userData.lite = lite; detail.userData.houses = houses.length;
     stats.trees += trees.length + bushes.length; stats.houses += houses.length;
     return detail;
   }
@@ -506,20 +546,34 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
       lastCam = [camX, camZ];
       const moving = moved > 120 * k;
       const mx = (camX - offset) / k + offset, mz = (camZ - offset) / k + offset, T = index.tile;
-      const showDetail = camDist < 9000 * k;
+      const showDetail = camDist < 26000 * k; /* houses + trees stay on up to tour / aerial altitude */
       const dist = (key) => { const [ax, az] = key.split('_').map(Number); return Math.hypot((ax + 0.5) * T - mx, (az + 0.5) * T - mz); };
       /* detail: show/hide, drop far ones, build at most one nearby per tick */
       let nextDetail = null;
+      /* the detail ring widens with altitude: street level keeps the old ~5 km ring (same cost as before),
+         tour / aerial heights reach the full detailRadius */
+      const dR = Math.min(detailRadius, 5000 + Math.max(0, camDist / k - 1200) * 0.85);
       for (const [key, t] of tiles) {
         if (!t.base) continue;
-        const dd = dist(key), near = showDetail && dd < detailRadius + T * 0.7;
+        const dd = dist(key), near = showDetail && dd < dR + T * 0.7;
+        /* full detail only close to the camera; farther tiles (or any tile from altitude) use the cheap aerial form */
+        const eff = Math.hypot(Math.max(0, dd - T * 0.5), camDist * 0.75);
+        const wantLite = t.detail && t.detail.userData.lite ? eff > LOD_NEAR * k : eff > LOD_NEAR * 1.35 * k;
+        if (near && (!t.detail || t.detail.userData.lite !== wantLite)) {
+          const pr = (wantLite ? 1 : 0) * 1e6 + dd; /* full-detail rebuilds near the camera go first */
+          if (!nextDetail || pr < nextDetail[0]) nextDetail = [pr, key, t, wantLite];
+        }
         if (t.detail) {
           t.detail.visible = near;
-          if (dd > detailRadius * 1.8 + T) { disposeGroup(t.detail); t.base.g.remove(t.detail); t.detail = null; }
-        } else if (near && (!nextDetail || dd < nextDetail[0])) nextDetail = [dd, key, t];
+          if (dd > Math.max(dR * 1.6, 8300) + T) { disposeGroup(t.detail); t.base.g.remove(t.detail); t.detail = null; }
+        }
       }
       let built = false;
-      if (nextDetail && !moving) { const [, key, t] = nextDetail; t.detail = await buildDetail(key, t.base); t.base.g.add(t.detail); built = true; }
+      if (nextDetail && !moving) {
+        const [, key, t, lite] = nextDetail, d = await buildDetail(key, t.base, lite);
+        if (t.detail) { disposeGroup(t.detail); t.base.g.remove(t.detail); }
+        t.detail = d; t.base.g.add(d); built = true;
+      }
       const r = Math.ceil(radius / T), tx0 = Math.floor(mx / T), tz0 = Math.floor(mz / T), want = [];
       for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
         const key = (tx0 + dx) + '_' + (tz0 + dz), dd = dist(key);
@@ -537,7 +591,8 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
     } finally { busy = false; }
   }
 
-  return { root, ready, update, stats, materials: mats, landmarks: () => (index && index.landmarks) || [] };
+  const tileInfo = () => [...tiles].map(([key, t]) => [key, !!t.base, t.detail ? (t.detail.userData.lite ? 'lite' : 'full') : '-', t.detail ? t.detail.userData.houses : 0]);
+  return { root, ready, update, stats, tileInfo, materials: mats, landmarks: () => (index && index.landmarks) || [] };
 }
 /* exported for the shader compile test harness */
 export { houseWallMaterial, houseRoofMaterial, makeTreeGeos as _makeHouseGeos };
