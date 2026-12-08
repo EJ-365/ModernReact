@@ -49,6 +49,7 @@ import {
 } from './feeds/storm-tracker.js';
 import { buildCityHazards } from './cities/hazard-packs.js';
 import { preferredBoardAirport, resolveBoardAirportCodes } from './cities/airport-set.js';
+import { isBoardFlightCurrent, currentBoardRows } from './core/board-flight.js';
 import 'boxicons/css/boxicons.min.css';
 const THREE = window.THREE;
 if (!THREE) throw new Error("[HTS] THREE missing — three-bridge must load first");
@@ -516,21 +517,6 @@ function syncLiveFlightVisibility(){
       }
     }
   }
-}
-function isBoardFlightCurrent(f){
-  const now=Date.now();
-  const ata=parseMaybeTime(f.ata);
-  if(ata&&now-ata>20*60000)return false;
-  const st=String(f.status||'').toLowerCase();
-  if(/arrived|cancelled|canceled|diverted/.test(st)&&(!ata||now-ata>10*60000))return false;
-  const eta=parseMaybeTime(f.eta);
-  const etd=parseMaybeTime(f.atd)||parseMaybeTime(f.etd);
-  if(eta&&now-eta>2*3600000)return false;
-  if(etd&&now-etd>16*3600000&&(!eta||eta<now-30*60000))return false;
-  if(eta&&eta>=now-30*60000&&eta<=now+12*3600000)return true;
-  if(etd&&etd>=now-4*3600000&&etd<=now+8*3600000)return true;
-  if(/en route|airborne|departed|taxi|approach|landing|scheduled|filed/.test(st))return true;
-  return false;
 }
 function acFullName(t){
   if(!t||t==='—')return 'Aircraft type pending';
@@ -14291,21 +14277,22 @@ window.renderAirportBoard=function(force){
   if(!force&&window._boardRenderKey===key)return;
   window._boardRenderKey=key;
   const rows=(pack&&pack[ui.kind])||[];
+  const show=currentBoardRows(rows);
   const aptInfoN=aptInfo(ui.apt);
   if(src){
     const st=window.HOUSTON_BOARD_STATUS||{};
     const age=pack&&pack.at?Math.max(0,Math.round((Date.now()-pack.at)/60000)):null;
     const ageTxt=age==null?'':(age===0?' · just now':(' · '+age+'m ago'));
-    if(rows.length){
+    if(show.length){
       src.style.color='#7fd6a0';
-      src.textContent='· live ADS-B · '+ui.apt+' '+ui.kind+' · '+rows.length+ageTxt;
+      src.textContent='· live ADS-B · '+ui.apt+' '+ui.kind+' · '+show.length+ageTxt;
     }
     else if(st.ok){src.style.color='#ffb400';src.textContent='· '+ui.apt+' '+ui.kind+' · no flights';}
     else{src.style.color='#ffb400';src.textContent='· '+(st.err||'loading…');}
   }
   if(empty){
-    empty.style.display=rows.length?'none':'block';
-    if(!rows.length){
+    empty.style.display=show.length?'none':'block';
+    if(!show.length){
       const err=(pack&&pack.err)||(window.HOUSTON_BOARD_STATUS&&HOUSTON_BOARD_STATUS.err)||'';
       if(err){
         empty.textContent=err;
@@ -14315,7 +14302,6 @@ window.renderAirportBoard=function(force){
     }
   }
   el.innerHTML='';
-  const show=rows.filter(f=>isBoardFlightCurrent(f)).slice(0,14);
   for(const f of show){
     const route=resolveFlightAirports(f);
     const other=ui.kind==='departures'?route.arr:route.dep;
