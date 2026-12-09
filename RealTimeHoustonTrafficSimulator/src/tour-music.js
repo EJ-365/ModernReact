@@ -7,6 +7,10 @@
 const TRACKS = [
   /* Verified embeddable (YouTube oEmbed) — Oct 2026 refresh */
   { g: 'afrobeat', id: 'CQLsdm1ZYAw', title: 'Calm Down' },
+  { g: 'afrobeat', id: 'EMoPSRL2xL0', title: 'Wetin We Gain', a: 'Victor AD' },
+  { g: 'afrobeat', id: 'NaVDbcUD8iM', title: 'Oko', a: 'Victor AD ft. Timaya' },
+  { g: 'afrobeat', id: 'KYfVSpb5lZk', title: 'Olofofo', a: 'Victor AD' },
+  { g: 'afrobeat', id: 'ipN2Rgn_7ps', title: 'Prayer Request', a: 'Victor AD ft. Patoranking' },
   { g: 'afrobeat', id: 'fX2R7gkQhyg', title: 'Met You', a: 'Carter Efe ft. Taylor Jasmine' },
   { g: 'afrobeat', id: 'Ra1yHDcJygY', title: 'you', a: 'FOLA' },
   { g: 'afrobeat', id: 'xRiw_5aBEjM', title: "it's over", a: 'FOLA, Bella Shmurda, Zlatan' },
