@@ -30,7 +30,7 @@ const HOUSTON_NUKE = [
   { id: 'baytown', n: 'Baytown Exxon Complex', short: 'Baytown', cat: 'energy', w: 90, lat: 29.735, lng: -94.977, why: 'One of the largest integrated refining/petrochemical sites in the world' },
   { id: 'medcenter', n: 'Texas Medical Center', short: 'Med Center', cat: 'critical', w: 88, lat: 29.706, lng: -95.398, why: "World's largest medical complex — hospitals, research, emergency infrastructure" },
   { id: 'nasa', n: 'NASA Johnson Space Center', short: 'NASA JSC', cat: 'federal', w: 85, lat: 29.559, lng: -95.089, why: 'Human spaceflight, Mission Control, federal aerospace assets' },
-  { id: 'iah', n: 'IAH — Bush Intercontinental', short: 'IAH', cat: 'transport', w: 82, lat: 29.990, lng: -95.337, why: 'Primary international airport & logistics hub' },
+  { id: 'iah', n: 'IAH — Bush Intercontinental', short: 'IAH', cat: 'transport', w: 82, lat: 29.9844, lng: -95.3414, why: 'Primary international airport & logistics hub' },
   { id: 'hou', n: 'Hobby Airport', short: 'Hobby', cat: 'transport', w: 72, lat: 29.645, lng: -95.279, why: 'Secondary airport, military adjacency, southeast metro access' },
   { id: 'efd', n: 'Ellington Field / JRB', short: 'Ellington', cat: 'military', w: 78, lat: 29.607, lng: -95.158, why: 'Joint Reserve Base, aerospace, Coast Guard air station' },
   { id: 'nrg', n: 'NRG Park / Stadiums', short: 'NRG Park', cat: 'gathering', w: 70, lat: 29.685, lng: -95.411, why: 'Mass-gathering venue cluster — Texans, rodeo, concerts' },

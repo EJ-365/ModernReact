@@ -29,8 +29,8 @@ const LANDMARKS = [
   ['Discovery Green', 29.7525, -95.3594], ['Gerald D. Hines Waterwall', 29.7372, -95.4614],
   ['The Heights', 29.7989, -95.3987], ['Montrose', 29.7435, -95.3915], ['EaDo / East Downtown', 29.7520, -95.3455],
   ['Houston Zoo', 29.7161, -95.3900], ['Astrodome', 29.6850, -95.4078], ['Moody Gardens (Galveston)', 29.2736, -94.8519],
-  ['Hobby Airport (HOU)', 29.6454, -95.2789], ['Bush Intercontinental (IAH)', 29.9902, -95.3368],
-  ['Energy Corridor', 29.7805, -95.6340], ['Katy Mills', 29.77562, -95.80949], ['Sugar Land Town Square', 29.59555, -95.62289],
+  ['Hobby Airport (HOU)', 29.6454, -95.2789], ['Bush Intercontinental (IAH)', 29.9844, -95.3414],
+  ['Energy Corridor', 29.7805, -95.6340], ['Katy Mills', 29.77562, -95.80949], ['Sugar Land Town Square', 29.6196, -95.6349],
   ['Bayou Place', 29.7618, -95.3685], ['Market Square Park', 29.7629, -95.3617],
 ];
 const DEST_BLURB = {

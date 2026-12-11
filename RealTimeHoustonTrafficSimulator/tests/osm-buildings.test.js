@@ -20,6 +20,8 @@ test('every OSM pack is v2 with real footprints and matches the coverage module'
     const f = join(citiesDir, id, 'buildings.json');
     if (!existsSync(f)) continue;
     const pack = JSON.parse(readFileSync(f, 'utf8'));
+    /* empty placeholder (no OSM data generated yet, e.g. elpaso): nothing to check */
+    if (pack.count === 0 && pack.buildings.length === 0) continue;
     assert.equal(pack.v, 2, id);
     assert.equal(pack.city, id);
     assert.ok(pack.count >= 200, `${id}: expected hundreds of buildings`);

@@ -1,5 +1,6 @@
 /* Extracted from app.html — loaded via src/boot.js after Three Vite bridge */
 import { loadOsmCity } from './render/osm-city.js';
+import { isAtHomeLot, HOME_LOT } from './core/home-lot.js';
 import { createHoustonRoads } from './render/houston-roads.js';
 import { createCelebrations } from './fx/celebrate.js';
 import { createHoustonLand } from './render/houston-land.js';
@@ -2979,7 +2980,7 @@ function nearFreeway(x,z,extra){
 const AIRPORTS=[
  /* NOTE: airport pads are decorative; keep them clear of freeway ribbons */
  {id:'iah',code:'IAH',name:'George Bush Intercontinental',x:W(760),z:W(-3100),rot:0.25,intl:true,runLen:660,
-  city:'Houston',lat:29.9902,lng:-95.3368,elev:'97 ft',
+  city:'Houston',lat:29.9844,lng:-95.3414,elev:'97 ft',
   note:'Houston’s primary international hub · United Airlines fortress · 5 terminals (A–E) · ~46M passengers/yr',
   addr:'2800 N Terminal Rd, Houston, TX 77032'},
  {id:'hou',code:'HOU',name:'William P. Hobby',x:W(1420),z:W(1680),rot:-0.35,intl:true,runLen:560,
@@ -3012,7 +3013,7 @@ if(HTS_PACK&&HTS_PACK.airports&&HTS_PACK.airports.length){
   for(const a of HTS_PACK.airports)AIRPORTS.push(a);
 }
 /* metre-scale Houston: put every airport (labels, approach paths, landings) on its real airfield */
-if(WS!==1)for(const a of AIRPORTS)if(Number.isFinite(a.lat)&&Number.isFinite(a.lng)){const p=geoToWorld(a.lat,a.lng);a.x=p.x;a.z=p.z;}
+for(const a of AIRPORTS)if(Number.isFinite(a.lat)&&Number.isFinite(a.lng)){const p=geoToWorld(a.lat,a.lng);a.x=p.x;a.z=p.z;} /* every airport sits at its true lat/lng (was only in metre mode) */
 for(const a of AIRPORTS)EXCLUDES.push({x:a.x,z:a.z,r:a.intl?540:320,airfield:true});
 /* Keep cars off runway/apron pads even if a road polyline clips the field */
 window.AIRFIELDS=AIRPORTS.map(a=>({x:a.x,z:a.z,r:a.intl?420:260}));
@@ -5684,7 +5685,7 @@ let ASTRO={x:0,z:0};
    builder lives inside if(!HTS_HAS_PACK). Block-scoped const caused black screens
    whenever event traffic kicked in (ReferenceError: NRG is not defined). */
 /* owner's home lot (16623 Red Gully Dr): position + keep-out used by OSM buildings, generated houses and the GPS bungalow */
-window.HTS_HOUSE_POS=geoToWorld(29.640889,-95.671661);
+window.HTS_HOUSE_POS=geoToWorld(HOME_LOT.lat,HOME_LOT.lng);
 window.HTS_HOUSE_EXCL=(x,z)=>Math.hypot(x-HTS_HOUSE_POS.x,z-HTS_HOUSE_POS.z)<24||inOsmCover(x,z); /* real OSM buildings own covered districts */
 const NRG=geoToWorld(29.6847,-95.4107);
 if(!HTS_HAS_PACK){
@@ -6282,7 +6283,7 @@ const PLACE_HISTORY={
   'Bank of America Center':{wiki:'Bank_of_America_Center_(Houston)',blurb:'1983 Philip Johnson tower with a stepped Art Deco crown; a defining silhouette of the Houston skyline.'},
   'Minute Maid Park':{wiki:'Daikin_Park',blurb:'Opened 2000 as Enron Field; home of the Houston Astros with a retractable roof and downtown train motif.'},
   'Daikin Park':{wiki:'Daikin_Park',blurb:'Opened 2000 as Enron Field (later Minute Maid Park). Home of the Houston Astros with a retractable roof beside downtown.'},
-  'My place':{wiki:'',blurb:'This is your live GPS spot on the Houston map — the little house marks where you are. Use the blue pin or Go to my location to fly home.'},
+  'My place':{wiki:'',blurb:'This is your live GPS spot on the Houston map — the blue pin marks where you are. Your house appears only when you are on your home lot.'},
   'Toyota Center':{wiki:'Toyota_Center',blurb:'Opened 2003 as home of the Houston Rockets and a major downtown concert arena.'},
   'NRG Stadium':{wiki:'NRG_Stadium',blurb:'Opened 2002 as Reliant Stadium. Home of the Houston Texans and Houston Livestock Show and Rodeo; first NFL retractable-roof stadium.'},
   'Lakewood Church':{wiki:'Lakewood_Church',blurb:'America’s largest megachurch, led by Joel Osteen. Occupies the former Compaq Center / Summit arena since 2005.'},
@@ -9289,7 +9290,7 @@ function tryPickVehicle(e){
   /* landmark towers -> history card */
   if(window.PICK_TOWERS){
     const tHits=_ray.intersectObjects(PICK_TOWERS,false);
-    if(tHits.length&&tHits[0].object.userData.info){
+    if(tHits.length&&tHits[0].object.userData.info&&tHits[0].object.visible){
       const tw=tHits[0].object;
       if(tw.userData.userHome){
         flyToMyLocation();
@@ -9508,9 +9509,11 @@ function flyToMyLocation(){
       /* Close enough to read the pin / house, not buried under the camera */
       camGoal.radius=170;
       camGoal.phi=0.9;
-      userPin.visible=!userHome; /* one icon: the home pin replaces the generic pin */
       userHalo.visible=false;
-      if(userHome)userHome.visible=true;
+      /* house + house-pin ONLY on the home lot; every other place gets the plain location pin */
+      const atLot=!!userGeo&&isAtHomeLot(userGeo.lat,userGeo.lng,userGeo.acc||0);
+      userPin.visible=!atLot;
+      if(userHome)userHome.visible=atLot;
       const btn=document.getElementById('locBtn');if(btn)btn.classList.add('active');
       const mLoc=document.getElementById('mHudLoc');if(mLoc)mLoc.classList.add('on');
     }else if(userGeo){
@@ -9529,39 +9532,47 @@ function updateUserMarker(){
   const w=geoToWorld(userGeo.lat,userGeo.lng);
   userWorld=inMetroMap(w)?w:null;
   const on=!!userWorld;
-  userPin.visible=on&&!userHome;
+  /* the house exists ONLY on the owner's lot (HOME_LOT); everywhere else is the plain location pin */
+  const atLot=on&&isAtHomeLot(userGeo.lat,userGeo.lng,userGeo.acc||0);
   userHalo.visible=false;
+  userPin.visible=on&&!atLot;
   userDot.visible=on&&!HTS_IS_HOU;
-  if(userHome)userHome.visible=on;
-  if(userWorld){
-    const pinH=clamp(9*WS,9,20);
-    userPin.position.set(userWorld.x,pinH,userWorld.z);
-    userPin.scale.set(pinH*1.1,pinH*1.1,1);
-    userHalo.position.set(userWorld.x,0.5,userWorld.z);
-    userHalo.scale.set(clamp(12*WS,14,30),clamp(12*WS,14,30),1);
-    if(userHome){
-      /* at (or near) the real home: put the pin on the modelled house and hide the stand-in bungalow so nothing overlaps it */
-      const hp0=window.HTS_HOUSE_POS,atHome=!!(hp0&&Math.hypot(userWorld.x-hp0.x,userWorld.z-hp0.z)<250);
-      userHome.position.set(atHome?hp0.x:userWorld.x,0,atHome?hp0.z:userWorld.z);
-      for(const ch of userHome.children)if(ch!==userHome.userData.pin&&ch!==userHome.userData.hit)ch.visible=!atHome;
-      if(userHome.userData.hit&&userHome.userData.hit.userData.poi){
-        const poi=userHome.userData.hit.userData.poi;
-        poi.x=userWorld.x;poi.z=userWorld.z;
-        poi.lat=userGeo.lat;poi.lng=userGeo.lng;
-        poi.addr=(localWx&&localWx.place)?(localWx.place+' · your GPS'):('Your GPS · '+userGeo.lat.toFixed(5)+', '+userGeo.lng.toFixed(5));
-      }
-      if(!userHome.userData.ex){userHome.userData.ex={x:userWorld.x,z:userWorld.z,r:42};EXCLUDES.push(userHome.userData.ex);}
-      else{userHome.userData.ex.x=userWorld.x;userHome.userData.ex.z=userWorld.z;}
-    }else{
-      userDot.position.set(userWorld.x,pinH*0.55,userWorld.z);
-    }
-    document.getElementById('locBtn').classList.add('active');
-    const mLoc=document.getElementById('mHudLoc');if(mLoc)mLoc.classList.add('on');
-    const mLocOld=document.getElementById('mLocFab');if(mLocOld)mLocOld.classList.add('on');
-  }else{
-    userPin.visible=false;userHalo.visible=false;userDot.visible=false;
+  if(userHome)userHome.visible=atLot;
+  if(!on){
+    userPin.visible=false;userDot.visible=false;
     if(userHome)userHome.visible=false;
+    document.getElementById('locBtn').classList.remove('active');
+    return;
   }
+  const pinH=clamp(9*WS,9,20);
+  userPin.position.set(userWorld.x,pinH,userWorld.z);
+  userPin.scale.set(pinH*1.1,pinH*1.1,1);
+  userHalo.position.set(userWorld.x,0.5,userWorld.z);
+  userHalo.scale.set(clamp(12*WS,14,30),clamp(12*WS,14,30),1);
+  if(userHome){
+    const hit=userHome.userData.hit;
+    if(atLot){
+      /* on the lot: house-pin sits on the modelled house; hide the stand-in bungalow */
+      const hp=window.HTS_HOUSE_POS;
+      userHome.position.set(hp.x,0,hp.z);
+      for(const ch of userHome.children)if(ch!==userHome.userData.pin&&ch!==hit)ch.visible=false;
+      if(hit){hit.visible=true;}
+      if(hit&&hit.userData.poi){
+        const poi=hit.userData.poi;
+        poi.x=hp.x;poi.z=hp.z;
+        poi.lat=HOME_LOT.lat;poi.lng=HOME_LOT.lng;
+        poi.addr=HOME_LOT.label+' · your GPS';
+      }
+      if(!userHome.userData.ex){userHome.userData.ex={x:hp.x,z:hp.z,r:42};EXCLUDES.push(userHome.userData.ex);}
+    }else if(hit){
+      hit.visible=false; /* no clickable house away from home */
+    }
+  }else{
+    userDot.position.set(userWorld.x,pinH*0.55,userWorld.z);
+  }
+  document.getElementById('locBtn').classList.add('active');
+  const mLoc=document.getElementById('mHudLoc');if(mLoc)mLoc.classList.add('on');
+  const mLocOld=document.getElementById('mLocFab');if(mLocOld)mLocOld.classList.add('on');
 }
 function applyGeoPosition(pos,forceWx){
   if(!pos||!pos.coords)return false;
