@@ -5,6 +5,7 @@ import { createHoustonRoads } from './render/houston-roads.js';
 import { createCelebrations } from './fx/celebrate.js';
 import { createHoustonLand } from './render/houston-land.js';
 import { createHoustonSigns } from './render/houston-signs.js';
+import { createHoustonBoundary } from './render/houston-boundary.js';
 import { createHoustonTolls } from './render/houston-tolls.js';
 import { createHoustonTollRoads } from './render/houston-toll-roads.js';
 import { createTour, makeTourCar } from './tour.js';
@@ -15082,6 +15083,11 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
             return {key:e.osm_type+e.osm_id,n:parts.slice(0,3).join(', '),x:w.x,z:w.z};}))});
       const signs=createHoustonSigns({parent:scene});
       window.HTS_SIGNS=signs;
+      /* Houston city limit outline — visible zoomed out like a real map */
+      const boundary=createHoustonBoundary({parent:scene,geoToWorld});
+      window.HTS_BOUNDARY=boundary;
+      boundary.update(cam.radius);
+      setInterval(()=>boundary.update(cam.radius),500);
       signs.ready.then(()=>setInterval(()=>{const T=window.HTS_TOUR,S=T&&T.active&&T.state;if(S&&S.p&&S.kind!=='plane')signs.update(S.p.x,S.p.z,300);else signs.update(cam.target.x,cam.target.z,cam.radius);},900))
         .catch((e)=>console.warn('[HTS] signs',e&&e.message));
     }
