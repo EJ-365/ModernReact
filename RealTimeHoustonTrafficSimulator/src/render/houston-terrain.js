@@ -76,20 +76,38 @@ export function createHoustonTerrain({ scene, groundMesh = null, base = '/data/h
 
   /* near ground: a camera-following 16 km grid (50 m cells) that carries the gullies; the old far plane is cut away under it */
   let nearMesh = null;
-  if (groundMesh) {
-    const g = new THREE.PlaneGeometry(near, near, seg, seg); g.rotateX(-Math.PI / 2);
-    const m = groundMesh.material.clone();
-    m.color = groundMesh.material.color; /* night/weather tint stays shared */
-    m.onBeforeCompile = groundMesh.material.onBeforeCompile;
-    m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 4;
+  /**
+   * Clone `mesh.material` onto the near grid and cut that same material out of the far plane.
+   * Call again if the ground material object is replaced (cinematic.js swaps Houston's Lambert
+   * ground for Standard and disposes the original). The disposed material still holds the far
+   * clip, and the grid keeps the old Color, so the 16 km patch z-fights the flat plane and
+   * stays daylight-green after dark.
+   */
+  function bindGround(mesh) {
+    const live = mesh && mesh.material;
+    if (!live || Array.isArray(live)) return;
+    if (nearMesh && patched.has(live) && nearMesh.material && nearMesh.material !== live && nearMesh.material.color === live.color) return;
+    const m = live.clone();
+    m.color = live.color; /* night/weather tint stays shared — Color.copy() would fork it */
+    m.onBeforeCompile = live.onBeforeCompile; /* Material.clone() does not copy this */
+    m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 4;
     patch(m, 'flat', true);
-    nearMesh = new THREE.Mesh(g, m);
-    nearMesh.name = 'houston-terrain'; nearMesh.position.y = groundMesh.position.y;
-    nearMesh.receiveShadow = true; nearMesh.frustumCulled = false; nearMesh.visible = false;
-    nearMesh.matrixAutoUpdate = false;
-    scene.add(nearMesh);
-    patch(groundMesh.material, 'far');
+    if (!nearMesh) {
+      const g = new THREE.PlaneGeometry(near, near, seg, seg); g.rotateX(-Math.PI / 2);
+      nearMesh = new THREE.Mesh(g, m);
+      nearMesh.name = 'houston-terrain';
+      nearMesh.receiveShadow = true; nearMesh.frustumCulled = false; nearMesh.visible = false;
+      nearMesh.matrixAutoUpdate = false;
+      scene.add(nearMesh);
+    } else {
+      const prev = nearMesh.material;
+      nearMesh.material = m;
+      if (prev && prev !== live && prev !== m) { patched.delete(prev); prev.dispose(); }
+    }
+    nearMesh.position.y = mesh.position.y;
+    if (!patched.has(live)) patch(live, 'far');
   }
+  if (groundMesh) bindGround(groundMesh);
   /* keep the near grid's texture coordinates continuous with the 480 km far plane it replaces */
   const farSize = groundMesh ? groundMesh.geometry.parameters.width : 1;
   function fitUv(cx, cz) {
@@ -137,5 +155,5 @@ export function createHoustonTerrain({ scene, groundMesh = null, base = '/data/h
     return Promise.all([texP, elP]).then(() => info);
   }).catch((e) => { console.warn('[HTS] terrain unavailable', e); return null; });
 
-  return { ready, patch, update, elevationAt, uniforms, get mesh() { return nearMesh; } };
+  return { ready, patch, update, elevationAt, uniforms, rebind: bindGround, get mesh() { return nearMesh; } };
 }

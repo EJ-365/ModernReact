@@ -1402,6 +1402,9 @@ if(HTS_TERR){HTS_TERR.ready.then((i)=>i&&console.log('%cHouston terrain: '+i.sou
 /* Cinematic: soft shadows + env — skip in homepage peek (iframe FPS) */
 const htsCinematic=HTS_PEEK?null:createCinematic({renderer,scene,camera,sun,ground,isAus:HTS_IS_AUS,lowGpu:_lowGpu});
 window.HTS_CINEMATIC=htsCinematic;
+/* cinematic.js replaces Houston's Lambert ground and disposes it. The 16 km terrain grid was
+   cloned from that Lambert, so rebind it to the Standard material that actually draws. */
+if(HTS_TERR)HTS_TERR.rebind(ground);
 /* instance culler: skip trees/houses/tanks/airport lights that are past the fog or under a pixel (biggest FPS win). ?cull=0 turns it off */
 const htsCull=/[?&]cull=0\b/.test(location.search)?null:createInstanceCuller({scene,camera});
 window.HTS_CULL=htsCull;
