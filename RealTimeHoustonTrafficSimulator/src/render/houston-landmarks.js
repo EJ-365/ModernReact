@@ -112,7 +112,37 @@ const LANDMARKS = [
       ['b', -110, 70, 52, 40, 45, C.dglass], ['b', 90, 70, 40, 40, 66, C.glass], ['lot', -20, 10, 140, 60, 0], ['b', 210, 30, 44, 60, 28, C.conc]] },
 ];
 
-export function createHoustonLandmarks({ parent, geoToWorld, blocked = null, register = null, buildR = 14000, hideR = 26000 }) {
+export function createHoustonLandmarks({ parent, geoToWorld, blocked = null, register = null, buildR = 14000, hideR = 26000, base = '/data/houston/' }) {
+  /* every drawn carriageway (local + minor tiles + major roads) around a site, rasterised once into a 4 m grid */
+  let idxP = null, majP = null;
+  const getIdx = () => idxP || (idxP = fetch(base + 'tiles/index.json').then((r) => r.json()).then((d) => ({ T: d.tile, local: new Set(d.layers.local || []), minor: new Set(d.layers.minor || []) })).catch(() => null));
+  const getMaj = () => majP || (majP = fetch(base + 'roads-major.json').then((r) => r.json()).then((d) => d.roads || []).catch(() => []));
+  const CELL = 4, ck = (gx, gz) => gx * 1000003 + gz;
+  async function roadGrid(cx, cz, R) {
+    const occ = new Set(), idx = await getIdx(); if (!idx) return null;
+    const x0 = cx - R, x1 = cx + R, z0 = cz - R, z1 = cz + R, T = idx.T, jobs = [];
+    for (let tx = Math.floor(x0 / T); tx <= Math.floor(x1 / T); tx++) for (let tz = Math.floor(z0 / T); tz <= Math.floor(z1 / T); tz++) {
+      const k = tx + '_' + tz;
+      for (const layer of ['local', 'minor']) if (idx[layer].has(k)) jobs.push(fetch(base + 'tiles/' + layer + '/' + k + '.json').then((r) => r.json()).then((d) => d.roads || []).catch(() => []));
+    }
+    const roads = (await Promise.all(jobs)).flat().concat(await getMaj());
+    for (const r of roads) {
+      const p = r.p, rad = (r.w || 7) / 2 + 2.5, Rc = Math.ceil(rad / CELL) + 1, rr = (rad + CELL * 0.35) ** 2;
+      for (let i = 2; i < p.length; i += 2) {
+        const ax = p[i - 2], az = p[i - 1], bx = p[i], bz = p[i + 1];
+        if ((ax < x0 && bx < x0) || (ax > x1 && bx > x1) || (az < z0 && bz < z0) || (az > z1 && bz > z1)) continue;
+        const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / CELL));
+        for (let j = 0; j <= n; j++) {
+          const qx = ax + (bx - ax) * j / n, qz = az + (bz - az) * j / n, gx = Math.floor(qx / CELL), gz = Math.floor(qz / CELL);
+          for (let dx = -Rc; dx <= Rc; dx++) for (let dz = -Rc; dz <= Rc; dz++) {
+            const ex = (gx + dx + 0.5) * CELL - qx, ez = (gz + dz + 0.5) * CELL - qz;
+            if (ex * ex + ez * ez <= rr) occ.add(ck(gx + dx, gz + dz));
+          }
+        }
+      }
+    }
+    return occ;
+  }
   const { map, emissiveMap } = facadeTextures();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map, emissiveMap, emissive: 0xffc98a, emissiveIntensity: 0 });
   const lotMat = new THREE.MeshLambertMaterial({ map: lotTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -164,28 +194,49 @@ export function createHoustonLandmarks({ parent, geoToWorld, blocked = null, reg
     const g = mergeGeometries(parts); parts.forEach((p) => p.dispose()); return g;
   }
 
-  function build(S) {
+  async function build(S) {
     S.built = true;
+    let occ = null; try { occ = await roadGrid(S.x, S.z, 560); } catch (e) { occ = null; }
     const { L } = S, R = ((L.rot || 0) * Math.PI) / 180, cs = Math.cos(R), sn = Math.sin(R);
     const geos = [], lots = [];
     const toW = (lx, lz) => [S.x + lx * cs + lz * sn, S.z - lx * sn + lz * cs];
     let seed = (S.x * 13 + S.z * 7) | 0; const rnd = () => ((seed = (seed * 16807 + 11) % 2147483647) & 0xffff) / 65536;
     /* footprint test: sample the whole rotated rectangle (every ~12 m), not just its centre, so nothing straddles a road */
     const clearRect = (x, z, w, d, rot) => {
-      if (!blocked) return true;
-      const c = Math.cos(rot), s2 = Math.sin(rot), nx = Math.max(1, Math.ceil(w / 12)), nz = Math.max(1, Math.ceil(d / 12));
+      const c = Math.cos(rot), s2 = Math.sin(rot), nx = Math.max(1, Math.ceil(w / 3)), nz = Math.max(1, Math.ceil(d / 3));
       for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
-        const ax = (i / nx - 0.5) * w, az = (j / nz - 0.5) * d;
-        if (blocked(x + ax * c + az * s2, z - ax * s2 + az * c, 0)) return false;
+        const ax = (i / nx - 0.5) * w, az = (j / nz - 0.5) * d, px = x + ax * c + az * s2, pz = z - ax * s2 + az * c;
+        if (occ ? occ.has(ck(Math.floor(px / CELL), Math.floor(pz / CELL))) : (blocked && blocked(px, pz, 0))) return false;
       }
       return true;
     };
+    /* a piece that lands on a street slides (up to 40 m) or shrinks to the nearest clear spot inside its block; dropped only if none */
+    const hitsBox = (x, z, w, d, rot) => {
+      const c = Math.abs(Math.cos(rot)), s2 = Math.abs(Math.sin(rot)), ex = c * w / 2 + s2 * d / 2, ez = s2 * w / 2 + c * d / 2;
+      for (const b of S.boxes) if (x + ex > b.minX + 1 && x - ex < b.maxX - 1 && z + ez > b.minZ + 1 && z - ez < b.maxZ - 1) return true;
+      return false;
+    };
+    let solidNow = false;
+    const ok = (x, z, w, d, rot) => clearRect(x, z, w, d, rot) && !(solidNow && hitsBox(x, z, w, d, rot));
+    const fit = (x, z, w, d, rot) => {
+      if (ok(x, z, w, d, rot)) return [x, z, 1];
+      for (const sc of [1, 0.8, 0.62]) for (let r = 6; r <= 40; r += 6) for (let a = 0; a < 8; a++) {
+        const nx = x + Math.cos(a * Math.PI / 4) * r, nz = z + Math.sin(a * Math.PI / 4) * r;
+        if (ok(nx, nz, w * sc, d * sc, rot)) return [nx, nz, sc];
+      }
+      return null;
+    };
+    let shift = [0, 0, 1];
     for (const p of L.parts) {
-      const [type, lx, lz, w, d, h, col, prot = 0, y0 = 0] = p;
-      const [x, z] = toW(lx, lz), rot = R + (prot * Math.PI) / 180;
+      const [type, lx, lz, w0, d0, h, col, prot = 0, y0 = 0] = p;
+      let [x, z] = toW(lx, lz), w = w0, d = d0; const rot = R + (prot * Math.PI) / 180;
+      if (type === 's' || type === 'b' || type === 'c' || type === 'pave' || type === 'pool' || type === 'p' || type === 'k' || type === 'wheel' || type === 'plane') {
+        if (!y0) { solidNow = type !== 'pave' && type !== 'pool'; const f = fit(x, z, type === 'plane' ? 70 : w, type === 'plane' ? 72 : d, rot); if (!f) { shift = null; continue; } shift = [f[0] - x, f[1] - z, f[2]]; }
+        else if (!shift) continue;
+        x += shift[0]; z += shift[1]; w *= shift[2]; d *= shift[2];
+      }
       const solid = type !== 'lot' && type !== 'pave' && type !== 'pool' && !y0;
       /* never build over a freeway / street that runs through the site */
-      if ((type === 's' || type === 'b' || type === 'c' || type === 'pave' || type === 'pool') && !y0 && !clearRect(x, z, w, d, rot)) continue;
       let g = null;
       if (type === 'b') g = paint(windowBox(w, h, d), col), g.translate(0, h / 2 + y0, 0);
       else if (type === 's') g = paint(solidUV(new THREE.BoxGeometry(w, h, d)), col), g.translate(0, h / 2 + y0, 0);
@@ -228,12 +279,12 @@ export function createHoustonLandmarks({ parent, geoToWorld, blocked = null, reg
         if (register) register(x, z, ex, ez);
       } else if (y0 && S.boxes.length) { const b = S.boxes[S.boxes.length - 1]; b.top = Math.max(b.top, h + y0); }
     }
-    if (geos.length) {
+    if (geos.length && !disposed) {
       const g = mergeGeometries(geos); geos.forEach((x) => x.dispose()); g.computeBoundingSphere();
       S.mesh = new THREE.Mesh(g, mat); S.mesh.castShadow = true; S.mesh.receiveShadow = true; S.mesh.matrixAutoUpdate = false; group.add(S.mesh);
       S.mesh.userData.info = { n: L.n, d: L.d };
     }
-    if (lots.length) {
+    if (lots.length && !disposed) {
       const g = mergeGeometries(lots); lots.forEach((x) => x.dispose()); g.computeBoundingSphere();
       S.lot = new THREE.Mesh(g, lotMat); S.lot.receiveShadow = true; S.lot.matrixAutoUpdate = false; group.add(S.lot);
     }
@@ -256,12 +307,12 @@ export function createHoustonLandmarks({ parent, geoToWorld, blocked = null, reg
     for (const S of sites) { if (Math.abs(x - S.x) < 420 && Math.abs(z - S.z) < 420) return true; }
     return false;
   }
-  let builtThisTick = 0;
+  let builtThisTick = 0, disposed = false, building = 0;
   function update(camX, camZ, camY) {
     builtThisTick = 0;
     for (const S of sites) {
       const d = Math.hypot(S.x - camX, S.z - camZ, camY * 0.5);
-      if (!S.built && d < buildR && builtThisTick < 1) { build(S); builtThisTick++; }
+      if (!S.built && d < buildR && builtThisTick < 1 && building < 1) { building++; builtThisTick++; build(S).catch(() => {}).finally(() => building--); }
       const vis = d < hideR;
       if (S.mesh && S.mesh.visible !== vis) S.mesh.visible = vis;
       if (S.lot && S.lot.visible !== (d < hideR * 0.6)) S.lot.visible = d < hideR * 0.6;

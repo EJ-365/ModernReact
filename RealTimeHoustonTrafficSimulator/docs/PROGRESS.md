@@ -1,7 +1,10 @@
 # Progress log — Live Traffic Simulator
 
 **Author:** Ejay Gabriel  
-**Current build:** **v10.141.0** — landmarks fitted to their real blocks, highway names on the overview, optional Houston driving style, rounder trees; Google-Maps-style overview roads, address search with suggestions, landmark models, season picker, new clouds and trees, helicopter roof clearance, freeway names, Houston driving style
+**Current build:** **v10.142.0** — landmarks tested against every drawn street, highway names on the overview, optional Houston driving style, rounder trees; Google-Maps-style overview roads, address search with suggestions, landmark models, season picker, new clouds and trees, helicopter roof clearance, freeway names, Houston driving style
+
+### v10.142.0
+- **Landmarks off every street:** each site now rasterises every drawn carriageway around it (local + minor tiles + major roads, 4 m grid, road half-width + 2.5 m) once when it builds. Buildings, plazas and parking bays are tested every 3 m across their footprint; a piece on a street slides up to 40 m or shrinks to fit inside its block, and never overlaps a neighbouring building. Sugar Land Town Square now sits between its real internal streets and First Colony Mall inside its ring road. Built once per site, max one site building at a time, no extra draw calls.
 
 ### v10.141.0
 - **Landmark footprints:** every building, plaza and parking bay is tested across its whole footprint (every ~12 m) against the road network, so Sugar Land Town Square, First Colony Mall and Smart Financial Centre no longer straddle streets. No extra draw calls.
