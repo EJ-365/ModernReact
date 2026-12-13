@@ -176,10 +176,12 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
   let sWant = 0;
 
   function laneOff(c, li) { return c.hw - 0.6 - (li + 0.5) * c.laneW; }
-  function pickNext(c, li) {
+  function pickNext(c, li, car) {
     let sum = 0;
     const opts = [];
+    const rail = car && car.rail;
     for (const o of c.next) {
+      if (rail && !rail.test(o.c.name)) continue;
       let wgt;
       if (o.c.link && !c.link) wgt = li === 0 ? (o.ang < 0.7 ? 1.4 : 0.6) : 0;
       else if (o.same && o.ang < 0.7) wgt = 12;
@@ -204,10 +206,10 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
     c.sp = (6.2 + IDM.s0 + c.v0 * th) * (1 + 0.6 * (1 - Math.min(1, cong * 1.6))) * c.sparse;
   }
   function makeCar(c, li, u, v) {
-    const car = mkCar(c.h);
+    const car = mkCar(c.h, c, li);
     car.c = c; car.li = li; car.u = u; car.v = v; car.lat = laneOff(c, li);
     car.len = car.len || 6; car.aggr = car.aggr || 1; car.si = 0; car._st = step; car.cd = simT + 3 + rand() * 6;
-    car.nx = pickNext(c, li);
+    car.nx = pickNext(c, li, car);
     cnt(c, 1); stats.spawned++; car.sk = 0;
     return car;
   }
@@ -256,7 +258,7 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
     for (const c of cand) seed(c);
     for (const c of active) c.feed = !c.prev.some((p) => p.active);
     for (const c of active) c.drive = c.street && !c.feed;
-    stats.active = active.size;
+    stats.active = active.size; stats.densF = densF; stats.densS = densS;
   }
 
   /** the next stop line ahead of this car that it must (and still can) stop at */
@@ -291,7 +293,7 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
     return [1e4, car.v];
   }
   function tryLaneChange(c, lane, i, car, gapF, vF) {
-    if (c.nl < 2 || simT < car.cd) return false;
+    if (c.nl < 2 || simT < car.cd || car.rail) return false;
     car.cd = simT + 5 + rand() * 6;
     for (const tl of rand() < 0.5 ? [car.li + 1, car.li - 1] : [car.li - 1, car.li + 1]) {
       if (tl < 0 || tl >= c.nl) continue;
@@ -333,7 +335,7 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
       if (first && first.u - over < (first.len + car.len) / 2 + 0.8) continue;
       lane.pop();
       if (nx.street !== c.street) { cnt(c, -1); cnt(nx, 1); }
-      car.c = nx; car.li = li; car.u = over; car.si = 0; car.sk = 0; car.nx = pickNext(nx, li);
+      car.c = nx; car.li = li; car.u = over; car.si = 0; car.sk = 0; car.nx = pickNext(nx, li, car);
       t.unshift(car);
       return;
     }

@@ -5,6 +5,7 @@ import { createHoustonRoads } from './render/houston-roads.js';
 import { createCelebrations } from './fx/celebrate.js';
 import { createHoustonLand } from './render/houston-land.js';
 import { createHoustonSigns } from './render/houston-signs.js';
+import { createHoustonBoundary } from './render/houston-boundary.js';
 import { createHoustonTolls } from './render/houston-tolls.js';
 import { createHoustonTollRoads } from './render/houston-toll-roads.js';
 import { createTour, makeTourCar } from './tour.js';
@@ -7112,6 +7113,7 @@ const VEH_TYPES=[
  {id:'hatch', w:2.25,h:1.46,len:4.3, wr:0.40, ffk:1.0,  p:0.03},  /* Golf / Civic hatch */
  {id:'muscle',w:2.35,h:1.36,len:4.8, wr:0.44, ffk:1.06, p:0.015}, /* Mustang / Camaro */
  {id:'cyber', w:2.5,h:1.9, len:5.7, wr:0.50, ffk:1.0,  p:0.015}, /* Cybertruck */
+ {id:'lrt',   w:2.65,h:3.7,len:29,  wr:0.45, ffk:0.8,  p:0, axf:0.4, axr:0.4}, /* METRORail Siemens S70 — only on its own streets (mkCar2) */
 ];
 /* real-world paint mix: ~25% white, 22% black, 18% grey, 14% silver, 9% blue, 8% red, rest earth tones */
 const VEH_COLORS=(function(){const mix=[[25,[0xf2f3f5,0xe8e8ea,0xfafafa,0xdedfe0]],[22,[0x111215,0x17181c,0x1c1e22,0x22252b]],
@@ -7245,7 +7247,7 @@ pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 for(let i=0;i<MAX_INST;i++)pools.setColorAt(i,_white);
 for(const m of [bodies,cabs,extras,wheels,heads2,tails,pools])m.frustumCulled=false;
 scene.add(pools);
-let totalVeh=0,speedSum=0;
+let totalVeh=0,speedSum=0,_vehCullK=1;
 if(window.HTS_DEBUG)Object.defineProperties(window.HTS_DEBUG,{veh:{get:()=>totalVeh},trafficDetail:{get:()=>DT.stats()},trafficAt:{get:()=>{let b=null;for(const v of vehRef){if(v&&v._px!=null&&v.type&&v.type.id==='car'&&(!b||v._px*v._px+v._pz*v._pz<b._px*b._px+b._pz*b._pz))b=v;}return b&&{x:b._px,y:b._py,z:b._pz,hd:b._hd};}},flights:{get:()=>window.LIVE_FLIGHTS?window.LIVE_FLIGHTS.size:-1}});
 const shareSum=ROAD_DEFS.reduce((a,d)=>a+d.share,0);
 const TOTAL_TARGET=2800;
@@ -7270,12 +7272,22 @@ function makeVehicle(road,s,speedMph){
 }
 function vehBumpLen(v){return v.type.len*VS;}
 /* Houston v2 traffic car: same look as makeVehicle, no bikes in freeway/arterial lanes */
-function mkCar2(h){
+/* METRORail in-street running: Red (Fulton · N Main · Main · Fannin), Green (Harrisburg), Purple (Scott) */
+const LRT_RX=/^(Main|North Main|Fannin|Fulton|Harrisburg|Scott) (Street|Boulevard)$/;
+const LRT_BOX=(()=>{try{const a=geoToWorld(29.84,-95.42),b=geoToWorld(29.66,-95.28);
+  return [Math.min(a.x,b.x),Math.max(a.x,b.x),Math.min(a.z,b.z),Math.max(a.z,b.z)];}catch(e){return null;}})();
+const LRT_T=VEH_TYPES.find((t)=>t.id==='lrt'),BUS_T=VEH_TYPES.find((t)=>t.id==='bus');
+function mkCar2(h,c,li){
+  if(c&&LRT_BOX&&HTS_CITY_ID==='houston'&&li===c.nl-1&&!c.link&&rand()<0.07&&LRT_RX.test(c.name)&&c.x1>LRT_BOX[0]&&c.x0<LRT_BOX[1]&&c.z1>LRT_BOX[2]&&c.z0<LRT_BOX[3])
+    return {type:LRT_T,len:LRT_T.len*VS,aggr:0.8,rail:LRT_RX,brake:false,v:0,hl:pickHeadlight(LRT_T),drl:true,col:0xe4e6e9};
   let t=pickType();
   const fw=/^(motorway|trunk)/.test(h);
-  if(t.id==='bike'||t.id==='scooter')t=VEH_TYPES[0];
+  /* cyclists and scooters only on neighbourhood streets, riding at their own pace */
+  const slow=/^(residential|unclassified|living_street|tertiary)$/.test(h);
+  if((t.id==='bike'||t.id==='scooter')&&!slow)t=VEH_TYPES[0];
   if(!fw&&t.len>9&&rand()<0.75)t=VEH_TYPES[1];
-  const v={type:t,len:t.len*VS,aggr:0.88+rand()*0.24,brake:false,v:0,
+  if(/^(primary|secondary|tertiary)$/.test(h)&&rand()<0.03)t=BUS_T; /* METRO local buses on arterials */
+  const v={type:t,len:t.len*VS,aggr:t.id==='bike'?0.4+rand()*0.12:t.id==='scooter'?0.6+rand()*0.1:0.88+rand()*0.24,brake:false,v:0,
     hl:pickHeadlight(t),drl:rand()<0.3, /* ~30% run daytime running lights */
     col:t.id==='taxi'?TAXI_YELLOW:t.id==='sport'?SPORT_COLS[Math.floor(rand()*SPORT_COLS.length)]:VEH_COLORS[Math.floor(rand()*VEH_COLORS.length)]};
   if(t.id==='semi')v.tcol=TRAILER_COLS[Math.floor(rand()*TRAILER_COLS.length)];
@@ -9214,7 +9226,7 @@ addEventListener('pointerup',e=>{
   if(ptStart&&Math.hypot(e.clientX-ptStart.x,e.clientY-ptStart.y)<6&&e.button===0)tryPickVehicle(e);
   drag=null;ptStart=null;});
 const _ray=new THREE.Raycaster(),_ndc=new THREE.Vector2();
-const TYPE_NAMES={car:'Car',suv:'SUV',pickup:'Pickup',van:'Van',taxi:'Taxi',semi:'18-wheeler',box:'Box truck',bus:'Metro bus',moto:'Motorcycle',scooter:'Scooter',bike:'Bicycle'};
+const TYPE_NAMES={lrt:'METRORail train',sport:'Sports car',ev:'EV',hatch:'Hatchback',muscle:'Muscle car',cyber:'Electric truck',car:'Car',suv:'SUV',pickup:'Pickup',van:'Van',taxi:'Taxi',semi:'18-wheeler',box:'Box truck',bus:'Metro bus',moto:'Motorcycle',scooter:'Scooter',bike:'Bicycle'};
 function allPlaneMeshes(){
   const meshes=[];
   if(window.FLIGHTS)for(const f of FLIGHTS)if(f&&f.m)meshes.push(f.m);
@@ -13159,7 +13171,7 @@ function detailedTraffic(n){
 const _col=new THREE.Color();
 function drawVeh(idx,v,px,pz,deckY,fx,fz,heading,sc,detail){
   const t=v.type;if(idx===0)rigN=0;
-  const isSemi=t.id==='semi',isTall=isSemi||t.id==='box'||t.id==='bus'||t.id==='van';
+  const isSemi=t.id==='semi',isTall=isSemi||t.id==='box'||t.id==='bus'||t.id==='van'||t.id==='lrt';
   const isTwoWheel=t.id==='moto'||t.id==='scooter'||t.id==='bike';
   if(isSemi){
     dummy.position.set(px-fx*t.len*VS*0.08,deckY+0.72,pz-fz*t.len*VS*0.08);
@@ -13218,6 +13230,9 @@ function drawVeh(idx,v,px,pz,deckY,fx,fz,heading,sc,detail){
     }else if(t.id==='pickup'){
       ex=-t.len*VS*0.26;ey=t.h*VS*0.34;sx2=t.w*VS*0.78;sy2=0.5;sz2=t.len*VS*0.36;
       _col.set(0x191c21);
+    }else if(t.id==='lrt'){
+      ex=0;ey=t.h*VS*0.3;sx2=t.w*VS*1.02;sy2=0.55*VS;sz2=t.len*VS*0.99;
+      _col.setHex(0xc2242e);
     }else if(t.id==='bus'){
       ex=0;ey=t.h*VS*0.55;sx2=t.w*VS*1.02;sy2=t.h*VS*0.26;sz2=t.len*VS*0.8;
       _col.set(0x121820);
@@ -13494,13 +13509,19 @@ function moveVehicles(dt,nightF){
     if(!planeHi&&!peekFlight&&(needCars||mapT<0.9))T2.tick(dt,cam.target.x,cam.target.z,cam.radius);
     if(needCars&&vehFade>0.01){
       /* Wider draw cull so suburb streets under the camera still show cars */
-      const cullR=Math.max(1400,cam.radius*1.35+480);
+      /* when more cars are in range than instances, shrink the ring so the ones nearest the view are drawn (not arbitrary far ones) */
+      const cullR=Math.max(900,Math.max(1400,cam.radius*1.35+480)*_vehCullK);
+      /* exploring from above: draw cars a little larger so they read at a glance (driving/tours stay true size) */
+      const visK=(tourOn||follow||followPlane)?1:clamp(cam.radius/850,1,1.8);
+      const idx0=idx;
       T2.forEach((v)=>{
         if(idx>=MAX_INST)return;
         vehRef[idx]=v;renderedSpeedSum+=v.v;renderedVeh++;
-        drawVeh(idx,v,v._px,v._pz,v._py,v._fx,v._fz,v._hd,v._sc,!vehLite);
+        drawVeh(idx,v,v._px,v._pz,v._py,v._fx,v._fz,v._hd,v._sc*visK,!vehLite);
         idx++;
       },dt,{cx:cam.target.x,cz:cam.target.z,r2:cullR*cullR});
+      if(idx>=MAX_INST)_vehCullK=Math.max(0.25,_vehCullK*0.9);
+      else if(idx-idx0<(MAX_INST-idx0)*0.8)_vehCullK=Math.min(1,_vehCullK*1.03);
     }
   }
   const simN=detailedTraffic(idx);
@@ -14685,7 +14706,7 @@ function frame(now){
   } else if(document.body.classList.contains('ic-away'))document.body.classList.remove('ic-away');
   /* tour never started (or was ended): drop the pending city flight */ /* same canvas: the globe/other cities draw here, Houston sim sleeps */
   if(HTS_PEEK&&window._htsPeek&&window._htsPeek.paused)return;
-  const dt=Math.min((now-last)/1000,0.08);last=now;
+  const dt=Math.max(0,Math.min((now-last)/1000,0.08));last=now; /* rAF stamps can predate `last` after a long boot/resume: never step backwards */
   const inOSM=!!window.osmMode;
   simClock=now;
   const skyH=houstonNow();
@@ -15080,8 +15101,13 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
         geocode:(q)=>fetchWithTimeout(nominatimHost()+'/search?format=jsonv2&limit=6&countrycodes=us&bounded=1&viewbox=-96.35,30.65,-94.35,28.9&q='+encodeURIComponent(q),{},9000)
           .then((r)=>r.json()).then((L)=>(L||[]).map((e)=>{const w=geoToWorld(+e.lat,+e.lon);const parts=String(e.display_name||'').split(', ');
             return {key:e.osm_type+e.osm_id,n:parts.slice(0,3).join(', '),x:w.x,z:w.z};}))});
-      const signs=createHoustonSigns({parent:scene});
+      window.HTS_GEO2W=geoToWorld;
+const signs=createHoustonSigns({parent:scene});
       window.HTS_SIGNS=signs;
+      /* Houston city-limit outline — fades in when zoomed out, like Google/Apple Maps */
+      try{const boundary=createHoustonBoundary({parent:scene,geoToWorld});
+        window.HTS_BOUNDARY=boundary;boundary.update(cam.radius);
+        setInterval(()=>boundary.update(window.HTS_TOUR&&HTS_TOUR.active?0:cam.radius),250);}catch(e){console.warn('[HTS] boundary',e&&e.message);}
       signs.ready.then(()=>setInterval(()=>{const T=window.HTS_TOUR,S=T&&T.active&&T.state;if(S&&S.p&&S.kind!=='plane')signs.update(S.p.x,S.p.z,300);else signs.update(cam.target.x,cam.target.z,cam.radius);},900))
         .catch((e)=>console.warn('[HTS] signs',e&&e.message));
     }
