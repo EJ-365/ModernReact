@@ -1,7 +1,13 @@
 # Progress log — Live Traffic Simulator
 
 **Author:** Ejay Gabriel  
-**Current build:** **v10.140.0** — Google-Maps-style overview roads, address search with suggestions, landmark models, season picker, new clouds and trees, helicopter roof clearance
+**Current build:** **v10.141.0** — landmarks fitted to their real blocks, highway names on the overview, optional Houston driving style, rounder trees; Google-Maps-style overview roads, address search with suggestions, landmark models, season picker, new clouds and trees, helicopter roof clearance, freeway names, Houston driving style
+
+### v10.141.0
+- **Landmark footprints:** every building, plaza and parking bay is tested across its whole footprint (every ~12 m) against the road network, so Sugar Land Town Square, First Colony Mall and Smart Financial Centre no longer straddle streets. No extra draw calls.
+- **Overview names:** highway names (Katy Fwy, Gulf Fwy, Southwest Fwy, Grand Pkwy, Sam Houston Tollway…) beside the route shields; max 40 labels, one shared texture per name.
+- **Houston driving style (experimental, off by default):** about 1 in 4 drivers speed, tailgate, weave, dive across lanes for late exits and run stale yellows. Simulation-only, no extra draw calls.
+- **Trees:** brighter, rounder live-oak crowns and fuller pines; pines stay green in every season.
 
 ### v10.140.0
 - **Overview map:** the red city-limit ribbon is gone. Zoomed far out, Houston shows thin faint white-grey freeway and main-road lines with small route shields (I-10, I-45, 610, I-69, 290, Beltway 8), like Google satellite view.
@@ -11,6 +17,8 @@
 - **Seasons (experimental):** Live / Spring / Summer / Fall / Winter / Snow picker. Live follows Houston's real calendar (fall colour late Nov–Dec, bare branches + dormant lawns Jan–Feb); snow only when live weather reports it.
 - **Clouds:** cumulus are now clusters of crisp cauliflower turrets on a flat grey base, lit from the sun side; overcast is a lumpy grey deck. Same draw-call count.
 - **Trees:** live oaks have broad six-clump crowns with leaf texture and baked shading; pines have ragged four-whorl crowns.
+- **Road names on the overview:** freeway names along the lines like Google Maps (Katy Fwy, Gulf Fwy, Southwest Fwy, Sam Houston Tollway, 610 Loop, Grand Pkwy, Hardy Toll Rd, Westpark Tollway…), up to 40 labels, sharing one texture per name.
+- **Houston driving style (experimental, off by default):** about 1 in 4 drivers speed 10–25% over, tailgate (0.5–0.8 s headway), weave on tight gaps, dive across a lane for a late exit and run stale yellows. No extra draw calls; a few comparisons per car per step.
 - **Aircraft Drone Follow:** shots scale to the airframe (tail chase, wingtip, orbit, head-on, belly, high, wide).
 
 ### v10.133.0

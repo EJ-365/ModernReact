@@ -13848,8 +13848,8 @@ function envUpdate(dt,h){
     for(const c of clouds.children){
       const ty=c.userData.type||'cu';
       /* soft threshold + eased opacity: puffs fade in/out as the measured cover changes instead of popping */
-      const on=clamp((amt[ty]-c.userData.u)*10,0,1);
-      const base0=on>0?on*(ty==='cu'?clamp(0.45+cl*0.5,0,0.95):ty==='ac'?0.82:ty==='ci'?0.3*dayN:clamp(0.35+cl*0.55,0,0.9))*lerp(1,0.35,nightF):0;
+      const on=clamp((amt[ty]-c.userData.u)*6+(ty==='cu'?0.25:0),0,1);
+      const base0=on>0?on*(ty==='cu'?clamp(0.72+cl*0.25,0,0.97):ty==='ac'?0.82:ty==='ci'?0.3*dayN:clamp(0.35+cl*0.55,0,0.9))*lerp(1,0.35,nightF):0;
       const base=c.userData.opS=c.userData.opS==null?base0:lerp(c.userData.opS,base0,clamp(dt*0.5,0,1));
       c.userData.baseOp=base;
       /* high clouds keep catching the sun for a while after sunset (that's when the dotted altocumulus glows) */
@@ -15142,8 +15142,10 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
     /* real-time Houston seasons (experimental): fall colour, bare winter branches, dormant lawns, live snow only */
     if(!/[?&]noseasons\b/.test(location.search))try{const se=createHoustonSeasons({crownMat:land.materials.crown,landMat:land.materials.land,getWcode:()=>liveWx&&liveWx.wcode});
       window.HTS_SEASONS=se;{const ss=$('seasonSelect');if(ss){ss.value=se.mode;ss.addEventListener('change',()=>se.setMode(ss.value));}}console.log('%cHouston season: '+se.state.name,'color:#cfd6dc');setInterval(()=>se.update(),5*60*1000);}catch(e){console.warn('[HTS] seasons',e&&e.message);}
+    {const hd=$('houDrive');if(hd){try{hd.checked=localStorage.getItem('hts.houDrive')==='1';}catch(e){}window.HTS_HOU_DRIVE=hd.checked;
+      hd.addEventListener('change',()=>{window.HTS_HOU_DRIVE=hd.checked;try{localStorage.setItem('hts.houDrive',hd.checked?'1':'0');}catch(e){}});}}
     /* Sugar Land Town Square, Katy Mills, Woodlands, Kemah, Space Center, Moody Gardens … — built lazily, 2 draw calls each */
-    try{const lm=createHoustonLandmarks({parent:scene,geoToWorld,blocked:(x,z,r)=>nearRoadFast(x,z,-Math.min(r,30)),register:(x,z,hw,hd)=>registerBldgFoot(x,z,hw/0.55,hd/0.55)});
+    try{const lm=createHoustonLandmarks({parent:scene,geoToWorld,blocked:(x,z,r)=>nearRoadFast(x,z,r?-Math.min(r,30):2),register:(x,z,hw,hd)=>registerBldgFoot(x,z,hw/0.55,hd/0.55)});
       window.HTS_LANDMARKS=lm;
       setInterval(()=>{lm.update(camera.position.x,camera.position.z,Math.max(0,camera.position.y));lm.setNight(window._nightF||0);},400);}catch(e){console.warn('[HTS] landmarks',e&&e.message);}
     if(HTS_TERR){const M=land.materials;HTS_TERR.patch(M.land,'clip');HTS_TERR.patch(M.water,'flat');for(const k of ['crown','trunk','body','flat','roof'])HTS_TERR.patch(M[k],'inst');}
@@ -15194,7 +15196,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
     },
         /* type-ahead suggestions (Photon = OSM search-as-you-type; Nominatim forbids autocomplete use) */
         suggest:(q,signal)=>fetch('https://photon.komoot.io/api/?limit=7&lang=en&bbox=-96.35,28.9,-94.35,30.65&lat='+(userGeo?userGeo.lat:29.76)+'&lon='+(userGeo?userGeo.lng:-95.37)+'&q='+encodeURIComponent(q),{signal})
-          .then((r)=>r.json()).then((j)=>((j&&j.features)||[]).filter((f)=>{const P=f.properties,c=f.geometry&&f.geometry.coordinates;return P&&c&&P.osm_key!=='waterway'&&(!P.state||P.state==='Texas')&&c[0]>-96.35&&c[0]<-94.35&&c[1]>28.9&&c[1]<30.65;}).map((f)=>{const P=f.properties,[lon,lat]=f.geometry.coordinates,w=geoToWorld(lat,lon);
+          .then((r)=>r.json()).then((j)=>((j&&j.features)||[]).filter((f)=>{const P=f.properties,c=f.geometry&&f.geometry.coordinates;return P&&c&&P.osm_key!=='waterway'&&(!P.state||P.state==='Texas')&&(!P.postcode||/^77/.test(P.postcode))&&c[0]>-96.35&&c[0]<-94.35&&c[1]>28.9&&c[1]<30.65;}).map((f)=>{const P=f.properties,[lon,lat]=f.geometry.coordinates,w=geoToWorld(lat,lon);
             const street=P.street||(P.type==='street'?P.name:''),line1=P.housenumber&&street?P.housenumber+' '+street:(P.name||street||'');
             const n=[line1,P.city||P.locality||P.district||P.county,[P.state==='Texas'?'TX':P.state,P.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
             return {key:'p'+P.osm_type+P.osm_id,n,x:w.x,z:w.z,lat,lon,house:!!P.housenumber,street:P.type==='street',st:street,city:P.city||'',pc:P.postcode||''};}))

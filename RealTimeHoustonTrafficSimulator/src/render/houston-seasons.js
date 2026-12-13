@@ -42,10 +42,10 @@ export function createHoustonSeasons({ crownMat, landMat, getWcode = () => null 
     crownMat.onBeforeCompile = (sh, r) => {
       if (prev) prev.call(crownMat, sh, r);
       Object.assign(sh.uniforms, U);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSeasH;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSeasH;\nattribute float aEver;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
-  vSeasH = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+  vSeasH = aEver > 0.5 ? 0.99 : fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453); /* loblolly pines stay green */
 #else
   vSeasH = 0.99;
 #endif`);

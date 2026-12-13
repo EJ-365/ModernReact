@@ -21,6 +21,14 @@ const MPH = 0.44704;
 /* Texan driving style: aggressive following (shorter headway, higher decel comfort) */
 const IDM = { a: 2.0, b: 2.8, s0: 1.8, T: 1.05 };
 /* Houston rush hours: 7-9am and 4-7pm Central time */
+/* optional "Houston driving style" (window.HTS_HOU_DRIVE): Harris County leads Texas in crashes and Houston freeways
+   are known for speeding 10–20 mph over, tailgating, weaving, last-second dives across lanes to an exit and running
+   stale yellows (Texas banned red-light cameras in 2019). About a quarter of drivers get that personality. */
+const HOU = () => typeof window !== 'undefined' && !!window.HTS_HOU_DRIVE;
+function houStyle(car, r) {
+  car.hs = r() < 0.24 ? 1 : 0;
+  if (car.hs) { car.hT = 0.5 + r() * 0.3; car.hAg = 1.1 + r() * 0.15; car.hRun = r() < 0.4; }
+}
 function rushHourFactor() {
   const d = new Date();
   const h = ((d.getUTCHours() - 5 + 24) % 24) + d.getUTCMinutes() / 60;
@@ -281,6 +289,8 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
   function leaderAhead(car, lane, i) {
     const rg = redGap(car);
     const [g, v] = leaderPlain(car, lane, i);
+    /* red-light runners floor it when the stop line is under ~1.4 s away */
+    if (rg < g && car.hs && car.hRun && car.v > 8 && rg < car.v * 1.4 && HOU()) { stats.houRuns = (stats.houRuns || 0) + (car._ran === car.c ? 0 : 1); car._ran = car.c; return [g, v]; }
     return rg < g ? [rg, 0] : [g, v];
   }
   function leaderPlain(car, lane, i) {
@@ -297,7 +307,8 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
   }
   function tryLaneChange(c, lane, i, car, gapF, vF) {
     if (c.nl < 2 || simT < car.cd || car.rail) return false;
-    car.cd = simT + 5 + rand() * 6;
+    const hx = car.hs && HOU();
+    car.cd = simT + (hx ? 1.5 + rand() * 2 : 5 + rand() * 6);
     for (const tl of rand() < 0.5 ? [car.li + 1, car.li - 1] : [car.li - 1, car.li + 1]) {
       if (tl < 0 || tl >= c.nl) continue;
       const t = c.lanes[tl];
@@ -306,13 +317,27 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
       const gb = back ? car.u - back.u - (back.len + car.len) / 2 : 1e4;
       const gf = front ? front.u - car.u - (front.len + car.len) / 2 : 1e4;
       const fv = front ? front.v : c.v0;
-      if (gb > IDM.s0 + 3 + Math.max(0, (back ? back.v : 0) - car.v) * 1.5 && gf > IDM.s0 + car.v * 0.7 && (gf > gapF + 8 || fv > vF + 1.5)) {
+      if (hx ? (gb > 1.5 + Math.max(0, (back ? back.v : 0) - car.v) * 0.5 && gf > 1.2 + car.v * 0.3 && (gf > gapF + 3 || fv > vF + 0.5))
+        : (gb > IDM.s0 + 3 + Math.max(0, (back ? back.v : 0) - car.v) * 1.5 && gf > IDM.s0 + car.v * 0.7 && (gf > gapF + 8 || fv > vF + 1.5))) {
         lane.splice(i, 1); t.splice(j, 0, car); car.li = tl; stats.laneChanges++;
         if (car.nx && car.nx.link && tl !== 0) car.nx = pickNext(c, tl);
         return true;
       }
     }
     return false;
+  }
+  /* last-second exit dive: cut one lane right with a tiny gap, then take the ramp if it is there */
+  function diveRight(c, lane, i, car) {
+    const tl = car.li - 1, t = c.lanes[tl];
+    if (!t) return false;
+    let j = 0; while (j < t.length && t[j].u < car.u) j++;
+    const back = j > 0 ? t[j - 1] : null, front = j < t.length ? t[j] : null;
+    const gb = back ? car.u - back.u - (back.len + car.len) / 2 : 1e4;
+    const gf = front ? front.u - car.u - (front.len + car.len) / 2 : 1e4;
+    if (gb < 1 || gf < 2) return false;
+    lane.splice(i, 1); t.splice(j, 0, car); car.li = tl; stats.houDives = (stats.houDives || 0) + 1; stats.laneChanges++;
+    car.nx = pickNext(c, tl, car); car.cd = simT + 0.8;
+    return true;
   }
   function keepRight(c, lane, i, car) {
     car.cd = simT + 6 + rand() * 8;
@@ -366,13 +391,19 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
           const car = lane[i];
           if (!car || car._st === step) continue;
           car._st = step;
+          const hd = HOU();
+          if (hd && car.hs === undefined) houStyle(car, rand);
+          const hx = hd && car.hs;
           let [gap, lv] = leaderAhead(car, lane, i);
           if (ego) { const eg = egoGap(car); if (eg < gap) { gap = eg; lv = ego.v; } }
-          const v0 = Math.max(0.5, c.v0 * car.aggr);
-          if (gap < 40 && car.v < v0 * 0.8 && !(c.stops && car.v < 3) && c.L - car.u > 25 && tryLaneChange(c, lane, i, car, gap, lv)) continue;
+          const v0 = Math.max(0.5, c.v0 * car.aggr * (hx ? car.hAg : 1));
+          if (hx && !c.street && car.li > 0 && car._dv !== c && c.L - car.u < 160 && c.L - car.u > 25 && simT > car.cd) {
+            car._dv = c; if (rand() < 0.35 && diveRight(c, lane, i, car)) continue;
+          }
+          if (gap < (hx ? 70 : 40) && car.v < v0 * (hx ? 0.93 : 0.8) && !(c.stops && car.v < 3) && c.L - car.u > 25 && tryLaneChange(c, lane, i, car, gap, lv)) continue;
           /* Texas "left lane for passing only": with open road ahead, freeway drivers drift back to the right */
           if (car.li > 0 && !c.street && gap > 80 && c.L - car.u > 60 && simT > car.cd && rand() < dt * 0.12 && keepRight(c, lane, i, car)) continue;
-          const ss = IDM.s0 + Math.max(0, car.v * IDM.T + car.v * (car.v - lv) / (2 * Math.sqrt(IDM.a * IDM.b)));
+          const ss = (hx ? 1.1 : IDM.s0) + Math.max(0, car.v * (hx ? car.hT : IDM.T) + car.v * (car.v - lv) / (2 * Math.sqrt(IDM.a * IDM.b)));
           const g = Math.max(0.1, gap);
           let acc = IDM.a * (1 - Math.pow(car.v / v0, 4) - (ss / g) * (ss / g));
           if (acc < -9) acc = -9;

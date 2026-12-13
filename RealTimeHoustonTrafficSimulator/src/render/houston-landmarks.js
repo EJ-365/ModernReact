@@ -170,12 +170,22 @@ export function createHoustonLandmarks({ parent, geoToWorld, blocked = null, reg
     const geos = [], lots = [];
     const toW = (lx, lz) => [S.x + lx * cs + lz * sn, S.z - lx * sn + lz * cs];
     let seed = (S.x * 13 + S.z * 7) | 0; const rnd = () => ((seed = (seed * 16807 + 11) % 2147483647) & 0xffff) / 65536;
+    /* footprint test: sample the whole rotated rectangle (every ~12 m), not just its centre, so nothing straddles a road */
+    const clearRect = (x, z, w, d, rot) => {
+      if (!blocked) return true;
+      const c = Math.cos(rot), s2 = Math.sin(rot), nx = Math.max(1, Math.ceil(w / 12)), nz = Math.max(1, Math.ceil(d / 12));
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+        const ax = (i / nx - 0.5) * w, az = (j / nz - 0.5) * d;
+        if (blocked(x + ax * c + az * s2, z - ax * s2 + az * c, 0)) return false;
+      }
+      return true;
+    };
     for (const p of L.parts) {
       const [type, lx, lz, w, d, h, col, prot = 0, y0 = 0] = p;
       const [x, z] = toW(lx, lz), rot = R + (prot * Math.PI) / 180;
       const solid = type !== 'lot' && type !== 'pave' && type !== 'pool' && !y0;
       /* never build over a freeway / street that runs through the site */
-      if (blocked && (type === 's' || type === 'b' || type === 'lot') && !y0 && blocked(x, z, Math.min(w, d) * 0.35)) continue;
+      if ((type === 's' || type === 'b' || type === 'c' || type === 'pave' || type === 'pool') && !y0 && !clearRect(x, z, w, d, rot)) continue;
       let g = null;
       if (type === 'b') g = paint(windowBox(w, h, d), col), g.translate(0, h / 2 + y0, 0);
       else if (type === 's') g = paint(solidUV(new THREE.BoxGeometry(w, h, d)), col), g.translate(0, h / 2 + y0, 0);
@@ -187,17 +197,24 @@ export function createHoustonLandmarks({ parent, geoToWorld, blocked = null, reg
       else if (type === 'wheel') g = wheel(w, col), g.translate(0, h, 0);
       else if (type === 'plane') g = plane747(col), g.translate(0, h, 0), (() => { const t = paint(solidUV(new THREE.BoxGeometry(5, h - 3, 5)), C.grey); t.translate(0, (h - 3) / 2, 0); geos.push(place(t, x, 0, z, rot)); })();
       else if (type === 'lot') {
-        const lg = new THREE.PlaneGeometry(w, d), uv = lg.attributes.uv;
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / LOT_W, uv.getY(i) * d / LOT_D);
-        lg.rotateX(-Math.PI / 2); lg.translate(0, 0.18, 0); lots.push(place(lg, x, 0, z, rot));
-        /* ~55 % of stalls taken; merged boxes, no extra draw calls */
+        /* parking is laid as ~43 m x 36 m bays; bays that would cover a road are left out, so lots wrap around streets */
+        const bw = LOT_W * 4, bd = LOT_D * 2, nbx = Math.max(1, Math.round(w / bw)), nbz = Math.max(1, Math.round(d / bd));
         const cols = [0xeeeeea, 0x1d1f22, 0x8c9096, 0xb8bcc2, 0x7a1f22, 0x2b4a7a, 0x4a4f55];
-        for (let row = -d / 2 + 4; row < d / 2 - 3; row += LOT_D / 2 + (row % 2 ? 0 : 0)) {
-          for (let sx = -w / 2 + 1.4; sx < w / 2 - 1.4; sx += LOT_W / 4) {
-            if (rnd() > 0.55) continue;
-            const car = paint(solidUV(new THREE.BoxGeometry(1.9, 1.45, 4.5)), cols[(rnd() * cols.length) | 0]);
-            car.translate(sx, 0.9, row);
-            geos.push(place(car, x, 0, z, rot));
+        for (let bi = 0; bi < nbx; bi++) for (let bj = 0; bj < nbz; bj++) {
+          const ox = (bi + 0.5) * w / nbx - w / 2, oz = (bj + 0.5) * d / nbz - d / 2, cw = w / nbx, cd = d / nbz;
+          const bx = x + ox * Math.cos(rot) + oz * Math.sin(rot), bz = z - ox * Math.sin(rot) + oz * Math.cos(rot);
+          if (!clearRect(bx, bz, cw, cd, rot)) continue;
+          const lg = new THREE.PlaneGeometry(cw, cd), uv = lg.attributes.uv;
+          for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * cw / LOT_W, uv.getY(i) * cd / LOT_D);
+          lg.rotateX(-Math.PI / 2); lg.translate(0, 0.18, 0); lots.push(place(lg, bx, 0, bz, rot));
+          /* ~55 % of stalls taken; merged boxes, no extra draw calls */
+          for (let row = -cd / 2 + 4; row < cd / 2 - 3; row += LOT_D / 2) {
+            for (let sx = -cw / 2 + 1.4; sx < cw / 2 - 1.4; sx += LOT_W / 4) {
+              if (rnd() > 0.55) continue;
+              const car = paint(solidUV(new THREE.BoxGeometry(1.9, 1.45, 4.5)), cols[(rnd() * cols.length) | 0]);
+              car.translate(sx, 0.9, row);
+              geos.push(place(car, bx, 0, bz, rot));
+            }
           }
         }
         continue;
