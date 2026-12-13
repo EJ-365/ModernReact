@@ -1,6 +1,7 @@
 {
   "rewrites": [
     { "source": "/api/openmeteo/:path*", "destination": "https://api.open-meteo.com/:path*" },
+    { "source": "/api/census/:path*", "destination": "https://geocoding.geo.census.gov/:path*" },
     { "source": "/api/nominatim/:path*", "destination": "https://nominatim.openstreetmap.org/:path*" },
     { "source": "/api/nws/:path*", "destination": "https://api.weather.gov/:path*" },
     { "source": "/api/nhc/:path*", "destination": "https://www.nhc.noaa.gov/:path*" },

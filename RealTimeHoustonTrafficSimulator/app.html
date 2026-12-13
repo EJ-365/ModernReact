@@ -991,7 +991,7 @@
 <div id="leftCol">
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
-  <div class="sub">Live conditions <span id="vtag">v10.139.0</span></div>
+  <div class="sub">Live conditions <span id="vtag">v10.140.0</span></div>
   <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
@@ -1231,6 +1231,15 @@
       <option value="freeway">Freeway level — I-10 @ 610</option>
     </select>
   </div>
+  <div class="grp" id="addrGrp">
+    <label>Drive to an address <span class="mini" style="opacity:.7">experimental</span></label>
+    <div class="sublabel">Type a real house or business address in the Houston area, pick it, and get directions you can drive.</div>
+    <form id="addrForm" style="display:flex;gap:6px;margin-top:6px" autocomplete="off">
+      <input id="addrQ" type="search" placeholder="e.g. 1600 Smith St, Houston" aria-label="Address to drive to" style="flex:1;min-width:0">
+      <button type="submit" class="btn on" id="addrFind">Find</button>
+    </form>
+    <div id="addrList" role="listbox" aria-label="Address results" style="margin-top:6px;display:flex;flex-direction:column;gap:4px"></div>
+  </div>
   <div class="grp" id="tourRouteGrp">
     <label>Route planner</label>
     <div class="sublabel">Same places as Fly to district. Snaps to real OSM roads, then offers an alternate when a corridor is jammed.</div>
@@ -1331,6 +1340,17 @@
       <option value="fog">Fog</option>
       <option value="rain">Rain</option>
       <option value="storm">Thunderstorm</option>
+    </select>
+  </div>
+  <div class="grp" id="seasonGrp">
+    <label>Season <span class="mini" style="opacity:.7">experimental</span></label>
+    <select id="seasonSelect" aria-label="Season">
+      <option value="live" selected>Live — today in Houston</option>
+      <option value="spring">Spring — fresh green</option>
+      <option value="summer">Summer — deep green</option>
+      <option value="fall">Fall — tallow, cypress &amp; pecan colour</option>
+      <option value="winter">Winter — bare branches, dormant lawns</option>
+      <option value="snow">Winter snow (rare in Houston)</option>
     </select>
   </div>
   <div class="grp" id="celebGrp">

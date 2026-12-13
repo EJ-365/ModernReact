@@ -1,7 +1,17 @@
 # Progress log — Live Traffic Simulator
 
 **Author:** Ejay Gabriel  
-**Current build:** **v10.133.0** — houses and trees stay on from tour / aerial altitude, ~4x denser Houston lots (11 m frontages, inner-Loop townhome rows), airport boards list live ADS-B flights
+**Current build:** **v10.140.0** — Google-Maps-style overview roads, address search with suggestions, landmark models, season picker, new clouds and trees, helicopter roof clearance
+
+### v10.140.0
+- **Overview map:** the red city-limit ribbon is gone. Zoomed far out, Houston shows thin faint white-grey freeway and main-road lines with small route shields (I-10, I-45, 610, I-69, 290, Beltway 8), like Google satellite view.
+- **Drive to an address (experimental):** real addresses suggest as you type (OSM Photon), with Nominatim + US Census fallback for exact house numbers. The car pulls off the street into the driveway instead of stopping in the road.
+- **Landmarks:** lightweight models for Sugar Land Town Square, Smart Financial Centre, First Colony, Katy Mills, Woodlands Town Center / Mall / Pavilion, Kemah Boardwalk, Space Center Houston, Moody Gardens, Pleasure Pier and more (lazy, 2 draw calls each).
+- **Helicopters:** tour and live helicopters keep rotor clearance above downtown / Medical Center towers and landmark roofs; no landing inside buildings.
+- **Seasons (experimental):** Live / Spring / Summer / Fall / Winter / Snow picker. Live follows Houston's real calendar (fall colour late Nov–Dec, bare branches + dormant lawns Jan–Feb); snow only when live weather reports it.
+- **Clouds:** cumulus are now clusters of crisp cauliflower turrets on a flat grey base, lit from the sun side; overcast is a lumpy grey deck. Same draw-call count.
+- **Trees:** live oaks have broad six-clump crowns with leaf texture and baked shading; pines have ragged four-whorl crowns.
+- **Aircraft Drone Follow:** shots scale to the airframe (tail chase, wingtip, orbit, head-on, belly, high, wide).
 
 ### v10.133.0
 - **Aerial detail:** the houses + trees layer no longer switches off above 9 km — it stays on up to ~26 km. Tiles away from the camera (or any tile seen from altitude) use a cheap aerial form of the same lots (roof-coloured house blocks, low-poly crowns, no trunks / garages / driveways / fences / shadows), so the whole ring is drawn with the same instanced meshes. The detail ring widens with altitude (≈5 km at street level as before, 8 km from the air).

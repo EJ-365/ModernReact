@@ -161,26 +161,72 @@ function lawnTexture() {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 
+/* leaf-cluster texture (luminance only — the per-tree instance colour supplies the hue): bright sunlit clumps,
+   mid foliage and dark gaps, so crowns read as masses of leaves instead of flat plastic facets */
+function leafTexture() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
+  let sd = 4517; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  x.fillStyle = '#9a9a9a'; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 900; i++) {
+    const v = r(); x.globalAlpha = 0.35 + r() * 0.5;
+    x.fillStyle = v < 0.28 ? '#4a4a4a' : v < 0.55 ? '#8c8c8c' : v < 0.85 ? '#c8c8c8' : '#f2f2f2';
+    const px = r() * 128, py = r() * 128, s = 1.2 + r() * 3.2;
+    x.beginPath(); x.ellipse(px, py, s, s * (0.5 + r() * 0.5), r() * 6.28, 0, 6.28); x.fill();
+    if (px < 6 || px > 122 || py < 6 || py > 122) { x.beginPath(); x.ellipse((px + 64) % 128, (py + 64) % 128, s, s * 0.7, 0, 0, 6.28); x.fill(); }
+  }
+  x.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; return t;
+}
+
+/* bake a foliage geometry: positions + spherical leaf UVs + vertex colour = sky light from above × ambient occlusion
+   toward the crown core × a little per-clump variation */
+function foliage(parts, cx, cy, cz, y0, y1, uvRep = 1.6) {
+  const P = [], UV = [], C = [];
+  let sd = 77; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  let rad = 0;
+  for (const g of parts) { const a = g.attributes.position.array; for (let i = 0; i < a.length; i += 3) rad = Math.max(rad, Math.hypot(a[i] - cx, (a[i + 1] - cy) * 1.4, a[i + 2] - cz)); }
+  for (const g of parts) {
+    const a = g.attributes.position.array, tone = 0.9 + rr() * 0.16;
+    for (let i = 0; i < a.length; i += 3) {
+      const x = a[i], y = a[i + 1], z = a[i + 2];
+      P.push(x, y, z);
+      UV.push((Math.atan2(z - cz, x - cx) / 6.2832 + 0.5) * uvRep * 2, (y - y0) / (y1 - y0) * uvRep);
+      const up = Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
+      const out = Math.min(1, Math.hypot(x - cx, (y - cy) * 1.4, z - cz) / rad);
+      const k = (0.42 + 0.5 * up) * (0.62 + 0.42 * out) * tone;
+      C.push(k, k, k * 0.97);
+    }
+    g.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+const jitter = (g, amt, seed) => {
+  let sd = seed; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647) - 0.5;
+  const a = g.attributes.position.array, seen = new Map();
+  for (let i = 0; i < a.length; i += 3) {
+    const key = a[i].toFixed(3) + ',' + a[i + 1].toFixed(3) + ',' + a[i + 2].toFixed(3);
+    let d = seen.get(key); if (!d) seen.set(key, (d = [rr() * amt, rr() * amt * 0.7, rr() * amt]));
+    a[i] += d[0]; a[i + 1] += d[1]; a[i + 2] += d[2];
+  }
+  return g;
+};
+
 function makeTreeGeos() {
-  /* live-oak style crown: three merged lobes (wide, slightly flat), baked light-top / dark-underside shading */
-  const lobes = [[0, 1.6, 0, 1], [0.55, 1.35, 0.25, 0.72], [-0.5, 1.4, -0.2, 0.75]], P = [];
-  for (const [lx, ly, lz, ls] of lobes) {
-    const g = new THREE.IcosahedronGeometry(ls, 0); g.scale(1.15, 0.78, 1.15); g.translate(lx, ly, lz);
-    const a = g.attributes.position.array; for (let i = 0; i < a.length; i++) P.push(a[i]); g.dispose();
-  }
-  const crown = new THREE.BufferGeometry(); crown.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); crown.computeVertexNormals();
-  { let y0 = 1e9, y1 = -1e9; for (let i = 1; i < P.length; i += 3) { y0 = Math.min(y0, P[i]); y1 = Math.max(y1, P[i]); }
-    const col = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { const k = 0.55 + 0.45 * (P[i + 1] - y0) / (y1 - y0); col[i] = col[i + 1] = col[i + 2] = k; }
-    crown.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
-  /* loblolly pine (north Houston: Spring, Kingwood, The Woodlands): tall bare trunk, narrow two-tier crown */
-  const PP = [];
-  for (const [ry, rr, hh] of [[2.45, 0.95, 1.7], [3.3, 0.66, 1.35]]) {
-    const g = new THREE.ConeGeometry(rr, hh, 7, 1).toNonIndexed(); g.translate(0, ry, 0);
-    const a = g.attributes.position.array; for (let i = 0; i < a.length; i++) PP.push(a[i]); g.dispose();
-  }
-  const pine = new THREE.BufferGeometry(); pine.setAttribute('position', new THREE.Float32BufferAttribute(PP, 3)); pine.computeVertexNormals();
-  { const col = new Float32Array(PP.length); for (let i = 0; i < PP.length; i += 3) { const k = 0.5 + 0.5 * Math.min(1, Math.max(0, (PP[i + 1] - 1.8) / 2.3)); col[i] = col[i + 1] = col[i + 2] = k; }
-    pine.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+  /* live oak (Houston's signature street tree): broad, low, umbrella crown made of six irregular leaf clumps,
+     wider than tall, with a flatter underside — 120 tris, still one instanced draw */
+  const lobes = [[0, 1.75, 0, 0.95], [0.75, 1.45, 0.3, 0.72], [-0.7, 1.5, -0.25, 0.74], [0.15, 1.5, -0.8, 0.68], [-0.25, 1.45, 0.78, 0.66], [0.1, 2.25, 0.1, 0.6]];
+  const crown = foliage(lobes.map(([lx, ly, lz, ls], k) => {
+    const g = jitter(new THREE.IcosahedronGeometry(ls, 0).toNonIndexed(), ls * 0.32, 11 + k * 7); g.scale(1.2, 0.72, 1.2); g.translate(lx, ly, lz); return g;
+  }), 0, 1.7, 0, 0.95, 2.75);
+  /* loblolly pine (north Houston: Spring, Kingwood, The Woodlands): tall bare trunk, ragged open crown of four drooping whorls */
+  const pine = foliage([[2.25, 0.9, 1.0], [2.85, 0.82, 0.95], [3.4, 0.66, 0.9], [3.95, 0.42, 0.8]].map(([ry, rr, hh], k) => {
+    const g = jitter(new THREE.ConeGeometry(rr, hh, 7, 1).toNonIndexed(), rr * 0.3, 31 + k * 5); g.rotateY(k * 0.9); g.translate(0, ry, 0); return g;
+  }), 0, 3.1, 0, 1.7, 4.4, 1.2);
   const trunk = new THREE.CylinderGeometry(0.09, 0.13, 1, 5, 1, true); /* no caps: top is inside the crown, base on the ground */ trunk.translate(0, 0.5, 0);
   const body = new THREE.BoxGeometry(1, 1, 1); body.translate(0, 0.5, 0);
   /* top/bottom faces map to the dark corner of the window texture (no "windows" on roofs) */
@@ -203,8 +249,11 @@ function makeTreeGeos() {
   const shadeY = (g, y0, y1) => { const a = g.attributes.position.array, col = new Float32Array(a.length);
     for (let i = 0; i < a.length; i += 3) { const kk = 0.55 + 0.45 * Math.min(1, Math.max(0, (a[i + 1] - y0) / (y1 - y0))); col[i] = col[i + 1] = col[i + 2] = kk; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; };
-  const crownLo = new THREE.OctahedronGeometry(1.25, 0); crownLo.scale(1.25, 0.8, 1.25); crownLo.translate(0, 1.5, 0); crownLo.computeVertexNormals(); shadeY(crownLo, 0.5, 2.5);
-  const pineLo = new THREE.ConeGeometry(0.95, 2.9, 5, 1).toNonIndexed(); pineLo.translate(0, 2.75, 0); pineLo.computeVertexNormals(); shadeY(pineLo, 1.3, 4.2);
+  void shadeY;
+  const cl = new THREE.OctahedronGeometry(1.25, 0).toNonIndexed(); cl.scale(1.3, 0.75, 1.3); cl.translate(0, 1.6, 0);
+  const crownLo = foliage([jitter(cl, 0.3, 5)], 0, 1.6, 0, 0.6, 2.6, 0.8);
+  const pl = new THREE.ConeGeometry(0.95, 2.9, 5, 1).toNonIndexed(); pl.translate(0, 2.75, 0);
+  const pineLo = foliage([pl], 0, 2.75, 0, 1.3, 4.2, 0.8);
   return { crown, crownLo, pine, pineLo, trunk, body, roof };
 }
 
@@ -215,7 +264,7 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
   const mats = {
     land: new THREE.MeshLambertMaterial({ vertexColors: true, map: lawnTexture(), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     water: new THREE.MeshLambertMaterial({ color: LAND.water.c, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
-    crown: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }),
+    crown: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: leafTexture() }),
     trunk: new THREE.MeshLambertMaterial({ color: 0x5a4632 }),
     body: houseWallMaterial(),
     /* driveways, fences, pools: same box geometry but no wall texture */

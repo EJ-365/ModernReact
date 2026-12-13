@@ -40,7 +40,7 @@ function tubeFor(path, col, op, radScale) {
 export function createRoutePlanner({
   scene, cam, camGoal, geoToWorld, $,
   getTraffic, getRoads, getUserGeo, requestGeo,
-  getCamViews, startTourDrive, geocode = null,
+  getCamViews, startTourDrive, geocode = null, suggest = null,
 }) {
   const places = [];
   let placeId = 0;
@@ -142,7 +142,7 @@ export function createRoutePlanner({
     return {
       x: f.pts[2 * i],
       z: f.pts[2 * i + 1],
-      n: pt.n,
+      n: pt.n, id: pt.id, hx: pt.x, hz: pt.z,
       snap: road,
       snapD: Math.hypot(f.pts[2 * i] - pt.x, f.pts[2 * i + 1] - pt.z),
       label,
@@ -374,7 +374,7 @@ export function createRoutePlanner({
       return;
     }
     if (typeof startTourDrive === 'function') {
-      startTourDrive({ n: state.to.n, x: state.to.x, z: state.to.z }, { origin: state.from, route: path });
+      startTourDrive({ n: state.to.n, x: state.to.x, z: state.to.z, addr: /^g:/.test(state.to.id || ''), ...(state.to.hx != null && /^g:/.test(state.to.id || '') ? { x: state.to.hx, z: state.to.hz } : {}) }, { origin: state.from, route: path });
       setStatus('Driving ' + state.from.n + ' → ' + state.to.n + ' on the planned route…');
     } else {
       setStatus('Tour not ready — try Start tour in Tour Houston.');
@@ -409,8 +409,90 @@ export function createRoutePlanner({
   fillSelects();
   setStatus('Pick From / To, then Plan route.');
 
+  /* Drive to an address: geocode → pick a result → plan from GPS (or map centre) → Drive it */
+  const addrForm = $('addrForm'), addrQ = $('addrQ'), addrList = $('addrList');
+  async function goToAddress(r) {
+    const id = 'g:' + r.key, toSel = $('routeTo'), fromSel = $('routeFrom');
+    if (!places.some((p) => p.id === id)) push('Addresses', r.n, r.x, r.z, id);
+    if (toSel && ![...toSel.options].some((o) => o.value === id)) toSel.appendChild(new Option(r.n, id));
+    if (toSel) { toSel.value = id; toSel.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (fromSel && fromSel.value === id) fromSel.value = 'me';
+    if (addrList) addrList.innerHTML = '<div class="sublabel">Planning a route to <b>' + esc(r.n) + '</b>… Press <b>Drive it</b> when it is ready.</div>';
+    await plan();
+    const g = $('tourRouteGrp'); if (g && g.scrollIntoView) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  if (addrForm && addrQ && addrList && geocode) {
+    addrForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const q = addrQ.value.trim(); if (q.length < 3) return;
+      addrList.innerHTML = '<div class="sublabel">Searching…</div>';
+      let list = [];
+      try { list = await geocode(q); } catch (err) { list = []; }
+      if (!list.length) { addrList.innerHTML = '<div class="sublabel">No Houston-area match. Add the city or ZIP, e.g. “16623 Red Gully Dr, Sugar Land TX 77498”.</div>'; return; }
+      addrList.innerHTML = '';
+      for (const r of list.slice(0, 6)) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.setAttribute('role', 'option');
+        b.style.cssText = 'text-align:left;white-space:normal;line-height:1.25;padding:6px 8px';
+        b.textContent = r.n + (r.src ? '  ·  ' + r.src : '');
+        b.addEventListener('click', () => goToAddress(r));
+        addrList.appendChild(b);
+      }
+      if (list.length === 1) goToAddress(list[0]);
+    });
+    /* suggestions while typing: debounced, previous request aborted, arrow keys + Enter to pick */
+    if (suggest) {
+      let tmr = 0, ctl = null, sugg = [], hi = -1;
+      const pick = async (r) => {
+        const q = addrQ.value.trim(), num = (q.match(/^\s*(\d+[a-z]?)\b/i) || [])[1];
+        addrQ.value = r.n;
+        /* typed a house number but the match is the street: ask the geocoders for the exact house */
+        if (num && !r.house) {
+          addrList.innerHTML = '<div class="sublabel">Finding ' + esc(num) + ' ' + esc(r.n) + '…</div>';
+          let L = [];
+          for (const q2 of [r.st && num + ' ' + r.st + ', ' + (r.city ? r.city + ', ' : '') + 'TX' + (r.pc ? ' ' + r.pc : ''), r.st && num + ' ' + r.st + ', TX', num + ' ' + r.n]) {
+            if (!q2) continue; try { L = await geocode(q2); } catch (e) { L = []; } if (L.length) break;
+          }
+          if (L.length) { addrQ.value = L[0].n; return goToAddress(L[0]); }
+          r = { ...r, n: num + ' ' + r.n };
+        }
+        goToAddress(r);
+      };
+      const paint = () => {
+        addrList.innerHTML = '';
+        sugg.forEach((r, i) => {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (i === hi ? ' on' : ''); b.setAttribute('role', 'option');
+          b.setAttribute('aria-selected', i === hi ? 'true' : 'false');
+          b.style.cssText = 'text-align:left;white-space:normal;line-height:1.25;padding:6px 8px';
+          b.textContent = (r.house ? '\u{1F3E0} ' : r.street ? '\u{1F6E3}\uFE0F ' : '\u{1F4CD} ') + r.n;
+          b.addEventListener('mousedown', (e) => e.preventDefault());
+          b.addEventListener('click', () => { sugg = []; pick(r); });
+          addrList.appendChild(b);
+        });
+      };
+      addrQ.addEventListener('input', () => {
+        clearTimeout(tmr); if (ctl) ctl.abort();
+        const q = addrQ.value.trim();
+        if (q.length < 3) { sugg = []; hi = -1; addrList.innerHTML = ''; return; }
+        tmr = setTimeout(async () => {
+          ctl = new AbortController();
+          try { sugg = (await suggest(q, ctl.signal)).slice(0, 6); } catch (e) { if (e && e.name === 'AbortError') return; sugg = []; }
+          if (addrQ.value.trim() !== q) return;
+          hi = -1; paint();
+          if (!sugg.length) addrList.innerHTML = '<div class="sublabel">No suggestions yet — keep typing or press Find.</div>';
+        }, 280);
+      });
+      addrQ.addEventListener('keydown', (e) => {
+        if (!sugg.length) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : sugg.length - 1)) % sugg.length; paint(); }
+        else if (e.key === 'Enter' && hi >= 0) { e.preventDefault(); const r = sugg[hi]; sugg = []; pick(r); }
+        else if (e.key === 'Escape') { sugg = []; addrList.innerHTML = ''; }
+      });
+    }
+  }
+
   return {
-    plan, clear, driveIt, toggleAlt,
+    plan, clear, driveIt, toggleAlt, goToAddress,
     get path() { return state.useAlt && state.altPath ? state.altPath : state.path; },
     get eta() { return state.useAlt && state.altEta ? state.altEta : state.eta; },
   };
