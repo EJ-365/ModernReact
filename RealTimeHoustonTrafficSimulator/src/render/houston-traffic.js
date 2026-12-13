@@ -170,7 +170,8 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
   }
 
   let densF = 1, densS = 1, step = 0, simT = 0, lastAct = -1, total = 0, totS = 0;
-  const dOf = (c) => (c.street ? densS : densF);
+  /* roads right around the view fill up first, so exploring downtown/loops shows real traffic, not a thin spread */
+  const dOf = (c) => (c.street ? (c.near ? Math.min(1, densS * 2.4) : densS) : (c.near ? Math.min(1, densF * 1.6) : densF));
   const cnt = (c, d) => { total += d; if (c.street) totS += d; };
   const capOf = (c) => (c.street ? total < budget : total - totS < budget - Math.min(budget * 0.4, sWant));
   let sWant = 0;
@@ -255,6 +256,8 @@ export function createHoustonTraffic({ net, k = 1, kv = k, offset = 60, baseY = 
     densS = Math.max(0.22, Math.min(1, capS * 0.95 / Math.max(1, wS)));
     densF = Math.max(0.14, Math.min(1, (budget - capS) * 0.95 / Math.max(1, wF)));
     cand.sort((a, b) => bboxDist(a, mx, mz) - bboxDist(b, mx, mz));
+    const nearR = Math.max(900, Math.min(2400, camR * 1.1));
+    for (const c of active) c.near = bboxDist(c, mx, mz) < nearR;
     for (const c of cand) seed(c);
     for (const c of active) c.feed = !c.prev.some((p) => p.active);
     for (const c of active) c.drive = c.street && !c.feed;

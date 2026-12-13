@@ -478,7 +478,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
               if (!clearLot(x, z, w, dep, ang) || (window.HTS_ROAD_NEAR && window.HTS_ROAD_NEAR(X(x), X(z), X(Math.max(w, dep) * 0.6) - X(0)))) continue;
               houses.push({ x, z, sx: w, sy: h, sz: dep, r: ang, c: HOUSE_COLS[(rnd() * HOUSE_COLS.length) | 0] });
               /* so tour helis / traffic can avoid landing inside residential footprints */
-              if (regFoot) window.registerBldgFoot(X(x), X(z), X(w), X(dep));
+              if (regFoot) window.registerBldgFoot(X(x), X(z), X(w), X(dep), key);
               const rh = 3 + rnd() * 1.5, rc = ROOF_COLS[(rnd() * ROOF_COLS.length) | 0];
               /* aerial (lite) tile: one 8-triangle gable block per house, ground to ridge, in its roof colour */
               roofs.push(lite ? { x, z, y: 0, sx: w * 1.06, sy: (h + rh * 0.42) / 0.42, sz: dep * 1.06, r: ang, c: rc } : { x, z, y: h * k, sx: w * 1.06, sy: rh, sz: dep * 1.06, r: ang, c: rc });
@@ -586,7 +586,10 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
         if (t.base) { root.add(t.base.g); stats.tiles++; }
       }
       for (const [key, t] of tiles) {
-        if (t.base && dist(key) > radius * 1.5 + T) { disposeGroup(t.base.g); root.remove(t.base.g); tiles.delete(key); }
+        if (t.base && dist(key) > radius * 1.5 + T) {
+          disposeGroup(t.base.g); root.remove(t.base.g); tiles.delete(key);
+          if (footDone.delete(key) && typeof window !== 'undefined' && window.unregisterBldgFoot) window.unregisterBldgFoot(key);
+        }
       }
     } finally { busy = false; }
   }

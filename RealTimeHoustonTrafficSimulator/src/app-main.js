@@ -3168,9 +3168,11 @@ window.BLDG_FOOT=[];
 window.BLDG_GRID=new Map();
 const BLDG_CELL=96;
 function bldgCellKey(x,z){return Math.floor(x/BLDG_CELL)+':'+Math.floor(z/BLDG_CELL);}
-function registerBldgFoot(x,z,hw,hd){
+const BLDG_TAGS=new Map();
+function registerBldgFoot(x,z,hw,hd,tag){
   const b={x,z,hw:hw*0.55,hd:hd*0.55};
   BLDG_FOOT.push(b);
+  if(tag!=null){let l=BLDG_TAGS.get(tag);if(!l)BLDG_TAGS.set(tag,l=[]);l.push(b);}
   const pad=Math.max(b.hw,b.hd)+4;
   const x0=Math.floor((x-pad)/BLDG_CELL),x1=Math.floor((x+pad)/BLDG_CELL);
   const z0=Math.floor((z-pad)/BLDG_CELL),z1=Math.floor((z+pad)/BLDG_CELL);
@@ -3191,6 +3193,16 @@ function footHitsBldg(px,pz){
 }
 window.footHitsBldg=footHitsBldg;
 window.registerBldgFoot=registerBldgFoot;
+/* streamed lot footprints leave with their land tile, so hours of exploring do not grow the grid forever */
+window.unregisterBldgFoot=function(tag){
+  const l=BLDG_TAGS.get(tag);if(!l)return;BLDG_TAGS.delete(tag);
+  const gone=new Set(l);
+  for(const b of l){const pad=Math.max(b.hw,b.hd)+4;
+    for(let ix=Math.floor((b.x-pad)/BLDG_CELL);ix<=Math.floor((b.x+pad)/BLDG_CELL);ix++)for(let iz=Math.floor((b.z-pad)/BLDG_CELL);iz<=Math.floor((b.z+pad)/BLDG_CELL);iz++){
+      const k=ix+':'+iz,arr=BLDG_GRID.get(k);if(!arr)continue;
+      let j=0;for(let i=0;i<arr.length;i++)if(!gone.has(arr[i]))arr[j++]=arr[i];arr.length=j;if(!j)BLDG_GRID.delete(k);}}
+  let j=0;for(let i=0;i<BLDG_FOOT.length;i++)if(!gone.has(BLDG_FOOT[i]))BLDG_FOOT[j++]=BLDG_FOOT[i];BLDG_FOOT.length=j;
+};
 function tower(x,z,w,dep,h,skin,rotY,cyl,opts){
   const n0=gDetail.children.length;
   try{return towerImpl(x,z,w,dep,h,skin,rotY,cyl,opts);}
@@ -15120,9 +15132,9 @@ const signs=createHoustonSigns({parent:scene});
     setInterval(()=>hr.update(cam.target.x,cam.target.z,cam.radius),HTS_PEEK?1100:700);
     if(WS!==1&&!/[?&]traffic1\b/.test(location.search)){
       if(!HTS_PEEK){
-        const sl=createHoustonStreetlights({parent:scene,net:hr.net,baseY:0.25,kv:UNITS_PER_MILE/1609.344});
+        const sl=createHoustonStreetlights({parent:scene,net:hr.net,baseY:0.25,kv:UNITS_PER_MILE/1609.344});window.HTS_SL=sl;
         window.HTS_LIGHTS2=sl;
-        hr.onTile((ev,id,ways)=>{if(ev==='add')sl.addWays(ways);});
+        hr.onTile((ev,id,ways)=>{if(ev==='add')sl.addWays(ways,id);else sl.removeTile(id);});
         /* owner's home, 16623 Red Gully Dr (OSM/Microsoft footprint) — custom model, generated houses kept off it */
         {const hp=window.HTS_HOUSE_POS;
          import('./render/my-house.js').then((m)=>{window.HTS_MYHOUSE=m.createMyHouse({parent:scene,x:hp.x,z:hp.z,yaw:0});}).catch((e)=>console.warn('[HTS] my house',e&&e.message));}
