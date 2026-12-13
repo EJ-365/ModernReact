@@ -5,6 +5,9 @@ import { createHoustonRoads } from './render/houston-roads.js';
 import { createCelebrations } from './fx/celebrate.js';
 import { createHoustonLand } from './render/houston-land.js';
 import { createHoustonSigns } from './render/houston-signs.js';
+import { createHoustonMapRoads } from './render/houston-maproads.js';
+import { createHoustonLandmarks } from './render/houston-landmarks.js';
+import { createHoustonSeasons } from './render/houston-seasons.js';
 import { createHoustonTolls } from './render/houston-tolls.js';
 import { createHoustonTollRoads } from './render/houston-toll-roads.js';
 import { createTour, makeTourCar } from './tour.js';
@@ -506,8 +509,8 @@ function syncLiveFlightVisibility(){
           const atField=!!(window.HTS_AIRPORTS2&&HTS_AIRPORTS2.inAerodrome(w.x,w.z));
           if(!atField&&(altFt==null||altFt<600))altFt=600;
         }
-        f.m.position.set(w.x,displayAltY(altFt),w.z);
-        f._y=displayAltY(altFt);
+        f.m.position.set(w.x,heliClearY(f,w,displayAltY(altFt)),w.z);
+        f._y=f.m.position.y;
         f._placed=true;
       }
       /* Do NOT set rotation here — updateLiveFlights owns smooth heading (avoids flip glitches) */
@@ -1313,37 +1316,90 @@ function stratusTexture(){
   const t=new THREE.CanvasTexture(c);return t;
 }
 /* clouds live in world space (not skyRoot, which follows the camera) so a plane flies past them instead of towing them */
-const clouds=new THREE.Group();scene.add(clouds);
+const clouds=new THREE.Group();scene.add(clouds);window.HTS_CLOUDS=clouds;
+/* Volumetric-looking cumulus: each cloud is ONE InstancedMesh of 9–16 camera-facing puffs arranged in 3D on a flat
+   condensation base (Houston's humid air puts cumulus bases at ~600–1,200 m). Puffs are shaded white at the crown and
+   blue-grey at the base in the vertex shader, so from the ground they show dark flat bottoms and from the air bright
+   cauliflower tops — instead of one flat sprite or a blurry oval. Same draw-call count as the old sprites. */
+/* one cauliflower "turret": dozens of small rounded bubbles with fairly crisp edges (real cumulus edges are sharp,
+   not misty), self-shaded — lit from above, greyer underneath */
+function puffTexture(){
+  const S=128,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');
+  const B=[];for(let k=0;k<46;k++){const a=rand()*TAU,r=Math.sqrt(rand())*S*0.27;B.push([S/2+Math.cos(a)*r,S/2+Math.sin(a)*r*0.85+S*0.03,S*(0.07+rand()*0.11)]);}
+  B.sort((a,b)=>b[1]-a[1]); /* lower bubbles first, upper ones overlap them */
+  for(const [px,py,pr] of B){
+    const g=x.createRadialGradient(px-pr*0.3,py-pr*0.45,pr*0.05,px,py,pr);
+    const lit=1-Math.max(0,Math.min(1,(py-S*0.25)/(S*0.6)));
+    const top=Math.round(232+23*lit),mid=Math.round(200+40*lit),rim=Math.round(176+40*lit);
+    g.addColorStop(0,`rgba(${top},${top},${top+2},1)`);g.addColorStop(0.62,`rgba(${mid},${mid+2},${mid+8},0.95)`);g.addColorStop(0.9,`rgba(${rim},${rim+3},${rim+10},0.55)`);g.addColorStop(1,`rgba(${rim},${rim+3},${rim+10},0)`);
+    x.fillStyle=g;x.beginPath();x.arc(px,py,pr,0,TAU);x.fill();
+  }
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+const _puffGeo=new THREE.PlaneGeometry(1,1);
+const _cloudU={uSunV:{value:new THREE.Vector3(0,1,0)}};
+function puffMaterial(tex,op){
+  const m=new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:op,depthWrite:false,fog:false,color:0xffffff});
+  m.onBeforeCompile=(sh)=>{
+    Object.assign(sh.uniforms,_cloudU);
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 uSunV;varying float vPuffY;varying float vWy;varying float vBase;varying float vBand;varying float vLit;')
+      .replace('#include <project_vertex>',`
+      vec4 wc=modelMatrix*instanceMatrix*vec4(0.0,0.0,0.0,1.0);
+      vec4 mvPosition=viewMatrix*wc;
+      float msc=length(modelMatrix[0].xyz);
+      vec2 q=vec2(position.x*length(instanceMatrix[0].xyz),position.y*length(instanceMatrix[1].xyz))*msc;
+      mvPosition.xy+=q;
+      vPuffY=clamp(instanceMatrix[3].y*2.2+position.y*0.9,0.0,1.0);
+      vWy=wc.y+q.y*viewMatrix[1].y; vBase=modelMatrix[3].y; vBand=msc*0.012;
+      vLit=dot(normalize(vec3(position.xy*1.8,0.55)),uSunV);
+      gl_Position=projectionMatrix*mvPosition;`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vPuffY;varying float vWy;varying float vBase;varying float vBand;varying float vLit;')
+      .replace('#include <map_fragment>',`#include <map_fragment>
+ diffuseColor.rgb*=mix(vec3(0.6,0.64,0.72),vec3(1.03),smoothstep(0.0,0.7,vPuffY));
+ diffuseColor.rgb*=0.86+0.22*clamp(vLit,0.0,1.0);
+ diffuseColor.a*=smoothstep(vBase-vBand,vBase+vBand,vWy);`);
+  };
+  m.customProgramCacheKey=()=>'hts-puff2';
+  return m;
+}
 (function(){
-  const texes=[cloudTexture(),cloudTexture(),cloudTexture(),cloudTexture()];
-  const ciTex=[cirrusTexture(),cirrusTexture()],stTex=[stratusTexture(),stratusTexture()];
-  /* metre mode: cumulus above GA/jet cruise (~2.2–4.0 km) so plane Top never sits inside puffs */
+  const ptex=[puffTexture(),puffTexture(),puffTexture(),puffTexture()];
   const NCLOUD=HTS_PEEK?20:(WS!==1?(_isWin?70:100):32),SPREAD=WS!==1?90000:22000*WS;
   clouds.userData.spreadHalf=SPREAD*0.5;
-  for(let i=0;i<NCLOUD;i++){
-    const mat=new THREE.SpriteMaterial({map:texes[i%4],transparent:true,opacity:0.85,depthWrite:false,fog:false});
-    const sp=new THREE.Sprite(mat);
-    const w=1100+rand()*2200;
-    sp.scale.set(w,w*0.5,1);
-    sp.position.set((rand()-.5)*SPREAD,WS===1?920+rand()*640:2200+rand()*1800,(rand()-.5)*SPREAD);
-    sp.userData.vx=5+rand()*9;
-    sp.userData.baseOp=0.85;
-    sp.userData.type='cu';sp.userData.u=rand();
-    clouds.add(sp);
-  }
-  /* other layers: every cloud is its own shape, size, height and drift speed */
-  const add=(type,n,tex,wMin,wMax,aspect,yFn,vMul)=>{
-    for(let i=0;i<n;i++){
-      const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex[i%tex.length],transparent:true,opacity:0,depthWrite:false,fog:false}));
-      const w=wMin+rand()*(wMax-wMin);sp.scale.set(w,w*aspect*(0.8+rand()*0.4),1);
-      sp.material.rotation=(rand()-.5)*0.5;
-      sp.position.set((rand()-.5)*SPREAD,yFn(),(rand()-.5)*SPREAD);
-      sp.userData.vx=(5+rand()*9)*vMul;sp.userData.baseOp=0;sp.userData.type=type;sp.userData.u=rand();
-      sp.visible=false;clouds.add(sp);
+  const _m=new THREE.Matrix4(),_p=new THREE.Vector3(),_q=new THREE.Quaternion(),_s=new THREE.Vector3();
+  /* unit cloud: x/z in [-0.5,0.5], y from the flat base (0) up to `tall` */
+  const cluster=(n,tall,flat,tex,op)=>{
+    const im=new THREE.InstancedMesh(_puffGeo,puffMaterial(tex,op),n);
+    const L=[];
+    for(let k=0;k<n;k++){
+      const u=(rand()-.5)*(1-flat*0.2),v=(rand()-.5)*0.55*(1+flat);
+      const edge=1-Math.min(1,Math.hypot(u*1.9,v*1.9));
+      const y=flat?0.02+rand()*0.04:Math.max(0.03,edge*tall*(0.5+rand()*0.6));
+      const sz=flat?0.32+rand()*0.22:0.16+edge*0.21+rand()*0.08;
+      L.push([u,y,v,sz,sz*(flat?0.42:0.85)]);
     }
+    L.sort((a,b)=>a[1]-b[1]); /* bases first, crowns drawn over them */
+    L.forEach(([u,y,v,sx,sy],k)=>{_m.compose(_p.set(u,y,v),_q,_s.set(sx,sy,1));im.setMatrixAt(k,_m);});
+    im.frustumCulled=false;im.renderOrder=2;
+    return im;
   };
+  for(let i=0;i<NCLOUD;i++){
+    const c=cluster(14+Math.floor(rand()*10),0.32+rand()*0.34,0,ptex[i%4],0.92);
+    const w=900+rand()*1700;
+    c.scale.setScalar(w);
+    c.position.set((rand()-.5)*SPREAD,WS===1?920+rand()*640:1300+rand()*900,(rand()-.5)*SPREAD);
+    c.userData.vx=5+rand()*9;c.userData.baseOp=0.92;c.userData.type='cu';c.userData.u=rand();
+    clouds.add(c);
+  }
+  /* stratus / overcast deck: wide, flat, lumpy grey sheets (no smooth oval) */
   const M=WS===1?1:2.4;
-  add('st',Math.round(NCLOUD*0.3),stTex,5000,9000,0.4,()=>(700+rand()*300)*M,0.7);
+  for(let i=0,n=Math.round(NCLOUD*0.3);i<n;i++){
+    const c=cluster(18,0,1,ptex[i%4],0);
+    const w=4200+rand()*4000;c.scale.setScalar(w);
+    c.position.set((rand()-.5)*SPREAD,(700+rand()*300)*M,(rand()-.5)*SPREAD);
+    c.userData.vx=(5+rand()*9)*0.7;c.userData.baseOp=0;c.userData.type='st';c.userData.u=rand();
+    c.visible=false;clouds.add(c);
+  }
 })();
 
 /* ---------------- ground — Houston lawn / Austin prairie (same green family) ---------------- */
@@ -3167,9 +3223,11 @@ window.BLDG_FOOT=[];
 window.BLDG_GRID=new Map();
 const BLDG_CELL=96;
 function bldgCellKey(x,z){return Math.floor(x/BLDG_CELL)+':'+Math.floor(z/BLDG_CELL);}
-function registerBldgFoot(x,z,hw,hd){
+const BLDG_TAGS=new Map();
+function registerBldgFoot(x,z,hw,hd,tag){
   const b={x,z,hw:hw*0.55,hd:hd*0.55};
   BLDG_FOOT.push(b);
+  if(tag!=null){let l=BLDG_TAGS.get(tag);if(!l)BLDG_TAGS.set(tag,l=[]);l.push(b);}
   const pad=Math.max(b.hw,b.hd)+4;
   const x0=Math.floor((x-pad)/BLDG_CELL),x1=Math.floor((x+pad)/BLDG_CELL);
   const z0=Math.floor((z-pad)/BLDG_CELL),z1=Math.floor((z+pad)/BLDG_CELL);
@@ -3190,6 +3248,16 @@ function footHitsBldg(px,pz){
 }
 window.footHitsBldg=footHitsBldg;
 window.registerBldgFoot=registerBldgFoot;
+/* streamed lot footprints leave with their land tile, so hours of exploring do not grow the grid forever */
+window.unregisterBldgFoot=function(tag){
+  const l=BLDG_TAGS.get(tag);if(!l)return;BLDG_TAGS.delete(tag);
+  const gone=new Set(l);
+  for(const b of l){const pad=Math.max(b.hw,b.hd)+4;
+    for(let ix=Math.floor((b.x-pad)/BLDG_CELL);ix<=Math.floor((b.x+pad)/BLDG_CELL);ix++)for(let iz=Math.floor((b.z-pad)/BLDG_CELL);iz<=Math.floor((b.z+pad)/BLDG_CELL);iz++){
+      const k=ix+':'+iz,arr=BLDG_GRID.get(k);if(!arr)continue;
+      let j=0;for(let i=0;i<arr.length;i++)if(!gone.has(arr[i]))arr[j++]=arr[i];arr.length=j;if(!j)BLDG_GRID.delete(k);}}
+  let j=0;for(let i=0;i<BLDG_FOOT.length;i++)if(!gone.has(BLDG_FOOT[i]))BLDG_FOOT[j++]=BLDG_FOOT[i];BLDG_FOOT.length=j;
+};
 function tower(x,z,w,dep,h,skin,rotY,cyl,opts){
   const n0=gDetail.children.length;
   try{return towerImpl(x,z,w,dep,h,skin,rotY,cyl,opts);}
@@ -5459,8 +5527,8 @@ window.FLIGHTS=[];
               const atField=!!(window.HTS_AIRPORTS2&&HTS_AIRPORTS2.inAerodrome(w.x,w.z));
               if(!atField&&(f.onGround||altFt==null||altFt<600))altFt=600;
             }
-            f.m.position.set(w.x,displayAltY(altFt),w.z);
-            f._y=displayAltY(altFt);
+            f.m.position.set(w.x,heliClearY(f,w,displayAltY(altFt)),w.z);
+            f._y=f.m.position.y;
             f._yaw=trackToYaw(f._trk||0);
           }
         }
@@ -5686,7 +5754,7 @@ let ASTRO={x:0,z:0};
    whenever event traffic kicked in (ReferenceError: NRG is not defined). */
 /* owner's home lot (16623 Red Gully Dr): position + keep-out used by OSM buildings, generated houses and the GPS bungalow */
 window.HTS_HOUSE_POS=geoToWorld(HOME_LOT.lat,HOME_LOT.lng);
-window.HTS_HOUSE_EXCL=(x,z)=>Math.hypot(x-HTS_HOUSE_POS.x,z-HTS_HOUSE_POS.z)<24||inOsmCover(x,z); /* real OSM buildings own covered districts */
+window.HTS_HOUSE_EXCL=(x,z)=>Math.hypot(x-HTS_HOUSE_POS.x,z-HTS_HOUSE_POS.z)<24||inOsmCover(x,z)||!!(window.HTS_LANDMARKS&&HTS_LANDMARKS.excl(x,z)); /* real OSM buildings own covered districts */
 const NRG=geoToWorld(29.6847,-95.4107);
 if(!HTS_HAS_PACK){
 /* Real NRG Stadium @ 1 NRG Pkwy — rectangular glass bowl, translucent PTFE roof,
@@ -6251,6 +6319,15 @@ function poiBadge(kind){
   else{x.beginPath();for(let a=0;a<5;a++){const A=-Math.PI/2+a/5*TAU;const B=A+TAU/10;
     x.lineTo(32+Math.cos(A)*13,33+Math.sin(A)*13);x.lineTo(32+Math.cos(B)*6,33+Math.sin(B)*6);}x.closePath();x.fill();}
   return new THREE.CanvasTexture(c);
+}
+/* live helicopters: keep rotor clearance above downtown / Medical Center towers and landmark roofs (ADS-B altitude is coarse) */
+function heliClearY(f,w,y){
+  const cls=(f.m&&f.m.userData&&f.m.userData.acClass)||classifyAcModel(f.actype,f.category,f.cs);
+  if(cls!=='heli'||!w)return y;
+  if(window.HTS_AIRPORTS2&&HTS_AIRPORTS2.inAerodrome(w.x,w.z))return y;
+  const OC=window.HTS_OSM_CITY,LM=window.HTS_LANDMARKS;
+  const top=Math.max(OC&&OC.topAt?OC.topAt(w.x,w.z,40):0,LM?LM.topAt(w.x,w.z,40):0);
+  return top>0?Math.max(y,top+45):y;
 }
 function poiAt(n,k,lat,lng,addr,note){
   const w=geoToWorld(lat,lng);
@@ -7112,6 +7189,7 @@ const VEH_TYPES=[
  {id:'hatch', w:2.25,h:1.46,len:4.3, wr:0.40, ffk:1.0,  p:0.03},  /* Golf / Civic hatch */
  {id:'muscle',w:2.35,h:1.36,len:4.8, wr:0.44, ffk:1.06, p:0.015}, /* Mustang / Camaro */
  {id:'cyber', w:2.5,h:1.9, len:5.7, wr:0.50, ffk:1.0,  p:0.015}, /* Cybertruck */
+ {id:'lrt',   w:2.65,h:3.7,len:29,  wr:0.45, ffk:0.8,  p:0, axf:0.4, axr:0.4}, /* METRORail Siemens S70 — only on its own streets (mkCar2) */
 ];
 /* real-world paint mix: ~25% white, 22% black, 18% grey, 14% silver, 9% blue, 8% red, rest earth tones */
 const VEH_COLORS=(function(){const mix=[[25,[0xf2f3f5,0xe8e8ea,0xfafafa,0xdedfe0]],[22,[0x111215,0x17181c,0x1c1e22,0x22252b]],
@@ -7245,7 +7323,7 @@ pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 for(let i=0;i<MAX_INST;i++)pools.setColorAt(i,_white);
 for(const m of [bodies,cabs,extras,wheels,heads2,tails,pools])m.frustumCulled=false;
 scene.add(pools);
-let totalVeh=0,speedSum=0;
+let totalVeh=0,speedSum=0,_vehCullK=1;
 if(window.HTS_DEBUG)Object.defineProperties(window.HTS_DEBUG,{veh:{get:()=>totalVeh},trafficDetail:{get:()=>DT.stats()},trafficAt:{get:()=>{let b=null;for(const v of vehRef){if(v&&v._px!=null&&v.type&&v.type.id==='car'&&(!b||v._px*v._px+v._pz*v._pz<b._px*b._px+b._pz*b._pz))b=v;}return b&&{x:b._px,y:b._py,z:b._pz,hd:b._hd};}},flights:{get:()=>window.LIVE_FLIGHTS?window.LIVE_FLIGHTS.size:-1}});
 const shareSum=ROAD_DEFS.reduce((a,d)=>a+d.share,0);
 const TOTAL_TARGET=2800;
@@ -7270,12 +7348,22 @@ function makeVehicle(road,s,speedMph){
 }
 function vehBumpLen(v){return v.type.len*VS;}
 /* Houston v2 traffic car: same look as makeVehicle, no bikes in freeway/arterial lanes */
-function mkCar2(h){
+/* METRORail in-street running: Red (Fulton · N Main · Main · Fannin), Green (Harrisburg), Purple (Scott) */
+const LRT_RX=/^(Main|North Main|Fannin|Fulton|Harrisburg|Scott) (Street|Boulevard)$/;
+const LRT_BOX=(()=>{try{const a=geoToWorld(29.84,-95.42),b=geoToWorld(29.66,-95.28);
+  return [Math.min(a.x,b.x),Math.max(a.x,b.x),Math.min(a.z,b.z),Math.max(a.z,b.z)];}catch(e){return null;}})();
+const LRT_T=VEH_TYPES.find((t)=>t.id==='lrt'),BUS_T=VEH_TYPES.find((t)=>t.id==='bus');
+function mkCar2(h,c,li){
+  if(c&&LRT_BOX&&HTS_CITY_ID==='houston'&&li===c.nl-1&&!c.link&&rand()<0.07&&LRT_RX.test(c.name)&&c.x1>LRT_BOX[0]&&c.x0<LRT_BOX[1]&&c.z1>LRT_BOX[2]&&c.z0<LRT_BOX[3])
+    return {type:LRT_T,len:LRT_T.len*VS,aggr:0.8,rail:LRT_RX,brake:false,v:0,hl:pickHeadlight(LRT_T),drl:true,col:0xe4e6e9};
   let t=pickType();
   const fw=/^(motorway|trunk)/.test(h);
-  if(t.id==='bike'||t.id==='scooter')t=VEH_TYPES[0];
+  /* cyclists and scooters only on neighbourhood streets, riding at their own pace */
+  const slow=/^(residential|unclassified|living_street|tertiary)$/.test(h);
+  if((t.id==='bike'||t.id==='scooter')&&!slow)t=VEH_TYPES[0];
   if(!fw&&t.len>9&&rand()<0.75)t=VEH_TYPES[1];
-  const v={type:t,len:t.len*VS,aggr:0.88+rand()*0.24,brake:false,v:0,
+  if(/^(primary|secondary|tertiary)$/.test(h)&&rand()<0.03)t=BUS_T; /* METRO local buses on arterials */
+  const v={type:t,len:t.len*VS,aggr:t.id==='bike'?0.4+rand()*0.12:t.id==='scooter'?0.6+rand()*0.1:0.88+rand()*0.24,brake:false,v:0,
     hl:pickHeadlight(t),drl:rand()<0.3, /* ~30% run daytime running lights */
     col:t.id==='taxi'?TAXI_YELLOW:t.id==='sport'?SPORT_COLS[Math.floor(rand()*SPORT_COLS.length)]:VEH_COLORS[Math.floor(rand()*VEH_COLORS.length)]};
   if(t.id==='semi')v.tcol=TRAILER_COLS[Math.floor(rand()*TRAILER_COLS.length)];
@@ -9214,7 +9302,7 @@ addEventListener('pointerup',e=>{
   if(ptStart&&Math.hypot(e.clientX-ptStart.x,e.clientY-ptStart.y)<6&&e.button===0)tryPickVehicle(e);
   drag=null;ptStart=null;});
 const _ray=new THREE.Raycaster(),_ndc=new THREE.Vector2();
-const TYPE_NAMES={car:'Car',suv:'SUV',pickup:'Pickup',van:'Van',taxi:'Taxi',semi:'18-wheeler',box:'Box truck',bus:'Metro bus',moto:'Motorcycle',scooter:'Scooter',bike:'Bicycle'};
+const TYPE_NAMES={lrt:'METRORail train',sport:'Sports car',ev:'EV',hatch:'Hatchback',muscle:'Muscle car',cyber:'Electric truck',car:'Car',suv:'SUV',pickup:'Pickup',van:'Van',taxi:'Taxi',semi:'18-wheeler',box:'Box truck',bus:'Metro bus',moto:'Motorcycle',scooter:'Scooter',bike:'Bicycle'};
 function allPlaneMeshes(){
   const meshes=[];
   if(window.FLIGHTS)for(const f of FLIGHTS)if(f&&f.m)meshes.push(f.m);
@@ -10429,7 +10517,7 @@ function updateLiveFlights(dt){
         if(f.onGround||altFt==null||altFt<600)altFt=600;
       }
     }
-    const yTarget=displayAltY(altFt);
+    const yTarget=cls==='heli'?heliClearY(f,w,displayAltY(altFt)):displayAltY(altFt);
     f._y=lerp(f._y!=null?f._y:yTarget,yTarget,clamp(dt*3,0,1));
     const yaw=smoothFlightYaw(f,trk,dt);
     let pitchT=0.012;
@@ -13159,7 +13247,7 @@ function detailedTraffic(n){
 const _col=new THREE.Color();
 function drawVeh(idx,v,px,pz,deckY,fx,fz,heading,sc,detail){
   const t=v.type;if(idx===0)rigN=0;
-  const isSemi=t.id==='semi',isTall=isSemi||t.id==='box'||t.id==='bus'||t.id==='van';
+  const isSemi=t.id==='semi',isTall=isSemi||t.id==='box'||t.id==='bus'||t.id==='van'||t.id==='lrt';
   const isTwoWheel=t.id==='moto'||t.id==='scooter'||t.id==='bike';
   if(isSemi){
     dummy.position.set(px-fx*t.len*VS*0.08,deckY+0.72,pz-fz*t.len*VS*0.08);
@@ -13218,6 +13306,9 @@ function drawVeh(idx,v,px,pz,deckY,fx,fz,heading,sc,detail){
     }else if(t.id==='pickup'){
       ex=-t.len*VS*0.26;ey=t.h*VS*0.34;sx2=t.w*VS*0.78;sy2=0.5;sz2=t.len*VS*0.36;
       _col.set(0x191c21);
+    }else if(t.id==='lrt'){
+      ex=0;ey=t.h*VS*0.3;sx2=t.w*VS*1.02;sy2=0.55*VS;sz2=t.len*VS*0.99;
+      _col.setHex(0xc2242e);
     }else if(t.id==='bus'){
       ex=0;ey=t.h*VS*0.55;sx2=t.w*VS*1.02;sy2=t.h*VS*0.26;sz2=t.len*VS*0.8;
       _col.set(0x121820);
@@ -13494,13 +13585,19 @@ function moveVehicles(dt,nightF){
     if(!planeHi&&!peekFlight&&(needCars||mapT<0.9))T2.tick(dt,cam.target.x,cam.target.z,cam.radius);
     if(needCars&&vehFade>0.01){
       /* Wider draw cull so suburb streets under the camera still show cars */
-      const cullR=Math.max(1400,cam.radius*1.35+480);
+      /* when more cars are in range than instances, shrink the ring so the ones nearest the view are drawn (not arbitrary far ones) */
+      const cullR=Math.max(900,Math.max(1400,cam.radius*1.35+480)*_vehCullK);
+      /* exploring from above: draw cars a little larger so they read at a glance (driving/tours stay true size) */
+      const visK=(tourOn||follow||followPlane)?1:clamp(cam.radius/850,1,1.8);
+      const idx0=idx;
       T2.forEach((v)=>{
         if(idx>=MAX_INST)return;
         vehRef[idx]=v;renderedSpeedSum+=v.v;renderedVeh++;
-        drawVeh(idx,v,v._px,v._pz,v._py,v._fx,v._fz,v._hd,v._sc,!vehLite);
+        drawVeh(idx,v,v._px,v._pz,v._py,v._fx,v._fz,v._hd,v._sc*visK,!vehLite);
         idx++;
       },dt,{cx:cam.target.x,cz:cam.target.z,r2:cullR*cullR});
+      if(idx>=MAX_INST)_vehCullK=Math.max(0.25,_vehCullK*0.9);
+      else if(idx-idx0<(MAX_INST-idx0)*0.8)_vehCullK=Math.min(1,_vehCullK*1.03);
     }
   }
   const simN=detailedTraffic(idx);
@@ -13747,11 +13844,12 @@ function envUpdate(dt,h){
     const grey=lerp(1,0.55,clamp(rn*1.2+Math.max(0,cl-0.85)*2,0,1));
     /* plane tours fly through the real cloud deck: inside a puff the view whites out briefly, like a real window */
     const flyingT=!!(window.HTS_TOUR&&HTS_TOUR.active&&HTS_TOUR.state&&HTS_TOUR.state.kind==='plane');let mist=0;
+    _cloudU.uSunV.value.copy(sun.position).sub(sun.target.position).normalize().transformDirection(camera.matrixWorldInverse);
     for(const c of clouds.children){
       const ty=c.userData.type||'cu';
       /* soft threshold + eased opacity: puffs fade in/out as the measured cover changes instead of popping */
-      const on=clamp((amt[ty]-c.userData.u)*10,0,1);
-      const base0=on>0?on*(ty==='cu'?clamp(0.45+cl*0.5,0,0.95):ty==='ac'?0.82:ty==='ci'?0.3*dayN:clamp(0.35+cl*0.55,0,0.9))*lerp(1,0.35,nightF):0;
+      const on=clamp((amt[ty]-c.userData.u)*6+(ty==='cu'?0.25:0),0,1);
+      const base0=on>0?on*(ty==='cu'?clamp(0.72+cl*0.25,0,0.97):ty==='ac'?0.82:ty==='ci'?0.3*dayN:clamp(0.35+cl*0.55,0,0.9))*lerp(1,0.35,nightF):0;
       const base=c.userData.opS=c.userData.opS==null?base0:lerp(c.userData.opS,base0,clamp(dt*0.5,0,1));
       c.userData.baseOp=base;
       /* high clouds keep catching the sun for a while after sunset (that's when the dotted altocumulus glows) */
@@ -13774,8 +13872,8 @@ function envUpdate(dt,h){
       /* Fade puffs near the camera — prevents soft white radial fill on long plane tours */
       const prox=Math.hypot(c.position.x-cx,(c.position.y-cy)*0.65,c.position.z-cz);
       const nearFade=prox<700?0:prox<1600?clamp((prox-700)/900,0,1):1;
-      c.material.opacity=base*nearFade;
-      c.visible=nearFade>0.04;
+      c.userData.nearFade=nearFade;c.material.opacity=base*nearFade;
+      c.visible=nearFade>0.04&&base>0.01;
       if(flyingT&&base>0.2&&(ty==='cu'||ty==='st')){const r=c.scale.x*0.3;if(prox<r)mist=Math.max(mist,(1-prox/r)*base);}
     }
     {const me=window._mistEl||(window._mistEl=document.getElementById('cloudMist'));
@@ -14685,7 +14783,7 @@ function frame(now){
   } else if(document.body.classList.contains('ic-away'))document.body.classList.remove('ic-away');
   /* tour never started (or was ended): drop the pending city flight */ /* same canvas: the globe/other cities draw here, Houston sim sleeps */
   if(HTS_PEEK&&window._htsPeek&&window._htsPeek.paused)return;
-  const dt=Math.min((now-last)/1000,0.08);last=now;
+  const dt=Math.max(0,Math.min((now-last)/1000,0.08));last=now; /* rAF stamps can predate `last` after a long boot/resume: never step backwards */
   const inOSM=!!window.osmMode;
   simClock=now;
   const skyH=houstonNow();
@@ -14935,7 +15033,7 @@ function frame(now){
   const skyFade=inOSM?0:clamp(1-mapT*0.35,0.55,1);
   for(const c of clouds.children){
     const base=(c.userData&&c.userData.baseOp!=null)?c.userData.baseOp:0.85;
-    c.material.opacity=base*skyFade;
+    c.material.opacity=base*skyFade*(c.userData.nearFade??1);
   }
   if(!HTS_PEEK){
     /* Place labels: only the nearest name, faint + mid-zoom — no suburb billboard clutter */
@@ -15041,6 +15139,15 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
       detailRadius:HTS_PEEK?3600:(_isWin?6800:8000),
     });
     window.HTS_LAND2=land;
+    /* real-time Houston seasons (experimental): fall colour, bare winter branches, dormant lawns, live snow only */
+    if(!/[?&]noseasons\b/.test(location.search))try{const se=createHoustonSeasons({crownMat:land.materials.crown,landMat:land.materials.land,getWcode:()=>liveWx&&liveWx.wcode});
+      window.HTS_SEASONS=se;{const ss=$('seasonSelect');if(ss){ss.value=se.mode;ss.addEventListener('change',()=>se.setMode(ss.value));}}console.log('%cHouston season: '+se.state.name,'color:#cfd6dc');setInterval(()=>se.update(),5*60*1000);}catch(e){console.warn('[HTS] seasons',e&&e.message);}
+    {const hd=$('houDrive');if(hd){try{hd.checked=localStorage.getItem('hts.houDrive')==='1';}catch(e){}window.HTS_HOU_DRIVE=hd.checked;
+      hd.addEventListener('change',()=>{window.HTS_HOU_DRIVE=hd.checked;try{localStorage.setItem('hts.houDrive',hd.checked?'1':'0');}catch(e){}});}}
+    /* Sugar Land Town Square, Katy Mills, Woodlands, Kemah, Space Center, Moody Gardens … — built lazily, 2 draw calls each */
+    try{const lm=createHoustonLandmarks({parent:scene,geoToWorld,blocked:(x,z,r)=>nearRoadFast(x,z,r?-Math.min(r,30):2),register:(x,z,hw,hd)=>registerBldgFoot(x,z,hw/0.55,hd/0.55)});
+      window.HTS_LANDMARKS=lm;
+      setInterval(()=>{lm.update(camera.position.x,camera.position.z,Math.max(0,camera.position.y));lm.setNight(window._nightF||0);},400);}catch(e){console.warn('[HTS] landmarks',e&&e.message);}
     if(HTS_TERR){const M=land.materials;HTS_TERR.patch(M.land,'clip');HTS_TERR.patch(M.water,'flat');for(const k of ['crown','trunk','body','flat','roof'])HTS_TERR.patch(M[k],'inst');}
     if(!window.RWEDGE)window.RWEDGE=[];
     const ap=createHoustonAirports({parent:scene,k:1,liveryFor,nightMats:window.RWEDGE,
@@ -15077,11 +15184,30 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
         requestGeo,getCamViews:()=>CAM_VIEWS,
         startTourDrive:(dest,o)=>{if(window.HTS_TOUR)HTS_TOUR.start('car','tour',dest,o);},
         /* any Houston-area address, house number, business or landmark — free OSM Nominatim, metro-bounded */
-        geocode:(q)=>fetchWithTimeout(nominatimHost()+'/search?format=jsonv2&limit=6&countrycodes=us&bounded=1&viewbox=-96.35,30.65,-94.35,28.9&q='+encodeURIComponent(q),{},9000)
-          .then((r)=>r.json()).then((L)=>(L||[]).map((e)=>{const w=geoToWorld(+e.lat,+e.lon);const parts=String(e.display_name||'').split(', ');
-            return {key:e.osm_type+e.osm_id,n:parts.slice(0,3).join(', '),x:w.x,z:w.z};}))});
-      const signs=createHoustonSigns({parent:scene});
+        geocode:(q)=>{
+      const nom=fetchWithTimeout(nominatimHost()+'/search?format=jsonv2&limit=6&countrycodes=us&bounded=1&viewbox=-96.35,30.65,-94.35,28.9&q='+encodeURIComponent(q),{},9000)
+        .then((r)=>r.json()).then((L)=>(L||[]).map((e)=>{const w=geoToWorld(+e.lat,+e.lon);const parts=String(e.display_name||'').split(', ');
+          return {key:e.osm_type+e.osm_id,n:parts.slice(0,/^\d/.test(parts[0])?4:3).join(', '),x:w.x,z:w.z,lat:+e.lat,lon:+e.lon};})).catch(()=>[]);
+      /* US Census geocoder: authoritative house-number ranges, used when OSM has no match */
+      const census=()=>fetchWithTimeout('/api/census/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address='+encodeURIComponent(/\b(tx|texas)\b/i.test(q)?q:q+', TX'),{},9000)
+        .then((r)=>r.json()).then((j)=>((j&&j.result&&j.result.addressMatches)||[]).filter((m)=>m.coordinates&&m.coordinates.y>28.9&&m.coordinates.y<30.65&&m.coordinates.x>-96.35&&m.coordinates.x<-94.35)
+          .map((m)=>{const w=geoToWorld(m.coordinates.y,m.coordinates.x);return {key:'c'+m.coordinates.y.toFixed(5)+m.coordinates.x.toFixed(5),n:m.matchedAddress,x:w.x,z:w.z,lat:m.coordinates.y,lon:m.coordinates.x,src:'US Census'};})).catch(()=>[]);
+      return nom.then((L)=>L.length||!/\d/.test(q)?L:census());
+    },
+        /* type-ahead suggestions (Photon = OSM search-as-you-type; Nominatim forbids autocomplete use) */
+        suggest:(q,signal)=>fetch('https://photon.komoot.io/api/?limit=7&lang=en&bbox=-96.35,28.9,-94.35,30.65&lat='+(userGeo?userGeo.lat:29.76)+'&lon='+(userGeo?userGeo.lng:-95.37)+'&q='+encodeURIComponent(q),{signal})
+          .then((r)=>r.json()).then((j)=>((j&&j.features)||[]).filter((f)=>{const P=f.properties,c=f.geometry&&f.geometry.coordinates;return P&&c&&P.osm_key!=='waterway'&&(!P.state||P.state==='Texas')&&(!P.postcode||/^77/.test(P.postcode))&&c[0]>-96.35&&c[0]<-94.35&&c[1]>28.9&&c[1]<30.65;}).map((f)=>{const P=f.properties,[lon,lat]=f.geometry.coordinates,w=geoToWorld(lat,lon);
+            const street=P.street||(P.type==='street'?P.name:''),line1=P.housenumber&&street?P.housenumber+' '+street:(P.name||street||'');
+            const n=[line1,P.city||P.locality||P.district||P.county,[P.state==='Texas'?'TX':P.state,P.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+            return {key:'p'+P.osm_type+P.osm_id,n,x:w.x,z:w.z,lat,lon,house:!!P.housenumber,street:P.type==='street',st:street,city:P.city||'',pc:P.postcode||''};}))
+    });
+      window.HTS_GEO2W=geoToWorld;
+const signs=createHoustonSigns({parent:scene});
       window.HTS_SIGNS=signs;
+      /* Google/Apple-Maps style overview: thin road network + route shields when zoomed far out */
+      try{const mr=createHoustonMapRoads({parent:scene,k:UNITS_PER_MILE/1609.344});window.HTS_MAPROADS=mr;
+        const tick=()=>mr.update(window.HTS_TOUR&&HTS_TOUR.active?0:cam.radius,camera.fov,renderer.domElement.clientHeight);
+        mr.ready.then(tick).catch((e)=>console.warn('[HTS] map roads',e&&e.message));setInterval(tick,200);}catch(e){console.warn('[HTS] map roads',e&&e.message);}
       signs.ready.then(()=>setInterval(()=>{const T=window.HTS_TOUR,S=T&&T.active&&T.state;if(S&&S.p&&S.kind!=='plane')signs.update(S.p.x,S.p.z,300);else signs.update(cam.target.x,cam.target.z,cam.radius);},900))
         .catch((e)=>console.warn('[HTS] signs',e&&e.message));
     }
@@ -15094,9 +15220,9 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
     setInterval(()=>hr.update(cam.target.x,cam.target.z,cam.radius),HTS_PEEK?1100:700);
     if(WS!==1&&!/[?&]traffic1\b/.test(location.search)){
       if(!HTS_PEEK){
-        const sl=createHoustonStreetlights({parent:scene,net:hr.net,baseY:0.25,kv:UNITS_PER_MILE/1609.344});
+        const sl=createHoustonStreetlights({parent:scene,net:hr.net,baseY:0.25,kv:UNITS_PER_MILE/1609.344});window.HTS_SL=sl;
         window.HTS_LIGHTS2=sl;
-        hr.onTile((ev,id,ways)=>{if(ev==='add')sl.addWays(ways);});
+        hr.onTile((ev,id,ways)=>{if(ev==='add')sl.addWays(ways,id);else sl.removeTile(id);});
         /* owner's home, 16623 Red Gully Dr (OSM/Microsoft footprint) — custom model, generated houses kept off it */
         {const hp=window.HTS_HOUSE_POS;
          import('./render/my-house.js').then((m)=>{window.HTS_MYHOUSE=m.createMyHouse({parent:scene,x:hp.x,z:hp.z,yaw:0});}).catch((e)=>console.warn('[HTS] my house',e&&e.message));}

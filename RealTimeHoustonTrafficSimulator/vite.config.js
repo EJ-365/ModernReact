@@ -73,6 +73,11 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api\/openmeteo/, ""),
         },
+        "/api/census": {
+          target: "https://geocoding.geo.census.gov",
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/census/, ""),
+        },
         "/api/nominatim": {
           target: "https://nominatim.openstreetmap.org",
           changeOrigin: true,

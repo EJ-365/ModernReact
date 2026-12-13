@@ -138,6 +138,8 @@ export async function loadOsmCity(o) {
   const mats = makeMaterials(o.aniso);
   const buckets = new Map();
   const picks = [];
+  /* footprint grid of every built building (AABB) — tour helicopters / props must never land inside one */
+  const OCC = 128, occ = new Map();
   const lmByName = new Map();
   for (const L of o.landmarks || []) lmByName.set(norm(L.n), L);
   const skip = o.skipNear || [];
@@ -253,6 +255,9 @@ export async function loadOsmCity(o) {
       if (!cur || pk.hM > cur.hM) lmBest.set(L, pk);
     }
     if (hM >= 9 || name) picks.push(pk);
+    for (let gx = Math.floor(minX / OCC); gx <= Math.floor(maxX / OCC); gx++) for (let gz = Math.floor(minZ / OCC); gz <= Math.floor(maxZ / OCC); gz++) {
+      const kk = gx + ',' + gz; let a = occ.get(kk); if (!a) occ.set(kk, (a = [])); a.push(pk);
+    }
   }
   for (const [L, pk] of lmBest) if (!pk.info) pk.info = { n: L.n, d: L.d };
 
@@ -301,6 +306,23 @@ export async function loadOsmCity(o) {
     }
     return best ? { b: best, distance: Math.sqrt(bestD) } : null;
   }
+  /** true if (x,z) lies within `pad` world units of any building footprint */
+  function occupied(x, z, pad = 0) {
+    for (let gx = Math.floor((x - pad) / OCC); gx <= Math.floor((x + pad) / OCC); gx++) for (let gz = Math.floor((z - pad) / OCC); gz <= Math.floor((z + pad) / OCC); gz++) {
+      const a = occ.get(gx + ',' + gz); if (!a) continue;
+      for (const b of a) if (x > b.minX - pad && x < b.maxX + pad && z > b.minZ - pad && z < b.maxZ + pad) return true;
+    }
+    return false;
+  }
+  /** roof height (world y) of the tallest building within `pad` of (x,z), or 0 */
+  function topAt(x, z, pad = 0) {
+    let top = 0;
+    for (let gx = Math.floor((x - pad) / OCC); gx <= Math.floor((x + pad) / OCC); gx++) for (let gz = Math.floor((z - pad) / OCC); gz <= Math.floor((z + pad) / OCC); gz++) {
+      const a = occ.get(gx + ',' + gz); if (!a) continue;
+      for (const b of a) if (b.y1 > top && x > b.minX - pad && x < b.maxX + pad && z > b.minZ - pad && z < b.maxZ + pad) top = b.y1;
+    }
+    return top;
+  }
   const facadeMats = [mats.glass, mats.stone, mats.low];
-  return { group, count: built, rejected: rej, chunks, update, pick, facadeMats, roofMat: mats.roof, attribution: pack.attribution };
+  return { group, count: built, rejected: rej, chunks, update, pick, occupied, topAt, facadeMats, roofMat: mats.roof, attribution: pack.attribution };
 }

@@ -952,3 +952,14 @@ a:hover{text-decoration:underline;color:#f0c078}
 .hx-split-media{aspect-ratio:5/3}
 .hx-split-media img{height:100%;object-fit:cover}
 @media (max-width:520px){.brand-text{max-width:none;overflow:visible;text-overflow:clip;font-size:15px}}
+
+/* ——— Featured artists (chill drive pack) ——— */
+.page-home .artist-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:18px}
+.page-home .artist-card{margin:0;border:1px solid rgba(242,235,224,.1);border-radius:16px;overflow:hidden;background:linear-gradient(160deg,rgba(224,122,46,.09),rgba(255,255,255,.015) 60%);transition:border-color .2s,transform .2s}
+.page-home .artist-card:hover{border-color:rgba(232,168,56,.4);transform:translateY(-2px)}
+.page-home .artist-card img{width:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 22%;display:block}
+.page-home .artist-card figcaption{padding:16px 18px 18px}
+.page-home .artist-card h3{font:700 19px/1.2 var(--display);color:var(--cream);margin:0 0 6px}
+.page-home .artist-card p{color:var(--muted);font-size:14px;line-height:1.45;margin:0}
+@media (max-width:980px){.page-home .artist-grid{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:600px){.page-home .artist-grid{grid-template-columns:repeat(2,1fr);gap:12px}.page-home .artist-card figcaption{padding:12px 14px 14px}}

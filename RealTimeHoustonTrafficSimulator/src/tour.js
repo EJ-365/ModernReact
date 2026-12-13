@@ -24,14 +24,18 @@ const LANDMARKS = [
   ['Museum District', 29.724, -95.39], ['Daikin Park (Minute Maid)', 29.7573, -95.3555], ['Toyota Center', 29.7508, -95.3621],
   ['Buffalo Bayou Park', 29.762, -95.386], ['Memorial Park', 29.765, -95.441], ['Space Center Houston', 29.5519, -95.0981],
   ['NASA Johnson Space Center', 29.5593, -95.0899], ['San Jacinto Monument', 29.7499, -95.0807],
-  ['Kemah Boardwalk', 29.5466, -95.02], ['The Woodlands Waterway', 30.163, -95.464],
+  ['Kemah Boardwalk', 29.5470, -95.0179], ['The Woodlands Waterway', 30.163, -95.464],
   ['Houston Ship Channel', 29.735, -95.205], ['Ellington Airport', 29.6073, -95.1588],
   ['Discovery Green', 29.7525, -95.3594], ['Gerald D. Hines Waterwall', 29.7372, -95.4614],
   ['The Heights', 29.7989, -95.3987], ['Montrose', 29.7435, -95.3915], ['EaDo / East Downtown', 29.7520, -95.3455],
-  ['Houston Zoo', 29.7161, -95.3900], ['Astrodome', 29.6850, -95.4078], ['Moody Gardens (Galveston)', 29.2736, -94.8519],
+  ['Houston Zoo', 29.7161, -95.3900], ['Astrodome', 29.6850, -95.4078], ['Moody Gardens (Galveston)', 29.2750, -94.8525],
   ['Hobby Airport (HOU)', 29.6454, -95.2789], ['Bush Intercontinental (IAH)', 29.9844, -95.3414],
-  ['Energy Corridor', 29.7805, -95.6340], ['Katy Mills', 29.77562, -95.80949], ['Sugar Land Town Square', 29.6196, -95.6349],
+  ['Energy Corridor', 29.7805, -95.6340], ['Katy Mills', 29.77562, -95.80949], ['Sugar Land Town Square', 29.5958, -95.6223],
   ['Bayou Place', 29.7618, -95.3685], ['Market Square Park', 29.7629, -95.3617],
+  ['Smart Financial Centre', 29.5771, -95.6434], ['First Colony Mall', 29.5918, -95.6256], ['The Woodlands Mall', 30.1650, -95.4563],
+  ['Cynthia Woods Mitchell Pavilion', 30.1614, -95.4642], ['Baybrook Mall', 29.5444, -95.1496], ['Willowbrook Mall', 29.9600, -95.5390],
+  ['Pearland Town Center', 29.5530, -95.3939], ['Houston Premium Outlets', 29.9971, -95.7571], ['Typhoon Texas', 29.7794, -95.8040],
+  ['Galveston Pleasure Pier', 29.2866, -94.7899], ['Deerbrook Mall', 30.0094, -95.2698],
 ];
 const DEST_BLURB = {
   'Downtown Houston': 'Skyline loop — tunnels below, neon above.',
@@ -55,6 +59,10 @@ const DEST_BLURB = {
 const VIEWS = { car: [['chase', 'Chase'], ['driver', 'Driver'], ['side', 'Side'], ['top', 'Top'], ['orbit', 'Free look'], ['drone', 'Drone follow']],
   plane: [['chase', 'Chase'], ['cockpit', 'Cockpit'], ['window', 'Window'], ['wing', 'Wing'], ['top', 'Top'], ['orbit', 'Free look'], ['drone', 'Drone follow']] };
 /* Drone follow (experimental): [label, distance, height, angle off the tail, orbit rad/s, fov]; a new shot every 9 s, the drone glides between them */
+/* aircraft drone: shots scaled by airframe length (747 ≈ 70 m, Cessna ≈ 8 m) so every type fills the frame the same way */
+const PLANE_DRONE_SHOTS = [['Tail chase', 1.1, 0.28, 0, 0, 50], ['Wingtip', 0.75, 0.06, Math.PI / 2, 0, 50], ['Air-to-air orbit', 1.3, 0.3, 0, 0.18, 48],
+  ['Head-on pass', 1.6, 0.12, Math.PI, 0, 42], ['Belly view', 0.9, -0.45, 0.4, 0, 52], ['High above', 0.25, 2.4, 0, 0, 55], ['Wide air-to-air', 4, 0.9, 0.8, 0, 38],
+  ['Other wing', 0.75, 0.06, -Math.PI / 2, 0, 50]];
 const DRONE_SHOTS = [['Close chase', 8, 3, 0, 0, 55], ['High follow', 40, 24, 0, 0, 50], ['Orbit', 20, 7, 0, 0.35, 55], ['Side flyby', 14, 2.2, Math.PI / 2, 0, 45],
   ['Front reveal', 18, 4, Math.PI, 0, 45], ['Top-down', 0.6, 75, 0, 0, 55], ['Wide aerial', 110, 70, 0.6, 0, 42]];
 function droneLabel(n) {
@@ -1381,7 +1389,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   }
   function setView(v) {
     if (v === 'drone' && S.view === 'drone') v = 'chase'; /* Drone follow toggles */
-    if (v !== 'drone') { droneLabel(null); S.droneP = null; S.droneT0 = 0; S.droneIdx = -1; }
+    if (v !== 'drone') { droneLabel(null); S.droneP = null; S.droneOff = null; S.droneT0 = 0; S.droneIdx = -1; }
     S.view = v; renderHud();
     window._followOff = { x: 0, z: 0 };
     const car = S.kind === 'car';
@@ -1620,7 +1628,7 @@ function icRealLeft(x, z, t) {
     stopFollow && stopFollow();
     clearObj();
     window._followOff = { x: 0, z: 0 };
-    S.kind = kind; S.mode = mode; S.dest = dest; S.destTz = (dest && dest.tz) || null; S.view = 'chase'; S.v = 0; S.pitch = 0; S.roll = 0; S.s = 0; S._si = 0; S.progBase = 0; S.route = null; S._eta = null; S._etaF = 0; S._cm = null; S.phase = ''; S.odo = 0; S.vy = 0; S.taxi = null;
+    S.kind = kind; S.mode = mode; S.dest = dest; S.destTz = (dest && dest.tz) || null; S.view = 'chase'; S.v = 0; S.pitch = 0; S.roll = 0; S.s = 0; S._si = 0; S.progBase = 0; S.route = null; S._eta = null; S._etaF = 0; S._cm = null; S.phase = ''; S.odo = 0; S.vy = 0; S.taxi = null; S.pull = null;
     S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
     const cx = origin.x, cz = origin.z;
     S.origin = { x: cx, z: cz }; S.leg = 'out'; S.waitT = 0; S.orbT = 0;
@@ -1896,7 +1904,7 @@ function icRealLeft(x, z, t) {
   function stop() {
     if (crashSim) crashSim.clear();
     S.mode = null; S.hudHid = false; clearObj(); clearGround();
-    droneLabel(null); S.droneP = null; S.droneT0 = 0; S.droneIdx = -1;
+    droneLabel(null); S.droneP = null; S.droneOff = null; S.droneT0 = 0; S.droneIdx = -1;
     { const T = getTraffic && getTraffic(); if (T && T.setEgo) T.setEgo(null); }
     { const AP3 = window.HTS_AIRPORTS2; if (AP3 && AP3.clearTaxiLane) AP3.clearTaxiLane(); }
     audio.stop();
@@ -2082,7 +2090,18 @@ function icRealLeft(x, z, t) {
     const T = getTraffic && getTraffic();
     if (T && T.setEgo) T.setEgo(S.p.x, S.p.z, Math.abs(S.v));
     const h0 = S.hd;
-    if (S.mode === 'tour') {
+    if (S.mode === 'tour' && S.pull) {
+      /* address trips: leave the curb lane and roll up the driveway to the house, then stay parked */
+      const dx = S.pull.x - S.p.x, dz = S.pull.z - S.p.z, d = Math.hypot(dx, dz);
+      if (S.phase === 'pullIn') {
+        S.v = Math.max(0.6, Math.min(3.5, d * 0.7)); S.latYaw = 0;
+        let a = Math.atan2(dx, dz) - S.hd; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
+        S.hd += a * Math.min(1, dt * 2.6);
+        const st = Math.min(d, S.v * dt); S.p.x += Math.sin(S.hd) * st; S.p.z += Math.cos(S.hd) * st; S.odo += st;
+        if (d < 0.9) { S.v = 0; S.phase = 'arrived'; S.waitT = 0; note('You have arrived · parked in the driveway at ' + S.dest.n + '.'); }
+      } else S.v = 0;
+      S.remain = 0;
+    } else if (S.mode === 'tour') {
       if (T && !S.icDrive && S.phase === 'drive' && S.remain != null && S.remain < 3000) fixFinalLeg(T);
       const P = S.route, end = P[P.length - 1].s;
       sampleAt(P, S.s, o);
@@ -2105,7 +2124,12 @@ function icRealLeft(x, z, t) {
       S.roadName = o.name || '';
       S.remain = o.rr != null ? Math.max(0, o.rr) : end - S.s;
       if (S.remain < 3 && S.v < 0.5 && S.phase === 'drive') {
-        if (S.leg === 'out') { S.phase = 'arrived'; S.waitT = 0; const dm = S.dest && S.dest.x != null ? Math.round(Math.hypot(S.dest.x - S.p.x, S.dest.z - S.p.z)) : null; note('Arrived · parked at the curb' + (S.roadName ? ' on ' + S.roadName : '') + (dm != null ? ', about ' + dm + ' m from ' : ' by ') + S.dest.n + ' — ' + destBlurb(S.dest) + ' Heading back in a few seconds.'); }
+        if (S.leg === 'out' && S.dest && S.dest.addr && S.dest.x != null) {
+          /* stop short of the house point (front door) on the side of the street it is on */
+          const dx = S.dest.x - S.p.x, dz = S.dest.z - S.p.z, dd = Math.hypot(dx, dz);
+          if (dd > 4 && dd < 150) { const go = Math.min(dd - 5, 32) / dd; S.pull = { x: S.p.x + dx * go, z: S.p.z + dz * go }; S.phase = 'pullIn'; note('Turning in to ' + S.dest.n + '…'); }
+          else { S.phase = 'arrived'; S.waitT = 0; S.pull = { x: S.p.x, z: S.p.z }; note('You have arrived at ' + S.dest.n + '.'); }
+        } else if (S.leg === 'out') { S.phase = 'arrived'; S.waitT = 0; const dm = S.dest && S.dest.x != null ? Math.round(Math.hypot(S.dest.x - S.p.x, S.dest.z - S.p.z)) : null; note('Arrived · parked at the curb' + (S.roadName ? ' on ' + S.roadName : '') + (dm != null ? ', about ' + dm + ' m from ' : ' by ') + S.dest.n + ' — ' + destBlurb(S.dest) + ' Heading back in a few seconds.'); }
         else { S.phase = 'home'; note('Back where you started. Surprise me for another Houston run — or tap Music.'); }
       }
       if (S.phase === 'arrived' && !S.icDrive && (S.waitT += dt) > 6) {
@@ -2371,6 +2395,16 @@ function icRealLeft(x, z, t) {
         S.v = ease(S.v, wantVH, S.phase === 'heliLand' ? 2.2 : 3);
         const dH = wrapH(hBrg - S.hd), rate = turn ? Math.max(-0.35, Math.min(0.35, dH * 0.9)) : 0;
         S.hd += rate * dt;
+        /* never fly through or settle into a tower: hold rotor clearance over the tallest roof under / just ahead of the heli */
+        const OC = typeof window !== 'undefined' && window.HTS_OSM_CITY;
+        let floorY = 1.4;
+        if (OC && OC.topAt && S.phase !== 'heliParked') {
+          const ax = S.p.x + Math.sin(S.hd) * S.v * 3, az = S.p.z + Math.cos(S.hd) * S.v * 3;
+          const pd = S.phase === 'heliDown' ? 10 : 30, top = Math.max(OC.topAt(S.p.x, S.p.z, pd), OC.topAt(ax, az, pd));
+          if (top > 0) floorY = top + 35;
+        }
+        if (S.heliPad.hover && S.phase === 'heliDown') floorY = Math.max(floorY, 40);
+        if (S.p.y < floorY && vy < 1) vy = Math.min(6, (floorY - S.p.y) * 0.8);
         S.vy = vy; S.p.y = Math.max(1.4, S.p.y + vy * dt);
         S.pitch += ((S.v > 1 ? -Math.min(0.12, (wantVH - S.v) * 0.01 + S.v * 0.0012) : 0) - S.pitch) * Math.min(1, dt * 1.5);
         S.roll += (Math.atan(-rate * S.v / G) * 0.8 - S.roll) * Math.min(1, dt * 1.5);
@@ -2629,15 +2663,27 @@ function icRealLeft(x, z, t) {
       near = 0.1;
     } else if (S.view === 'drone') {
       if (ob) ob.visible = true;
-      const k = car ? 1 : 4, t = performance.now() / 1000;
+      let k = 1;
+      const shots = car ? DRONE_SHOTS : PLANE_DRONE_SHOTS, t = performance.now() / 1000;
+      if (!car) {
+        if (ob && !ob.userData.droneLen) { ob.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(ob); ob.userData.droneLen = Math.max(8, bb.max.x - bb.min.x, bb.max.z - bb.min.z); }
+        k = ob ? ob.userData.droneLen : 40;
+      }
       if (!S.droneT0) S.droneT0 = t;
-      const idx = Math.floor((t - S.droneT0) / 9) % DRONE_SHOTS.length, sh = DRONE_SHOTS[idx];
+      const idx = Math.floor((t - S.droneT0) / 9) % shots.length, sh = shots[idx];
       if (idx !== S.droneIdx) { S.droneIdx = idx; droneLabel(sh[0]); }
       const a = hdv + Math.PI + sh[3] + (sh[4] ? (t - S.droneT0) * sh[4] : 0);
-      const want = v3.set(S.p.x + Math.sin(a) * sh[1] * k, S.p.y + sh[2] * k + Math.sin(t * 1.3) * 0.25 * k, S.p.z + Math.cos(a) * sh[1] * k);
-      if (!S.droneP) S.droneP = want.clone(); else S.droneP.lerp(want, 1 - Math.exp(-Math.min(dt, 0.1) * 1.8));
+      const bob = car ? Math.sin(t * 1.3) * 0.25 : Math.sin(t * 0.7) * 0.02 * k;
+      const want = v3.set(S.p.x + Math.sin(a) * sh[1] * k, Math.max(car ? 0.8 : 3, S.p.y + sh[2] * k + bob), S.p.z + Math.cos(a) * sh[1] * k);
+      /* a plane covers 70–250 m/s: follow in the plane's frame (offset relative to it), not by chasing a world point, or the drone lags far behind */
+      if (!car) {
+        if (!S.droneOff || S.droneIdx2 !== idx) { S.droneOff = (S.droneOff || new THREE.Vector3()).copy(S.droneP || want).sub(S.p); S.droneIdx2 = idx; }
+        S.droneOff.lerp(v3.clone().sub(S.p), 1 - Math.exp(-Math.min(dt, 0.1) * 1.4));
+        S.droneP = (S.droneP || new THREE.Vector3()).copy(S.p).add(S.droneOff);
+      } else if (!S.droneP) S.droneP = want.clone(); else S.droneP.lerp(want, 1 - Math.exp(-Math.min(dt, 0.1) * 1.8));
       camera.position.copy(S.droneP);
-      look.set(S.p.x + fx * 4 * k, S.p.y + k, S.p.z + fz * 4 * k);
+      if (car) look.set(S.p.x + fx * 4 * k, S.p.y + k, S.p.z + fz * 4 * k);
+      else look.set(S.p.x + fx * 0.15 * k, S.p.y, S.p.z + fz * 0.15 * k);
       fov = sh[5]; near = 0.3;
     } else if (S.view === 'side' || S.view === 'wing') {
       if (ob) ob.visible = true;
@@ -2784,7 +2830,10 @@ function icRealLeft(x, z, t) {
   function heliPad(D) {
     hookTiles();
     const R = getRoads && getRoads(), deck = (x, z) => !!(R && R.heightAt && R.heightAt(x, z, 0) != null);
-    const hitsBldg = (x, z) => !!(typeof window !== 'undefined' && window.footHitsBldg && window.footHitsBldg(x, z));
+    const W = typeof window !== 'undefined' ? window : {};
+    /* lot footprints + real OSM towers (downtown, Medical Center, Galleria) + hand-built landmarks, with rotor clearance */
+    const hitsBldg = (x, z) => !!((W.footHitsBldg && W.footHitsBldg(x, z)) || (W.HTS_OSM_CITY && W.HTS_OSM_CITY.occupied && W.HTS_OSM_CITY.occupied(x, z, 16))
+      || (W.HTS_LANDMARKS && W.HTS_LANDMARKS.occupied(x, z, 16)));
     const segs = [];
     for (const ways of tileWays.values()) for (const w of ways) {
       const q = w.f && w.f.pts, hw = ((w.r && w.r.w) || 8) / 2 + 18; if (!q) continue;
@@ -2821,7 +2870,8 @@ function icRealLeft(x, z, t) {
       const x = D.x + r, z = D.z;
       if (clear(x, z)) return { d: D, x, z, n: tileWays.size };
     }
-    return { d: D, x: D.x + 220, z: D.z + 220, n: tileWays.size };
+    /* nowhere clear: hover over the spot instead of settling into a roof */
+    return { d: D, x: D.x + 220, z: D.z + 220, n: tileWays.size, hover: true };
   }
   function tourProgress() {
     if (S.mode !== 'tour') return 0;

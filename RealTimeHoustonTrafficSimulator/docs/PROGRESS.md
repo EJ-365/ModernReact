@@ -1,7 +1,28 @@
 # Progress log — Live Traffic Simulator
 
 **Author:** Ejay Gabriel  
-**Current build:** **v10.133.0** — houses and trees stay on from tour / aerial altitude, ~4x denser Houston lots (11 m frontages, inner-Loop townhome rows), airport boards list live ADS-B flights
+**Current build:** **v10.142.0** — landmarks tested against every drawn street, highway names on the overview, optional Houston driving style, rounder trees; Google-Maps-style overview roads, address search with suggestions, landmark models, season picker, new clouds and trees, helicopter roof clearance, freeway names, Houston driving style
+
+### v10.142.0
+- **Landmarks off every street:** each site now rasterises every drawn carriageway around it (local + minor tiles + major roads, 4 m grid, road half-width + 2.5 m) once when it builds. Buildings, plazas and parking bays are tested every 3 m across their footprint; a piece on a street slides up to 40 m or shrinks to fit inside its block, and never overlaps a neighbouring building. Sugar Land Town Square now sits between its real internal streets and First Colony Mall inside its ring road. Built once per site, max one site building at a time, no extra draw calls.
+
+### v10.141.0
+- **Landmark footprints:** every building, plaza and parking bay is tested across its whole footprint (every ~12 m) against the road network, so Sugar Land Town Square, First Colony Mall and Smart Financial Centre no longer straddle streets. No extra draw calls.
+- **Overview names:** highway names (Katy Fwy, Gulf Fwy, Southwest Fwy, Grand Pkwy, Sam Houston Tollway…) beside the route shields; max 40 labels, one shared texture per name.
+- **Houston driving style (experimental, off by default):** about 1 in 4 drivers speed, tailgate, weave, dive across lanes for late exits and run stale yellows. Simulation-only, no extra draw calls.
+- **Trees:** brighter, rounder live-oak crowns and fuller pines; pines stay green in every season.
+
+### v10.140.0
+- **Overview map:** the red city-limit ribbon is gone. Zoomed far out, Houston shows thin faint white-grey freeway and main-road lines with small route shields (I-10, I-45, 610, I-69, 290, Beltway 8), like Google satellite view.
+- **Drive to an address (experimental):** real addresses suggest as you type (OSM Photon), with Nominatim + US Census fallback for exact house numbers. The car pulls off the street into the driveway instead of stopping in the road.
+- **Landmarks:** lightweight models for Sugar Land Town Square, Smart Financial Centre, First Colony, Katy Mills, Woodlands Town Center / Mall / Pavilion, Kemah Boardwalk, Space Center Houston, Moody Gardens, Pleasure Pier and more (lazy, 2 draw calls each).
+- **Helicopters:** tour and live helicopters keep rotor clearance above downtown / Medical Center towers and landmark roofs; no landing inside buildings.
+- **Seasons (experimental):** Live / Spring / Summer / Fall / Winter / Snow picker. Live follows Houston's real calendar (fall colour late Nov–Dec, bare branches + dormant lawns Jan–Feb); snow only when live weather reports it.
+- **Clouds:** cumulus are now clusters of crisp cauliflower turrets on a flat grey base, lit from the sun side; overcast is a lumpy grey deck. Same draw-call count.
+- **Trees:** live oaks have broad six-clump crowns with leaf texture and baked shading; pines have ragged four-whorl crowns.
+- **Road names on the overview:** freeway names along the lines like Google Maps (Katy Fwy, Gulf Fwy, Southwest Fwy, Sam Houston Tollway, 610 Loop, Grand Pkwy, Hardy Toll Rd, Westpark Tollway…), up to 40 labels, sharing one texture per name.
+- **Houston driving style (experimental, off by default):** about 1 in 4 drivers speed 10–25% over, tailgate (0.5–0.8 s headway), weave on tight gaps, dive across a lane for a late exit and run stale yellows. No extra draw calls; a few comparisons per car per step.
+- **Aircraft Drone Follow:** shots scale to the airframe (tail chase, wingtip, orbit, head-on, belly, high, wide).
 
 ### v10.133.0
 - **Aerial detail:** the houses + trees layer no longer switches off above 9 km — it stays on up to ~26 km. Tiles away from the camera (or any tile seen from altitude) use a cheap aerial form of the same lots (roof-coloured house blocks, low-poly crowns, no trunks / garages / driveways / fences / shadows), so the whole ring is drawn with the same instanced meshes. The detail ring widens with altitude (≈5 km at street level as before, 8 km from the air).

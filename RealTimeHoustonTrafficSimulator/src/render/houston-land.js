@@ -22,8 +22,8 @@ const NO_HOUSE = { commercial: 1, industrial: 1, parking: 1, park: 1, wood: 1, w
 const HOUSE_COLS = [0xcfc4ad, 0xbfae90, 0xd8d0c0, 0xa9aeb0, 0xb48c70, 0xc9bfa6, 0xe0d8c8, 0x9c8f80];
 const ROOF_COLS = [0x55504a, 0x6a5848, 0x4c5056, 0x6f655a, 0x3f4245];
 /* Houston canopy: dark glossy live oak, loblolly pine, yaupon/wax myrtle, crepe myrtle (lighter), water oak */
-const TREE_COLS = [0x2f4824, 0x37522a, 0x2a3f22, 0x41592e, 0x4b6533, 0x334a2a];
-const PINE_COLS = [0x26391f, 0x2c4224, 0x223419, 0x31472a];
+const TREE_COLS = [0x4c6a37, 0x58763f, 0x445f32, 0x5f7d46, 0x6a884d, 0x4f6e3c];
+const PINE_COLS = [0x3d5830, 0x456138, 0x37502c, 0x4b673c];
 
 /* airfields (houston-airports.js) stay clear of trees and houses */
 const inField = (x, z) => !!(globalThis.HTS_AIRPORTS2 && globalThis.HTS_AIRPORTS2.inAerodrome(x, z));
@@ -161,26 +161,82 @@ function lawnTexture() {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 
+/* leaf-cluster texture (luminance only — the per-tree instance colour supplies the hue): bright sunlit clumps,
+   mid foliage and dark gaps, so crowns read as masses of leaves instead of flat plastic facets */
+function leafTexture() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
+  let sd = 4517; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  x.fillStyle = '#b8b8b8'; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 900; i++) {
+    const v = r(); x.globalAlpha = 0.35 + r() * 0.5;
+    x.fillStyle = v < 0.2 ? '#6a6a6a' : v < 0.5 ? '#a4a4a4' : v < 0.85 ? '#c8c8c8' : '#f2f2f2';
+    const px = r() * 128, py = r() * 128, s = 1.2 + r() * 3.2;
+    x.beginPath(); x.ellipse(px, py, s, s * (0.5 + r() * 0.5), r() * 6.28, 0, 6.28); x.fill();
+    if (px < 6 || px > 122 || py < 6 || py > 122) { x.beginPath(); x.ellipse((px + 64) % 128, (py + 64) % 128, s, s * 0.7, 0, 0, 6.28); x.fill(); }
+  }
+  x.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; return t;
+}
+
+/* bake a foliage geometry: positions + spherical leaf UVs + vertex colour = sky light from above × ambient occlusion
+   toward the crown core × a little per-clump variation */
+function foliage(parts, cx, cy, cz, y0, y1, uvRep = 1.6) {
+  const P = [], UV = [], C = [], N = [];
+  let sd = 77; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  let rad = 0;
+  for (const g of parts) { const a = g.attributes.position.array; for (let i = 0; i < a.length; i += 3) rad = Math.max(rad, Math.hypot(a[i] - cx, (a[i + 1] - cy) * 1.4, a[i + 2] - cz)); }
+  for (const g of parts) {
+    const a = g.attributes.position.array, tone = 0.9 + rr() * 0.16;
+    /* soft "sphere" normals (half clump centre, half crown centre) instead of facet normals: the crown shades like a
+       rounded mass of leaves rather than cut glass, at zero extra cost */
+    let mx = 0, my = 0, mz = 0; const nv = a.length / 3;
+    for (let i = 0; i < a.length; i += 3) { mx += a[i]; my += a[i + 1]; mz += a[i + 2]; }
+    mx /= nv; my /= nv; mz /= nv;
+    for (let i = 0; i < a.length; i += 3) {
+      { const ax = a[i] - mx, ay = a[i + 1] - my, az = a[i + 2] - mz, al = Math.hypot(ax, ay, az) || 1;
+        const bx = a[i] - cx, by = (a[i + 1] - cy) * 0.8, bz = a[i + 2] - cz, bl = Math.hypot(bx, by, bz) || 1;
+        let nx = ax / al + bx / bl, ny = ay / al + by / bl + 0.25, nz = az / al + bz / bl; const nl = Math.hypot(nx, ny, nz) || 1;
+        N.push(nx / nl, ny / nl, nz / nl); }
+      const x = a[i], y = a[i + 1], z = a[i + 2];
+      P.push(x, y, z);
+      UV.push((Math.atan2(z - cz, x - cx) / 6.2832 + 0.5) * uvRep * 2, (y - y0) / (y1 - y0) * uvRep);
+      const up = Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
+      const out = Math.min(1, Math.hypot(x - cx, (y - cy) * 1.4, z - cz) / rad);
+      const k = (0.58 + 0.42 * up) * (0.7 + 0.34 * out) * tone;
+      C.push(k, k, k * 0.97);
+    }
+    g.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  return geo;
+}
+const jitter = (g, amt, seed) => {
+  let sd = seed; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647) - 0.5;
+  const a = g.attributes.position.array, seen = new Map();
+  for (let i = 0; i < a.length; i += 3) {
+    const key = a[i].toFixed(3) + ',' + a[i + 1].toFixed(3) + ',' + a[i + 2].toFixed(3);
+    let d = seen.get(key); if (!d) seen.set(key, (d = [rr() * amt, rr() * amt * 0.7, rr() * amt]));
+    a[i] += d[0]; a[i + 1] += d[1]; a[i + 2] += d[2];
+  }
+  return g;
+};
+
 function makeTreeGeos() {
-  /* live-oak style crown: three merged lobes (wide, slightly flat), baked light-top / dark-underside shading */
-  const lobes = [[0, 1.6, 0, 1], [0.55, 1.35, 0.25, 0.72], [-0.5, 1.4, -0.2, 0.75]], P = [];
-  for (const [lx, ly, lz, ls] of lobes) {
-    const g = new THREE.IcosahedronGeometry(ls, 0); g.scale(1.15, 0.78, 1.15); g.translate(lx, ly, lz);
-    const a = g.attributes.position.array; for (let i = 0; i < a.length; i++) P.push(a[i]); g.dispose();
-  }
-  const crown = new THREE.BufferGeometry(); crown.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); crown.computeVertexNormals();
-  { let y0 = 1e9, y1 = -1e9; for (let i = 1; i < P.length; i += 3) { y0 = Math.min(y0, P[i]); y1 = Math.max(y1, P[i]); }
-    const col = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { const k = 0.55 + 0.45 * (P[i + 1] - y0) / (y1 - y0); col[i] = col[i + 1] = col[i + 2] = k; }
-    crown.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
-  /* loblolly pine (north Houston: Spring, Kingwood, The Woodlands): tall bare trunk, narrow two-tier crown */
-  const PP = [];
-  for (const [ry, rr, hh] of [[2.45, 0.95, 1.7], [3.3, 0.66, 1.35]]) {
-    const g = new THREE.ConeGeometry(rr, hh, 7, 1).toNonIndexed(); g.translate(0, ry, 0);
-    const a = g.attributes.position.array; for (let i = 0; i < a.length; i++) PP.push(a[i]); g.dispose();
-  }
-  const pine = new THREE.BufferGeometry(); pine.setAttribute('position', new THREE.Float32BufferAttribute(PP, 3)); pine.computeVertexNormals();
-  { const col = new Float32Array(PP.length); for (let i = 0; i < PP.length; i += 3) { const k = 0.5 + 0.5 * Math.min(1, Math.max(0, (PP[i + 1] - 1.8) / 2.3)); col[i] = col[i + 1] = col[i + 2] = k; }
-    pine.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+  /* live oak (Houston's signature street tree): broad, low, umbrella crown made of six irregular leaf clumps,
+     wider than tall, with a flatter underside — 180 tris, still one instanced draw */
+  const lobes = [[0, 1.8, 0, 0.9], [0.8, 1.5, 0.3, 0.66], [-0.75, 1.55, -0.25, 0.68], [0.15, 1.5, -0.85, 0.62], [-0.3, 1.45, 0.82, 0.6], [0.1, 2.3, 0.1, 0.56], [0.62, 1.95, -0.55, 0.5], [-0.6, 2.0, 0.5, 0.5], [1.1, 1.35, -0.35, 0.42]];
+  const crown = foliage(lobes.map(([lx, ly, lz, ls], k) => {
+    const g = jitter(new THREE.IcosahedronGeometry(ls, 0).toNonIndexed(), ls * 0.32, 11 + k * 7); g.scale(1.2, 0.72, 1.2); g.translate(lx, ly, lz); return g;
+  }), 0, 1.7, 0, 0.95, 2.75);
+  /* loblolly pine (north Houston: Spring, Kingwood, The Woodlands): tall bare trunk, ragged open crown of four drooping whorls */
+  const pine = foliage([[2.25, 0.9, 1.0], [2.85, 0.82, 0.95], [3.4, 0.66, 0.9], [3.95, 0.42, 0.8]].map(([ry, rr, hh], k) => {
+    const g = jitter(new THREE.ConeGeometry(rr, hh, 7, 1).toNonIndexed(), rr * 0.3, 31 + k * 5); g.rotateY(k * 0.9); g.translate(0, ry, 0); return g;
+  }), 0, 3.1, 0, 1.7, 4.4, 1.2);
+  pine.setAttribute('aEver', new THREE.Float32BufferAttribute(new Float32Array(pine.attributes.position.count).fill(1), 1));
   const trunk = new THREE.CylinderGeometry(0.09, 0.13, 1, 5, 1, true); /* no caps: top is inside the crown, base on the ground */ trunk.translate(0, 0.5, 0);
   const body = new THREE.BoxGeometry(1, 1, 1); body.translate(0, 0.5, 0);
   /* top/bottom faces map to the dark corner of the window texture (no "windows" on roofs) */
@@ -203,8 +259,12 @@ function makeTreeGeos() {
   const shadeY = (g, y0, y1) => { const a = g.attributes.position.array, col = new Float32Array(a.length);
     for (let i = 0; i < a.length; i += 3) { const kk = 0.55 + 0.45 * Math.min(1, Math.max(0, (a[i + 1] - y0) / (y1 - y0))); col[i] = col[i + 1] = col[i + 2] = kk; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; };
-  const crownLo = new THREE.OctahedronGeometry(1.25, 0); crownLo.scale(1.25, 0.8, 1.25); crownLo.translate(0, 1.5, 0); crownLo.computeVertexNormals(); shadeY(crownLo, 0.5, 2.5);
-  const pineLo = new THREE.ConeGeometry(0.95, 2.9, 5, 1).toNonIndexed(); pineLo.translate(0, 2.75, 0); pineLo.computeVertexNormals(); shadeY(pineLo, 1.3, 4.2);
+  void shadeY;
+  const cl = new THREE.OctahedronGeometry(1.25, 0).toNonIndexed(); cl.scale(1.3, 0.75, 1.3); cl.translate(0, 1.6, 0);
+  const crownLo = foliage([jitter(cl, 0.3, 5)], 0, 1.6, 0, 0.6, 2.6, 0.8);
+  const pl = new THREE.ConeGeometry(0.95, 2.9, 5, 1).toNonIndexed(); pl.translate(0, 2.75, 0);
+  const pineLo = foliage([pl], 0, 2.75, 0, 1.3, 4.2, 0.8);
+  pineLo.setAttribute('aEver', new THREE.Float32BufferAttribute(new Float32Array(pineLo.attributes.position.count).fill(1), 1));
   return { crown, crownLo, pine, pineLo, trunk, body, roof };
 }
 
@@ -215,7 +275,7 @@ export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offs
   const mats = {
     land: new THREE.MeshLambertMaterial({ vertexColors: true, map: lawnTexture(), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     water: new THREE.MeshLambertMaterial({ color: LAND.water.c, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
-    crown: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }),
+    crown: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: leafTexture() }),
     trunk: new THREE.MeshLambertMaterial({ color: 0x5a4632 }),
     body: houseWallMaterial(),
     /* driveways, fences, pools: same box geometry but no wall texture */
@@ -478,7 +538,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
               if (!clearLot(x, z, w, dep, ang) || (window.HTS_ROAD_NEAR && window.HTS_ROAD_NEAR(X(x), X(z), X(Math.max(w, dep) * 0.6) - X(0)))) continue;
               houses.push({ x, z, sx: w, sy: h, sz: dep, r: ang, c: HOUSE_COLS[(rnd() * HOUSE_COLS.length) | 0] });
               /* so tour helis / traffic can avoid landing inside residential footprints */
-              if (regFoot) window.registerBldgFoot(X(x), X(z), X(w), X(dep));
+              if (regFoot) window.registerBldgFoot(X(x), X(z), X(w), X(dep), key);
               const rh = 3 + rnd() * 1.5, rc = ROOF_COLS[(rnd() * ROOF_COLS.length) | 0];
               /* aerial (lite) tile: one 8-triangle gable block per house, ground to ridge, in its roof colour */
               roofs.push(lite ? { x, z, y: 0, sx: w * 1.06, sy: (h + rh * 0.42) / 0.42, sz: dep * 1.06, r: ang, c: rc } : { x, z, y: h * k, sx: w * 1.06, sy: rh, sz: dep * 1.06, r: ang, c: rc });
@@ -586,7 +646,10 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
         if (t.base) { root.add(t.base.g); stats.tiles++; }
       }
       for (const [key, t] of tiles) {
-        if (t.base && dist(key) > radius * 1.5 + T) { disposeGroup(t.base.g); root.remove(t.base.g); tiles.delete(key); }
+        if (t.base && dist(key) > radius * 1.5 + T) {
+          disposeGroup(t.base.g); root.remove(t.base.g); tiles.delete(key);
+          if (footDone.delete(key) && typeof window !== 'undefined' && window.unregisterBldgFoot) window.unregisterBldgFoot(key);
+        }
       }
     } finally { busy = false; }
   }

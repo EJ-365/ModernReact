@@ -991,7 +991,7 @@
 <div id="leftCol">
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
-  <div class="sub">Live conditions <span id="vtag">v10.138.2</span></div>
+  <div class="sub">Live conditions <span id="vtag">v10.143.0</span></div>
   <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
@@ -1055,7 +1055,7 @@
   <div id="hotRow"><span class="hotLbl">Heaviest now</span><b id="hotTxt">—</b></div>
   <div id="legendHint">Orange / red rings = heavy &amp; jammed hotspots</div>
   <div id="stats">
-    <div class="stat"><div class="v" id="stVeh">0</div><div class="k">Vehicles</div></div>
+    <div class="stat" title="Simulated vehicles drawn right now around the map centre: cars, trucks, buses, motorcycles, bikes and METRORail trains. It rises and falls as you pan and zoom, and is capped by your device's draw budget (1,700 on Windows, 2,800 elsewhere), so it is not a citywide total."><div class="v" id="stVeh">0</div><div class="k">Vehicles in view</div></div>
     <div class="stat"><div class="v" id="stMph">—</div><div class="k" id="stMphK">Avg mph</div></div>
     <div class="stat"><div class="v" id="stCong">—</div><div class="k" id="stTrafficK">Congestion</div></div>
   </div>
@@ -1231,6 +1231,15 @@
       <option value="freeway">Freeway level — I-10 @ 610</option>
     </select>
   </div>
+  <div class="grp" id="addrGrp">
+    <label>Drive to an address <span class="mini" style="opacity:.7">experimental</span></label>
+    <div class="sublabel">Type a real house or business address in the Houston area, pick it, and get directions you can drive.</div>
+    <form id="addrForm" style="display:flex;gap:6px;margin-top:6px" autocomplete="off">
+      <input id="addrQ" type="search" placeholder="e.g. 1600 Smith St, Houston" aria-label="Address to drive to" style="flex:1;min-width:0">
+      <button type="submit" class="btn on" id="addrFind">Find</button>
+    </form>
+    <div id="addrList" role="listbox" aria-label="Address results" style="margin-top:6px;display:flex;flex-direction:column;gap:4px"></div>
+  </div>
   <div class="grp" id="tourRouteGrp">
     <label>Route planner</label>
     <div class="sublabel">Same places as Fly to district. Snaps to real OSM roads, then offers an alternate when a corridor is jammed.</div>
@@ -1332,6 +1341,21 @@
       <option value="rain">Rain</option>
       <option value="storm">Thunderstorm</option>
     </select>
+  </div>
+  <div class="grp" id="seasonGrp">
+    <label>Season <span class="mini" style="opacity:.7">experimental</span></label>
+    <select id="seasonSelect" aria-label="Season">
+      <option value="live" selected>Live — today in Houston</option>
+      <option value="spring">Spring — fresh green</option>
+      <option value="summer">Summer — deep green</option>
+      <option value="fall">Fall — tallow, cypress &amp; pecan colour</option>
+      <option value="winter">Winter — bare branches, dormant lawns</option>
+      <option value="snow">Winter snow (rare in Houston)</option>
+    </select>
+  </div>
+  <div class="grp" id="houDriveGrp">
+    <label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="houDrive"> Houston driving style <span class="mini" style="opacity:.7">experimental</span></label>
+    <div class="sublabel">About 1 in 4 drivers speed 10–25% over, tailgate, weave, dive across lanes for late exits and run stale yellows, like I-45 or 610 at rush hour.</div>
   </div>
   <div class="grp" id="celebGrp">
     <label>Celebrations</label>

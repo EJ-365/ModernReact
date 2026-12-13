@@ -59,13 +59,17 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
   ].map((k) => ({ ...k, pg: poleGeometry(k.h, k.arm), hg: headGeometry(k.h, k.arm) }));
   const cells = new Map();
   const taken = new Set();
+  /* lamps/pavement streamed in with a road tile are tagged so they leave with it (long drives used to keep every tile ever seen) */
+  const tagRecs = new Map(); let curRec = null;
   const stats = { lamps: 0, cells: 0, visibleCells: 0 };
   function add(kind, x, y, z, yaw, poolR) {
     const tk = Math.round(x / 14) + ',' + Math.round(z / 14) + ',' + Math.round(y / 4);
     if (taken.has(tk)) return; taken.add(tk);
     const ck = Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
     let c = cells.get(ck); if (!c) cells.set(ck, (c = { x: (Math.floor(x / CELL) + 0.5) * CELL, z: (Math.floor(z / CELL) + 0.5) * CELL, items: [[], [], [], []], g: null }));
-    c.items[kind].push([x, y, z, yaw, poolR]); stats.lamps++;
+    const item = [x, y, z, yaw, poolR];
+    c.items[kind].push(item); stats.lamps++;
+    if (curRec) curRec.l.push([ck, kind, item, tk]);
   }
   function build(c) {
     const g = new THREE.Group(), d = new THREE.Object3D();
@@ -89,20 +93,25 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
     c.g = g; root.add(g);
   }
   /* pavement grid: a pole is never planted on any carriageway (parallel frontage roads, ramps, the other direction) */
-  const PG = 24, pave = new Map();
+  const PG = 24, pave = new Map(), paved = new Set();
   function addPave(w) {
     const f = w.f, r = w.r; if (!f || !r) return;
+    /* road tiles re-stream when you come back: index each way piece once, not once per visit */
+    const pk = r.id + '@' + Math.round(f.pts[0]) + ',' + Math.round(f.pts[1]) + ',' + f.n;
+    if (paved.has(pk)) return; paved.add(pk);
+    if (curRec) curRec.k.push(pk);
     const hw = (r.w || 7) / 2;
     for (let i = 1; i < f.n; i++) {
       const ax = f.pts[2 * i - 2], az = f.pts[2 * i - 1], bx = f.pts[2 * i], bz = f.pts[2 * i + 1];
       const y = ((w.ys ? (w.ys[i - 1] + w.ys[i]) / 2 : 0) + (w.cy || 0)) * kv;
-      const seg = [ax, az, bx, bz, hw, y, r];
+      const seg = [ax, az, bx, bz, hw, y];
       const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / (PG * 0.5)));
       const seen = new Set();
       for (let j = 0; j <= n; j++) {
         const key = Math.floor((ax + (bx - ax) * j / n) / PG) + ',' + Math.floor((az + (bz - az) * j / n) / PG);
         if (seen.has(key)) continue; seen.add(key);
         let a = pave.get(key); if (!a) pave.set(key, (a = [])); a.push(seg);
+        if (curRec) curRec.p.push([key, seg]);
       }
     }
   }
@@ -186,6 +195,10 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
       for (const c of cells.values()) {
         const near = Math.hypot(c.x - camPos.x, c.z - camPos.z) < cellR;
         if (near && !c.g) build(c);
+        if (c.g && !near && Math.hypot(c.x - camPos.x, c.z - camPos.z) > cellR * 1.8 + CELL) {
+          /* free far cells' instance buffers (rebuilt cheaply on return) so long drives do not pile up GPU memory */
+          root.remove(c.g); c.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); c.g = null;
+        }
         if (c.g) {
           c.g.visible = near;
           if (near) {
@@ -199,7 +212,31 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
   }
   /* suburbs: residential / collector streets streamed in later tiles get lamps too (OSM rarely tags lit=yes there) */
   const RES = /^(residential|unclassified|living_street|tertiary|tertiary_link|secondary|secondary_link)$/;
-  function addWays(ways) {
+  function dropCell(ck) {
+    const cc = cells.get(ck); if (!cc) return;
+    if (cc.g) { root.remove(cc.g); cc.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); cc.g = null; }
+    if (!cc.items.some((l) => l.length)) cells.delete(ck);
+  }
+  function removeTile(tag) {
+    const rec = tagRecs.get(tag); if (!rec) return;
+    tagRecs.delete(tag);
+    for (const [key, seg] of rec.p) { const a = pave.get(key); if (!a) continue; const i = a.indexOf(seg); if (i >= 0) a.splice(i, 1); if (!a.length) pave.delete(key); }
+    for (const pk of rec.k) paved.delete(pk);
+    const touched = new Set();
+    for (const [ck, kind, item, tk] of rec.l) {
+      const cc = cells.get(ck); taken.delete(tk); if (!cc) continue;
+      const l = cc.items[kind], i = l.indexOf(item); if (i >= 0) { l.splice(i, 1); stats.lamps--; }
+      touched.add(ck);
+    }
+    for (const ck of touched) dropCell(ck);
+    if (touched.size) root.userData._built = false;
+    stats.cells = cells.size;
+  }
+  function addWays(ways, tag) {
+    if (tag != null) { removeTile(tag); curRec = { p: [], k: [], l: [] }; tagRecs.set(tag, curRec); }
+    try { addWaysImpl(ways); } finally { curRec = null; }
+  }
+  function addWaysImpl(ways) {
     const touched = new Set();
     for (const w of ways || []) addPave(w);
     for (const w of ways || []) {
@@ -224,6 +261,7 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
       if (cc && cc.g) { root.remove(cc.g); cc.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); cc.g = null; }
     }
     if (touched.size) root.userData._built = false;
+    stats.cells = cells.size;
   }
-  return { root, ready, update, stats, addWays };
+  return { root, ready, update, stats, addWays, removeTile };
 }
