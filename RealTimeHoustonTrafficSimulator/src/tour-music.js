@@ -5,6 +5,9 @@
  */
 
 const TRACKS = [
+  /* Added Dec 13, 2026: 2 Noisemakers songs only, per Ejay */
+  { g: 'pop', id: 'gKLePHt6_HQ', title: '5000 years (五千年的烟火)', a: '嘿人李逵Noisemakers' },
+  { g: 'pop', id: 'EhJZlv2BKnM', title: '白月光与朱砂痣 - 中英文版', a: '嘿人李逵Noisemakers' },
   /* Added Dec 11, 2026: Heroes Tonight, Instagram queue, alternative rock, Spotify liked picks */
   { g: 'electronic', id: '3nQNiWdeH2Q', title: 'Heroes Tonight', a: 'Janji ft. Johnning' },
   { g: 'rock', id: 'XFkzRNyygfk', title: 'Creep', a: 'Radiohead' },
