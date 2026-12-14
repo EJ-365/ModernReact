@@ -14845,7 +14845,7 @@ function frame(now){
     if(_fpsN>=36){_fpsAvg=36/_fpsDt;_fpsN=0;_fpsDt=0;
       /* dynamic resolution: render fewer pixels while frames are slow, restore when there is headroom */
       if(!window._drBase)window._drBase=renderer.getPixelRatio();
-      const pr=renderer.getPixelRatio(),lo=Math.min(window._drBase,Math.max(1,window._drBase*0.8));
+      const pr=renderer.getPixelRatio(),lo=Math.min(window._drBase,Math.max(0.72,window._drBase*0.66)); /* slow GPUs: drop below 1x before frames stutter */
       window._drLow=_fpsAvg<28?(window._drLow||0)+1:0;window._drHi=_fpsAvg>52?(window._drHi||0)+1:0;
       let np=pr;if(window._drLow>=2&&pr>lo)np=Math.max(lo,pr-0.15);else if(window._drHi>=5&&pr<window._drBase)np=Math.min(window._drBase,pr+0.1);
       if(np!==pr){window._drLow=window._drHi=0;renderer.setPixelRatio(np);renderer.setSize(innerWidth,innerHeight);if(window.HTS_CINEMATIC&&HTS_CINEMATIC.resize)HTS_CINEMATIC.resize(innerWidth,innerHeight);}
@@ -15198,22 +15198,29 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
       const census=()=>window.HTS_CENSUS_Q(q);
       return nom.then((L)=>L.length||!/\d/.test(q)?L:census());
     },
-        suggest:(q,signal)=>window.HTS_PHOTON_Q(q,signal).then((L)=>{
-          /* real house numbers first, one row per address; Census house-number ranges fill in when OSM has no such house */
-          const seen=new Set(),out=[];L.sort((a,b)=>(b.house-a.house)||(b.street-a.street)).forEach((e)=>{const k=e.n.toLowerCase();if(!seen.has(k)){seen.add(k);out.push(e);}});
-          if(!/^\d+\s+\S{3,}/.test(q.trim())||out.some((e)=>e.house)||signal&&signal.aborted)return out;
-          return window.HTS_CENSUS_Q(q).then((C)=>C.map((c)=>Object.assign(c,{house:true})).concat(out).slice(0,7)).catch(()=>out);
-        })
+        suggest:(q,signal)=>window.HTS_SUGGEST(q,signal)
     });
       window.HTS_CENSUS_Q=(q)=>fetchWithTimeout('/api/census/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address='+encodeURIComponent(/\b(tx|texas)\b/i.test(q)?q:q+', TX'),{},9000)
         .then((r)=>r.json()).then((j)=>((j&&j.result&&j.result.addressMatches)||[]).filter((m)=>m.coordinates&&m.coordinates.y>28.9&&m.coordinates.y<30.65&&m.coordinates.x>-96.35&&m.coordinates.x<-94.35)
           .map((m)=>{const w=geoToWorld(m.coordinates.y,m.coordinates.x);return {key:'c'+m.coordinates.y.toFixed(5)+m.coordinates.x.toFixed(5),n:m.matchedAddress,x:w.x,z:w.z,lat:m.coordinates.y,lon:m.coordinates.x,src:'US Census'};})).catch(()=>[]);
-      window.HTS_PHOTON_Q=(q,signal)=>fetch('https://photon.komoot.io/api/?limit=7&lang=en&bbox=-96.35,28.9,-94.35,30.65&lat='+(userGeo?userGeo.lat:29.76)+'&lon='+(userGeo?userGeo.lng:-95.37)+'&q='+encodeURIComponent(q),{signal})
-          .then((r)=>r.json()).then((j)=>((j&&j.features)||[]).filter((f)=>{const P=f.properties,c=f.geometry&&f.geometry.coordinates;return P&&c&&P.osm_key!=='waterway'&&(!P.state||P.state==='Texas')&&(!P.postcode||/^77/.test(P.postcode))&&c[0]>-96.35&&c[0]<-94.35&&c[1]>28.9&&c[1]<30.65;}).map((f)=>{const P=f.properties,[lon,lat]=f.geometry.coordinates,w=geoToWorld(lat,lon);
-            const street=P.street||(P.type==='street'?P.name:''),line1=P.housenumber&&street?P.housenumber+' '+street:(P.name||street||'');
+      window.HTS_PHOTON_Q=(q,signal)=>{const _pc=window._photonC||(window._photonC=new Map()),ck=q.trim().toLowerCase();if(_pc.has(ck))return Promise.resolve(_pc.get(ck).slice());
+        /* direct first; blocked (ad-block / CORS / 429) -> same-origin proxy */
+        const qs='limit=8&lang=en&bbox=-96.35,28.9,-94.35,30.65&lat='+(userGeo?userGeo.lat:29.76)+'&lon='+(userGeo?userGeo.lng:-95.37)+'&q='+encodeURIComponent(q);
+        const get=(u)=>fetch(u,{signal}).then((r)=>{if(!r.ok)throw new Error('photon '+r.status);return r.json();});
+        return get('https://photon.komoot.io/api/?'+qs).catch((e)=>{if(e&&e.name==='AbortError')throw e;return get('/api/photon/api/?'+qs);})
+          .then((j)=>{const L=_PHOTON_MAP(j);if(_pc.size>80)_pc.delete(_pc.keys().next().value);_pc.set(ck,L);return L.slice();});};
+      const _PHOTON_MAP=(j)=>((j&&j.features)||[]).filter((f)=>{const P=f.properties,c=f.geometry&&f.geometry.coordinates;return P&&c&&P.osm_key!=='waterway'&&(!P.state||P.state==='Texas')&&(!P.postcode||/^77/.test(P.postcode))&&c[0]>-96.35&&c[0]<-94.35&&c[1]>28.9&&c[1]<30.65;}).map((f)=>{const P=f.properties,[lon,lat]=f.geometry.coordinates,w=geoToWorld(lat,lon);
+            const street=P.street||(P.type==='street'?P.name:''),line1=P.housenumber&&street?((P.name&&P.name!==street&&P.type==='house'?P.name+', ':'')+P.housenumber+' '+street):(P.name||street||'');
             const n=[line1,P.city||P.locality||P.district||P.county,[P.state==='Texas'?'TX':P.state,P.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-            return {key:'p'+P.osm_type+P.osm_id,n,x:w.x,z:w.z,lat,lon,house:!!P.housenumber,street:P.type==='street',st:street,city:P.city||'',pc:P.postcode||''};}));
+            return {key:'p'+P.osm_type+P.osm_id,n,x:w.x,z:w.z,lat,lon,house:!!P.housenumber,street:P.type==='street',st:street,city:P.city||'',pc:P.postcode||''};});
+      window.HTS_SUGGEST=(q,signal)=>window.HTS_PHOTON_Q(q,signal).then((L)=>{
+          /* real house numbers first, one row per address; Census house-number ranges fill in when OSM has no such house */
+          const seen=new Set(),out=[];L.sort((a,b)=>(b.house-a.house)||(b.street-a.street)).forEach((e)=>{const k=e.n.toLowerCase();if(!seen.has(k)){seen.add(k);out.push(e);}});
+          if(!/^\d+\s+\S{3,}/.test(q.trim())||out.some((e)=>e.house)||signal&&signal.aborted)return out;
+          return window.HTS_CENSUS_Q(q).then((C)=>C.map((c)=>Object.assign(c,{house:true})).concat(out).slice(0,7)).catch(()=>out);
+        });
       window.HTS_GEO2W=geoToWorld;
+      window.HTS_FLY_TO=(x,z)=>{if(!Number.isFinite(x)||!Number.isFinite(z))return;camGoal.target.set(x,0,z);camGoal.radius=Math.min(Math.max(camGoal.radius,420),1400);camGoal.phi=Math.min(camGoal.phi,1.05);};
 const signs=createHoustonSigns({parent:scene});
       window.HTS_SIGNS=signs;
       /* Google/Apple-Maps style overview: thin road network + route shields when zoomed far out */
