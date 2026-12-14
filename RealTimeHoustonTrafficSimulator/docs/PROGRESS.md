@@ -1,7 +1,12 @@
 # Progress log — Live Traffic Simulator
 
 **Author:** Ejay Gabriel  
-**Current build:** **v10.143.0** — tour car stays in its lane through bends, tour motorbike has its own colour/sound/camera, escorts drive on their own, address suggestions rank real houses (Census fallback), airport-board status pills + progress, lighter hover
+**Current build:** **v10.144.0** — address suggestions in the main search bar, tour car eases over before lane drops and ramps, faster dynamic resolution on slow GPUs
+
+### v10.144.0
+- **Address suggestions in the main search bar:** the "Fly to district" box now also lists real street addresses (house numbers first) as you type. Picking one flies the camera there and plans a route to it. Photon results are cached (80 queries) and fall back to a same-origin `/api/photon` proxy (Netlify + Vite) when the public endpoint rate-limits.
+- **Tour car drift:** at lane drops and freeway→ramp joins the car used the wider road's lane offset across the joining segment and only crept back at ~1.2 m/s, so it rode up to ~14 m off the pavement. It now looks ~90 m + 3.5 s ahead for the narrowest lane count, eases over before the road narrows, and the joining segment uses the narrower road. Route check over 2 Houston trips (38 km): 0 samples off the pavement (was 117, worst 13.8 m).
+- **Faster on slow GPUs:** dynamic resolution can now drop to ~0.72× pixel ratio (was floored at 1×) while frames are under 28 fps, and restores when there is headroom.
 
 ### v10.143.0
 - **Tour car drift:** the lane offset now blends from one route vertex's road normal to the next instead of holding the first one along the whole segment (that pushed the car up to ~3 m sideways on freeway bends), and route vertices clamp their mitre at sharp joins so the path can't spike off the pavement.

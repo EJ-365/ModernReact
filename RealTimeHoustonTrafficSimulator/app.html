@@ -996,7 +996,7 @@
 <div id="leftCol">
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
-  <div class="sub">Live conditions <span id="vtag">v10.143.0</span></div>
+  <div class="sub">Live conditions <span id="vtag">v10.144.0</span></div>
   <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
@@ -1107,7 +1107,7 @@
   </div>
   <div class="grp" id="tourLocGrp">
     <label>Fly to district</label>
-    <input type="search" id="locSearch" placeholder="Search districts and places…" autocomplete="off" aria-label="Search districts" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(224,122,46,.28);background:#1a1410;color:#f3ebe0;font:inherit">
+    <input type="search" id="locSearch" placeholder="Search places or a street address…" autocomplete="off" aria-label="Search districts" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(224,122,46,.28);background:#1a1410;color:#f3ebe0;font:inherit">
     <select id="locSelect">
       <option value="city" selected>Full metro view</option>
       <optgroup label="Inner loop">
@@ -1726,14 +1726,26 @@
   box.style.cssText='position:absolute;left:0;right:0;z-index:60;margin-top:-4px;max-height:280px;overflow:auto;display:none;background:#16110d;border:1px solid rgba(224,122,46,.35);border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,.55)';
   q.insertAdjacentElement('afterend',box);
   let items=[],act=0;
-  const pick=(v)=>{sel.value=v;sel.dispatchEvent(new Event('change',{bubbles:true}));const o=sel.querySelector('option[value="'+CSS.escape(v)+'"]');q.value=o?o.textContent:'';box.style.display='none';q.blur();};
+  const pick=(v)=>{if(v&&typeof v==='object'){const r=v.addr||v;q.value=r.n;box.style.display='none';q.blur();
+    /* fly there and plan a route to it (Drive it is one tap away in the Route panel) */
+    try{if(window.HTS_FLY_TO)HTS_FLY_TO(r.x,r.z);if(window.HTS_ROUTE&&HTS_ROUTE.goToAddress)HTS_ROUTE.goToAddress(r);}catch(e){console.warn('[HTS] address pick',e);}return;}
+    if(v&&v.v)v=v.v;sel.value=v;sel.dispatchEvent(new Event('change',{bubbles:true}));const o=sel.querySelector('option[value="'+CSS.escape(v)+'"]');q.value=o?o.textContent:'';box.style.display='none';q.blur();};
   const paint=()=>{[...box.children].forEach((el,k)=>{el.style.background=k===act?'rgba(224,122,46,.22)':'transparent';});};
   q.addEventListener('input',()=>{const t=q.value.trim().toLowerCase();box.innerHTML='';items=[];act=0;
     if(!t){box.style.display='none';return;}
     for(const o of sel.querySelectorAll('option')){if(o.value==='city')continue;const nm=o.textContent.trim();const k=nm.toLowerCase().indexOf(t);if(k<0)continue;
       items.push({v:o.value,nm,grp:o.parentElement.tagName==='OPTGROUP'?o.parentElement.label:'',k});}
     items.sort((a,b)=>(a.k===0?0:1)-(b.k===0?0:1)||a.nm.localeCompare(b.nm));items=items.slice(0,10);
-    if(!items.length){box.innerHTML='<div style="padding:10px 12px;color:#8a7e70;font-size:14px">No place matches “'+q.value.replace(/</g,'&lt;')+'”</div>';box.style.display='block';return;}
+    const qv=q.value.trim();clearTimeout(q._at);if(q._ac)q._ac.abort();
+    if(qv.length>=3&&window.HTS_SUGGEST)q._at=setTimeout(()=>{const ac=q._ac=new AbortController();
+      HTS_SUGGEST(qv,ac.signal).then((L)=>{if(q.value.trim()!==qv||!L.length)return;
+        if(!items.length)box.innerHTML='';
+        for(const r of L.slice(0,6)){items.push({addr:r});const d=document.createElement('div');d.setAttribute('role','option');
+          d.style.cssText='padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:14px;color:#f3ebe0;border-top:1px solid rgba(224,122,46,.12)';
+          d.innerHTML='<span>'+(r.house?'\u{1F3E0} ':r.street?'\u{1F6E3}\uFE0F ':'\u{1F4CD} ')+String(r.n).replace(/</g,'&lt;')+'</span><span style="color:#8a7e70;font-size:12px;white-space:nowrap">Address</span>';
+          d.addEventListener('mousedown',(e)=>{e.preventDefault();pick(items.find((x)=>x.addr===r));});box.appendChild(d);}
+        box.style.display='block';paint();}).catch(()=>{});},260);
+    if(!items.length){box.innerHTML='<div style="padding:10px 12px;color:#8a7e70;font-size:14px">'+(qv.length>=3?'Searching addresses…':'No place matches “'+q.value.replace(/</g,'&lt;')+'”')+'</div>';box.style.display='block';return;}
     for(const it of items){const d=document.createElement('div');d.setAttribute('role','option');
       d.style.cssText='padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:15px;color:#f3ebe0';
       const a=it.nm.slice(0,it.k),m=it.nm.slice(it.k,it.k+t.length),z=it.nm.slice(it.k+t.length);
@@ -1743,7 +1755,7 @@
   q.addEventListener('keydown',(e)=>{if(box.style.display==='none'||!items.length)return;
     if(e.key==='ArrowDown'){e.preventDefault();act=(act+1)%items.length;paint();box.children[act].scrollIntoView({block:'nearest'});}
     else if(e.key==='ArrowUp'){e.preventDefault();act=(act-1+items.length)%items.length;paint();box.children[act].scrollIntoView({block:'nearest'});}
-    else if(e.key==='Enter'){e.preventDefault();pick(items[act].v);}
+    else if(e.key==='Enter'){e.preventDefault();pick(items[act].addr?items[act]:items[act].v);}
     else if(e.key==='Escape'){box.style.display='none';}});
   q.addEventListener('blur',()=>setTimeout(()=>{box.style.display='none';},150));
   q.addEventListener('focus',()=>{if(q.value.trim())q.dispatchEvent(new Event('input'));});

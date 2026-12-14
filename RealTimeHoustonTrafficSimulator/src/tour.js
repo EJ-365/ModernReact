@@ -1473,7 +1473,7 @@ function icRealLeft(x, z, t) {
     o.x = a.x + (b.x - a.x) * t; o.y = a.y + (b.y - a.y) * t; o.z = a.z + (b.z - a.z) * t;
     o.hd = Math.atan2(b.x - a.x, b.z - a.z); o.ff = a.ff; o.ref = a.ref || ''; o.name = a.name || ''; o.i = i; o.k = a.k || 1;
     o.rr = a.rr != null ? a.rr - (s - a.s) / o.k : null;
-    o.ln = a.ln || 1; o.lw = a.lw || 3.5; o.lx = (a.lx || 0) + ((b.ln === a.ln ? b.lx || 0 : a.lx || 0) - (a.lx || 0)) * t; o.lz = (a.lz || 0) + ((b.ln === a.ln ? b.lz || 0 : a.lz || 0) - (a.lz || 0)) * t;
+    o.ln = Math.min(a.ln || 1, b.ln || 1); o.lw = a.lw || 3.5; o.lx = (a.lx || 0) + ((b.ln === a.ln ? b.lx || 0 : a.lx || 0) - (a.lx || 0)) * t; o.lz = (a.lz || 0) + ((b.ln === a.ln ? b.lz || 0 : a.lz || 0) - (a.lz || 0)) * t;
     { const k = Math.hypot(o.lx, o.lz); if (k > 1.15) { o.lx /= k / 1.15; o.lz /= k / 1.15; } } /* no mitre blow-up at sharp bends */
     return o;
   }
@@ -1540,7 +1540,7 @@ function icRealLeft(x, z, t) {
     const t = Math.min(1, Math.max(0, (s - a.s) / ((b.s - a.s) || 1)));
     out.x = a.x + (b.x - a.x) * t; out.y = a.y + (b.y - a.y) * t; out.z = a.z + (b.z - a.z) * t;
     out.hd = Math.atan2(b.x - a.x, b.z - a.z);
-    out.ln = a.ln || 1; out.lw = a.lw || 3.5; out.ff = a.ff || 15;
+    out.ln = Math.min(a.ln || 1, b.ln || 1); out.lw = a.lw || 3.5; out.ff = a.ff || 15;
     out.lx = (a.lx || 0) + ((b.ln === a.ln ? b.lx || 0 : a.lx || 0) - (a.lx || 0)) * t; out.lz = (a.lz || 0) + ((b.ln === a.ln ? b.lz || 0 : a.lz || 0) - (a.lz || 0)) * t;
     { const k = Math.hypot(out.lx, out.lz); if (k > 1.15) { out.lx /= k / 1.15; out.lz /= k / 1.15; } }
     return out;
@@ -2051,8 +2051,15 @@ function icRealLeft(x, z, t) {
     /* the offset is measured from the route's lane line, which itself jumps at every road change (freeway -> 1-lane ramp):
        re-target instantly there and always clamp to the paved lanes, so the car can never slide off the road */
     const hi = (ln - 1) * lw; /* never past the centre of the kerb-side lane */
+    /* lane drop / ramp ahead: ease over before the road narrows instead of riding off the pavement and snapping back */
+    if (S._laI !== o.i) {
+      S._laI = o.i; let m = ln; const lim = (P[o.i] ? P[o.i].s : 0) + 90 + Math.max(0, S.v) * 3.5;
+      for (let j = o.i + 1; j < P.length && P[j].s < lim; j++) m = Math.min(m, P[j].ln || 1);
+      S._laHi = (m - 1) * lw;
+    }
+    const hiA = Math.min(hi, S._laHi != null ? S._laHi : hi);
     /* filtering motorbike rides on the lane line between this lane and the next one out */
-    const tgt = Math.max(0, Math.min(hi, (ln - 1 - S.lane) * lw - (S.filter ? lw / 2 : 0))), step = Math.max(0.6, lw / (S.filter ? 1.6 : 3)) * dt; /* ~3 s per lane */
+    const tgt = Math.max(0, Math.min(hiA, (ln - 1 - S.lane) * lw - (S.filter ? lw / 2 : 0))), step = Math.max(0.6, lw / (S.filter || (S.latCur || 0) > hiA + 0.3 ? 1.6 : 3)) * dt; /* ~3 s per lane */
     const cw = ln + ':' + lw.toFixed(2) + ':' + (o.name || '');
     let prev = Math.max(0, Math.min(hi, S.latCur || 0));
     if (S._lcw !== cw) { if (S._lcw != null) prev = tgt; S._lcw = cw; }
