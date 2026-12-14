@@ -10772,9 +10772,10 @@ canvas.addEventListener('pointermove',e=>{
   }
   /* Ground hover: update whereami even when no tip card (pan/look around) */
   if(!placeHint){
-    const gHits=_ray.intersectObject(ground,false);
-    if(gHits.length){
-      const gp=gHits[0].point;
+    /* analytic y=ground plane hit instead of raycasting the 8k-triangle ground mesh every hover tick */
+    const _rd=_ray.ray.direction,_ro=_ray.ray.origin,_gt=_rd.y<-1e-4?(ground.position.y-_ro.y)/_rd.y:-1;
+    if(_gt>0){
+      const gp={x:_ro.x+_rd.x*_gt,z:_ro.z+_rd.z*_gt};
       const p=placeNameAt(gp.x,gp.z);
       const road=fastHover?null:nearestRoadLabel(gp.x,gp.z);
       placeHint={n:p?p.n:METRO_NAME,road:road?('near '+road):null,kind:p?p.kind:'area',at:now};
@@ -14455,11 +14456,16 @@ window.renderAirportBoard=function(force){
     row.className='brow'+(f.kind==='live'&&!f.onGround?' blive':'');
     row.dataset.fkey=flightIdKey(f);
     if(f.kind==='live'&&!f.onGround)row.title='Click to find this aircraft in the sky';
-    row.innerHTML='<div class="bcs"><a href="'+href+'" target="_blank" rel="noopener">'+csShow+'</a></div>'
+    /* status pill + route progress: same cheap DOM row, no extra timers */
+    const _ph=_air?flightPhase(f):null,_pc=_air?flightTiming(f).pct:null;
+    if(_ph)row.className+=' bph-'+(_ph.cls||'cruise');
+    const pill=_ph?'<span class="bst">'+_ph.label+'</span>':(/delay/i.test(f.status||'')?'<span class="bst bdl">Delayed</span>':(/cancel/i.test(f.status||'')?'<span class="bst bcx">Cancelled</span>':''));
+    row.innerHTML='<div class="bcs"><a href="'+href+'" target="_blank" rel="noopener">'+csShow+'</a>'+pill+'</div>'
       +'<div><div class="brt">'+(ui.kind==='departures'?('→ '+other):('← '+other))+' · '+(otherInfo.c||otherInfo.n||'')+'</div>'
       +'<div class="bmeta">'+(f.status||'')+(f.actype&&f.actype!=='—'?' · '+f.actype:'')+(f.reg?' · '+f.reg:'')+(f.gate?' · gate '+f.gate:'')
       +'<br>'+aptInfoN.n+'</div></div>'
-      +'<div class="btime">'+timeTxt+(rel?'<small>'+rel+'</small>':'')+'</div>';
+      +'<div class="btime">'+timeTxt+(rel?'<small>'+rel+'</small>':'')+'</div>'
+      +(_pc!=null&&_pc>0?'<div class="bprog"><i style="width:'+Math.round(Math.min(1,_pc)*100)+'%"></i></div>':'');
     el.appendChild(row);
   }
 };
@@ -15189,18 +15195,24 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
         .then((r)=>r.json()).then((L)=>(L||[]).map((e)=>{const w=geoToWorld(+e.lat,+e.lon);const parts=String(e.display_name||'').split(', ');
           return {key:e.osm_type+e.osm_id,n:parts.slice(0,/^\d/.test(parts[0])?4:3).join(', '),x:w.x,z:w.z,lat:+e.lat,lon:+e.lon};})).catch(()=>[]);
       /* US Census geocoder: authoritative house-number ranges, used when OSM has no match */
-      const census=()=>fetchWithTimeout('/api/census/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address='+encodeURIComponent(/\b(tx|texas)\b/i.test(q)?q:q+', TX'),{},9000)
-        .then((r)=>r.json()).then((j)=>((j&&j.result&&j.result.addressMatches)||[]).filter((m)=>m.coordinates&&m.coordinates.y>28.9&&m.coordinates.y<30.65&&m.coordinates.x>-96.35&&m.coordinates.x<-94.35)
-          .map((m)=>{const w=geoToWorld(m.coordinates.y,m.coordinates.x);return {key:'c'+m.coordinates.y.toFixed(5)+m.coordinates.x.toFixed(5),n:m.matchedAddress,x:w.x,z:w.z,lat:m.coordinates.y,lon:m.coordinates.x,src:'US Census'};})).catch(()=>[]);
+      const census=()=>window.HTS_CENSUS_Q(q);
       return nom.then((L)=>L.length||!/\d/.test(q)?L:census());
     },
-        /* type-ahead suggestions (Photon = OSM search-as-you-type; Nominatim forbids autocomplete use) */
-        suggest:(q,signal)=>fetch('https://photon.komoot.io/api/?limit=7&lang=en&bbox=-96.35,28.9,-94.35,30.65&lat='+(userGeo?userGeo.lat:29.76)+'&lon='+(userGeo?userGeo.lng:-95.37)+'&q='+encodeURIComponent(q),{signal})
+        suggest:(q,signal)=>window.HTS_PHOTON_Q(q,signal).then((L)=>{
+          /* real house numbers first, one row per address; Census house-number ranges fill in when OSM has no such house */
+          const seen=new Set(),out=[];L.sort((a,b)=>(b.house-a.house)||(b.street-a.street)).forEach((e)=>{const k=e.n.toLowerCase();if(!seen.has(k)){seen.add(k);out.push(e);}});
+          if(!/^\d+\s+\S{3,}/.test(q.trim())||out.some((e)=>e.house)||signal&&signal.aborted)return out;
+          return window.HTS_CENSUS_Q(q).then((C)=>C.map((c)=>Object.assign(c,{house:true})).concat(out).slice(0,7)).catch(()=>out);
+        })
+    });
+      window.HTS_CENSUS_Q=(q)=>fetchWithTimeout('/api/census/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address='+encodeURIComponent(/\b(tx|texas)\b/i.test(q)?q:q+', TX'),{},9000)
+        .then((r)=>r.json()).then((j)=>((j&&j.result&&j.result.addressMatches)||[]).filter((m)=>m.coordinates&&m.coordinates.y>28.9&&m.coordinates.y<30.65&&m.coordinates.x>-96.35&&m.coordinates.x<-94.35)
+          .map((m)=>{const w=geoToWorld(m.coordinates.y,m.coordinates.x);return {key:'c'+m.coordinates.y.toFixed(5)+m.coordinates.x.toFixed(5),n:m.matchedAddress,x:w.x,z:w.z,lat:m.coordinates.y,lon:m.coordinates.x,src:'US Census'};})).catch(()=>[]);
+      window.HTS_PHOTON_Q=(q,signal)=>fetch('https://photon.komoot.io/api/?limit=7&lang=en&bbox=-96.35,28.9,-94.35,30.65&lat='+(userGeo?userGeo.lat:29.76)+'&lon='+(userGeo?userGeo.lng:-95.37)+'&q='+encodeURIComponent(q),{signal})
           .then((r)=>r.json()).then((j)=>((j&&j.features)||[]).filter((f)=>{const P=f.properties,c=f.geometry&&f.geometry.coordinates;return P&&c&&P.osm_key!=='waterway'&&(!P.state||P.state==='Texas')&&(!P.postcode||/^77/.test(P.postcode))&&c[0]>-96.35&&c[0]<-94.35&&c[1]>28.9&&c[1]<30.65;}).map((f)=>{const P=f.properties,[lon,lat]=f.geometry.coordinates,w=geoToWorld(lat,lon);
             const street=P.street||(P.type==='street'?P.name:''),line1=P.housenumber&&street?P.housenumber+' '+street:(P.name||street||'');
             const n=[line1,P.city||P.locality||P.district||P.county,[P.state==='Texas'?'TX':P.state,P.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-            return {key:'p'+P.osm_type+P.osm_id,n,x:w.x,z:w.z,lat,lon,house:!!P.housenumber,street:P.type==='street',st:street,city:P.city||'',pc:P.postcode||''};}))
-    });
+            return {key:'p'+P.osm_type+P.osm_id,n,x:w.x,z:w.z,lat,lon,house:!!P.housenumber,street:P.type==='street',st:street,city:P.city||'',pc:P.postcode||''};}));
       window.HTS_GEO2W=geoToWorld;
 const signs=createHoustonSigns({parent:scene});
       window.HTS_SIGNS=signs;

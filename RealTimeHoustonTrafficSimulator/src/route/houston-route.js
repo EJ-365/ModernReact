@@ -158,8 +158,8 @@ export function buildPath(seq, a, b) {
     for (let q = k ? Math.max(from, 1) : from; q <= to; q++) {
       const i = idx[q];
       P.push({
-        x: f.pts[2 * i] + f.nx[i] * f.m[i] * off,
-        z: f.pts[2 * i + 1] + f.nz[i] * f.m[i] * off,
+        x: f.pts[2 * i] + f.nx[i] * Math.min(f.m[i], 1.6) * off,
+        z: f.pts[2 * i + 1] + f.nz[i] * Math.min(f.m[i], 1.6) * off,
         y: c.y0 + (f.ys ? f.ys[i] : 0) + 0.02,
         ff: c.ff,
         ref: c.ref || '',

@@ -325,6 +325,11 @@
   .brow{display:grid;grid-template-columns:68px 1fr auto;gap:10px;align-items:center;padding:10px 11px;
     background:#16120e;border:1px solid rgba(224,122,46,.18);border-radius:10px}
   .brow.blive{cursor:pointer}.brow.blive:hover{border-color:rgba(127,214,160,.55)}
+  .brow{position:relative;border-left:3px solid #4a3a2a}.brow.bph-climb,.brow.bph-takeoff{border-left-color:#6cb8ff}.brow.bph-land{border-left-color:#ffb400}.brow.bph-cruise{border-left-color:#7fd6a0}
+  .brow .bst{display:block;width:max-content;margin-top:4px;padding:1px 6px;border-radius:6px;font-size:8.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;background:rgba(127,214,160,.14);color:#9fe3b8}
+  .brow.bph-climb .bst,.brow.bph-takeoff .bst{background:rgba(108,184,255,.15);color:#9ccfff}.brow.bph-land .bst{background:rgba(255,180,0,.15);color:#ffcc55}
+  .brow .bst.bdl{background:rgba(255,150,60,.16);color:#ffb070}.brow .bst.bcx{background:rgba(255,80,80,.16);color:#ff8a8a}
+  .brow .bprog{position:absolute;left:11px;right:11px;bottom:4px;height:2px;border-radius:2px;background:rgba(255,255,255,.07);overflow:hidden}.brow .bprog i{display:block;height:100%;background:linear-gradient(90deg,#e07a2e,#7fd6a0)}
   .brow .bcs{font-family:'Overpass Mono',monospace;font-size:11px;font-weight:800}
   .brow .brt{font-size:11px;font-weight:700;color:var(--cream)}
   .brow .bmeta{font-size:9.5px;color:#8a7a6a;margin-top:2px;line-height:1.35}
@@ -991,7 +996,7 @@
 <div id="leftCol">
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
-  <div class="sub">Live conditions <span id="vtag">v10.142.0</span></div>
+  <div class="sub">Live conditions <span id="vtag">v10.143.0</span></div>
   <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
