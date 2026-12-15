@@ -5,6 +5,30 @@
  */
 
 const TRACKS = [
+  /* Added Dec 14, 2026: Ejay's 23-song next batch from Instagram reels; checked against the 1,371-song library, none already existed, no duplicates */
+  { g: 'electronic', id: 'FxDMMeWK1ZE', title: 'Turn The Lights Off', a: 'Kato ft. Jon' },
+  { g: 'electronic', id: 'bek1y2uiQGA', title: 'I Could Be the One', a: 'Avicii & Nicky Romero' },
+  { g: 'electronic', id: 'S8jhXmfdRFY', title: 'Million Voices', a: 'Otto Knows' },
+  { g: 'electronic', id: 'yZqmarGShxg', title: 'Under Control', a: 'Calvin Harris & Alesso ft. Hurts' },
+  { g: 'electronic', id: 'IPYTxAHeR_o', title: 'Animals', a: 'Martin Garrix' },
+  { g: 'electronic', id: 'IsuVMdnF8A0', title: 'Spectrum', a: 'Zedd ft. Matthew Koma' },
+  { g: 'electronic', id: 'cbE0EsY8y9s', title: 'Greyhound', a: 'Swedish House Mafia' },
+  { g: 'electronic', id: '3C2KSaqm3so', title: 'City of Dreams', a: 'Dirty South & Alesso ft. Ruben Haze' },
+  { g: 'electronic', id: '17ozSeGw-fY', title: 'Sweet Nothing', a: 'Calvin Harris ft. Florence Welch' },
+  { g: 'electronic', id: 'tg00YEETFzg', title: 'We Found Love', a: 'Calvin Harris ft. Rihanna' },
+  { g: 'electronic', id: 'Io0fBr1XBUA', title: 'Don\'t Let Me Down', a: 'The Chainsmokers ft. Daya' },
+  { g: 'electronic', id: 'cH4E_t3m3xM', title: 'Wolves', a: 'Selena Gomez & Marshmello' },
+  { g: 'electronic', id: '6ACl8s_tBzE', title: 'Blame', a: 'Calvin Harris ft. John Newman' },
+  { g: 'electronic', id: 'YVw7eJ0vGfM', title: 'Turn Me On', a: 'David Guetta ft. Nicki Minaj' },
+  { g: 'electronic', id: '9xjkBpore34', title: 'Leave The World Behind', a: 'Swedish House Mafia' },
+  { g: 'electronic', id: 'nBtDsQ4fhXY', title: 'Cold Water', a: 'Major Lazer ft. Justin Bieber & MØ' },
+  { g: 'electronic', id: 'nntGTK2Fhb0', title: 'Where Are Ü Now', a: 'Skrillex & Diplo ft. Justin Bieber' },
+  { g: 'electronic', id: 'Cw0nkxFhpoM', title: 'Cinema (Skrillex Remix)', a: 'Benny Benassi ft. Gary Go' },
+  { g: 'electronic', id: 'HQnC1UHBvWA', title: 'Shelter', a: 'Porter Robinson & Madeon' },
+  { g: 'electronic', id: 'Tx9zMFodNtA', title: 'Innerbloom', a: 'RÜFÜS DU SOL' },
+  { g: 'rock', id: 'ANbyXGc0z4U', title: 'My Immortal', a: 'Evanescence' },
+  { g: 'classics', id: '92cwKCU8Z5c', title: 'The Winner Takes It All', a: 'ABBA' },
+  { g: 'pop', id: 'C8BP8K-ZuL0', title: 'Jericho', a: 'Iniko' },
   /* Added Dec 14, 2026: remaining 7 Noisemakers from Ejay's Instagram list + 23 Spotify Liked Songs picks; duplicates already in HTS skipped, no duplicates */
   { g: 'pop', id: '2yl3nhJXXaE', title: '小雨天气', a: '嘿人李逵Noisemakers' },
   { g: 'pop', id: 'GaHhCPgVx_U', title: '宝贝在干嘛', a: '嘿人李逵Noisemakers' },
