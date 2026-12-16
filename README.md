@@ -1,16 +1,39 @@
-# React + Vite
+# ModernReact
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A collection of React projects by **Ejay Gabriel**, ranging from focused practice apps to full products that are live on the web. Each folder is its own project, most of them built with React, Vite and Tailwind CSS.
 
-Currently, two official plugins are available:
+## Featured projects in this repo
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+| Folder | Project | Live |
+| --- | --- | --- |
+| `RealTimeHoustonTrafficSimulator` | Houston Traffic Simulator: real time Houston traffic simulation with address search and an in app music library. | https://houstontrafficsim.netlify.app |
+| `penwright` | Penwright, a writing and study tool. | https://penwright.netlify.app |
+| `MyPortfolio` | Personal portfolio site. | https://ejayy-portfolio.netlify.app |
 
-## React Compiler
+## Practice and course projects
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+`AdviceGenerator`, `ChefClaude`, `ExpenseTracker`, `FIFAWC26`, `FlashCard`, `Handshake`, `MemeGenerator`, `MovieApp`, `NotesApp`, `QuoteGenerator`, `ReactCrashCourse`, `ReactRouter`, `RecipeFinder`, `ShoppingCart`, `Tenzies`, `TodoApp`, `TravelJournal`, plus JavaScript exercises in `JS`.
 
-## Expanding the ESLint configuration
+These cover core React skills: components and props, state with hooks, forms, lists and conditional rendering, fetching data from APIs, routing, and styling with Tailwind CSS.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Tech stack
+
+- React 19 and JavaScript
+- Vite for development and builds
+- Tailwind CSS
+- ESLint
+
+## Getting started
+
+Each project runs on its own. Pick a folder, then:
+
+```bash
+cd <project-folder>
+npm install
+npm run dev
+```
+
+## Author
+
+Ejay Gabriel, frontend developer and Computer Science student at Lamar University.
+GitHub: https://github.com/EJ-365
