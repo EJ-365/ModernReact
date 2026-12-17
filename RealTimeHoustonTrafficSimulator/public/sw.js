@@ -1,4 +1,4 @@
-const CACHE = "hts-shell-drone-lane-2";
+const CACHE = "hts-shell-city-json-3";
 const PRECACHE = [
   "/",
   "/index.html",
@@ -35,6 +35,8 @@ self.addEventListener("fetch", (event) => {
   /* Never cache API proxies */
   if (url.pathname.startsWith("/api/")) return;
 
+  // Versioned city JSON uses the browser HTTP cache directly. A reload must bypass old entries.
+  if (url.pathname.startsWith("/data/world/") && url.searchParams.get("r") === "2") return;
   /* App/modules/pages/styles: network-first so syntax/runtime fixes are never stuck behind stale cache */
   const isAppShell =
     url.pathname.startsWith("/src/") ||
