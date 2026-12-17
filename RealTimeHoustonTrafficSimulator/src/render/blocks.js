@@ -1,3 +1,4 @@
+import {palmCrown} from './royal-palm.js';
 import {liveOak} from './live-oak.js';
 import * as T from 'three';
 
@@ -11,6 +12,7 @@ const districts=[
   [29.57,-95.618,1510,1290,'river']
 ].map(([lat,lng,w,d,style])=>({x:60+(lng+95.3698)*96400,z:60-(lat-29.7604)*111045,w,d,style}));
 export function homeDistrict(x,z,w,d,height){
+  if(Math.abs(x+23145)<920&&Math.abs(z-21605)<740&&w>=13&&d>=12&&w*d>=270&&w*d<1520&&Math.max(w/d,d/w)<2.6&&height<12)return 'royale';
   if(w<10||d<9||w*d>1120||w>40||d>41||height>=10)return null;
   for(const a of districts)if(((x-a.x)/a.w)**2+((z-a.z)/a.d)**2<1){
     if(w*d>690&&(a.style!=='river'&&a.style!=='memorial'||height>8.4||Math.max(w/d,d/w)>2.35))return null;
@@ -31,6 +33,8 @@ export function yardDepth(dist,d,road,r){
 // points to the closest road edge, not to an assumed grid.
 export function neighbourhoods({root,geos,mats,instanced,base,eco}){
   const oak=liveOak();
+  const fronds=palmCrown(),frondMat=new T.MeshLambertMaterial({side:T.DoubleSide});
+  const stem=new T.CylinderGeometry(.16,.32,1,8).translate(0,.5,0);
   const source=new Map(),active=new Map(),failed=new Set();
   let files, running=false;
   fetch(base+'blocks/index.json').then(r=>r.json()).then(j=>files=new Set(j.files)).catch(()=>{});
@@ -80,7 +84,7 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
   }
 
   function build(rows,level){
-    const g=new T.Group(),lit=[],bulbs=[],wheels=[],home=[],top=[],solid=[],plants=[],trunks=[],trees=[],lawns=[],pads=[],far=[];
+    const palms=[],stems=[],g=new T.Group(),lit=[],bulbs=[],wheels=[],home=[],top=[],solid=[],plants=[],trunks=[],trees=[],lawns=[],pads=[],far=[];
     const close=level===2,mid=level>=1;
     let n=0;
     for(const [x,z,width,depth,angle,height,road,dist,mask] of rows){
@@ -93,12 +97,12 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
       const sideways=Math.abs(Math.sin(r-angle))>.5;
       const w=(sideways?depth:width)*.94,d=(sideways?width:depth)*.94;
       const district=homeDistrict(x,z,w,d,height);
-      const estate=!!district, classic=district==='river'||district==='boulevard';
+      const royal=district==='royale',estate=!!district, classic=royal||district==='river'||district==='boulevard';
       const small=estate||(w*d<490&&depth<33&&height<12), shed=w*d<60;
-      const h=estate?(height>0?Math.max(3.5,height):classic?7:6.6):small?(shed?2.7:height>6.2?6.25:height>0?3.25:rand()<.28?6.4:3.45):
+      const h=royal?Math.max(7.35,height):estate?(height>0?Math.max(3.5,height):classic?7:6.6):small?(shed?2.7:height>6.2?6.25:height>0?3.25:rand()<.28?6.4:3.45):
         Math.max(4,Math.min(104,height||((w*d>2300?8:5)+Math.floor(rand()*3)*3)));
-      const wall=estate?pick(classic?[0xbc8269,0xefe1c5,0xe2d1b5,0xab6851]:[0xe9e4d9,0xbaa18b,0xcac2b7]):small?pick(walls):pick([0xaaa298,0xb9b6ac,0xaba192,0xc1c0be,0xb09b89]);
-      const roof=estate?pick(classic?[0x433c39,0x414447,0x744336]:[0x32383c,0x464747]):small?pick(roofs):pick([0x85827b,0x737778,0x938f83,0x575956]);
+      const wall=royal?pick([0xeadbc1,0xd5ba99,0xffefd6,0xe1d6c9]):estate?pick(classic?[0xbc8269,0xefe1c5,0xe2d1b5,0xab6851]:[0xe9e4d9,0xbaa18b,0xcac2b7]):small?pick(walls):pick([0xaaa298,0xb9b6ac,0xaba192,0xc1c0be,0xb09b89]);
+      const roof=royal?pick([0x814832,0x60362a,0x945035,0x404148]):estate?pick(classic?[0x433c39,0x414447,0x744336]:[0x32383c,0x464747]):small?pick(roofs):pick([0x85827b,0x737778,0x938f83,0x575956]);
       const co=Math.cos(r),si=Math.sin(r);
       const L=yardDepth(dist,d,road,r),front=L>0;
       const mature=estate||L>11&&w>=12;
@@ -166,7 +170,32 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
         if(front&&L>12&&w>16)garden(side*w*.465,d*.5+L*.54,10+d*.11,0x536d39,.64);
         if(!front&&estate&&w>17)garden(side*w*.57,d*.27,11.5,0x40592c,.73);
       }
+      if(royal&&front&&L>6){
+        for(const sign of [-1,1]){
+          const pu=sign*w*.435,pv=d*.5+L*.64;
+          if(!(mask&1)&&!paved(pu,pv)){
+            const tall=8.3+1.35*Math.sin(x+sign);
+            put(stems,pu,pv,0,1,tall,1,0x93795a);
+            put(palms,pu,pv,tall,1,1,1,0x41692e,r+sign);
+          }
+          const wing=sign*w*.355;
+          put(home,wing,d*.5,.05,w*.26,h*.92,4.5,wall);
+          put(top,wing,d*.5,h*.92,w*.30,5.6,5.2,roof);
+          if(close){
+            put(solid,wing,d*.5+2.29,3.65,w*.26,.26,.46,0xfbe7ce);
+            for(const j of [-1,1])put(solid,wing+j*w*.114,d*.5+2.29,.16,.35,h*.91,.42,0xf7e3c6);
+          }
+        }
+      }
       if(!close)continue;
+      if(!estate&&front&&L>5&&w>10&&x%4<1&&!(mask&4)){
+        const edge=d*.5+L-1.6,post=-side*w*.29;
+        if(!paved(post,edge)){
+          put(solid,post,edge,.16,.14,.95,.14,0x755c47);
+          put(solid,post,edge,1.11,.31,.24,.48,0x363d42);
+          put(plants,post+.54,edge,.18,.8,.58,.76,0x496834);
+        }
+      }
       put(trunks,u,v,0,heightT*.19,heightT*.61,heightT*.19,0x665140);
       if(rand()<.46||estate){
         const uu=side*w*.56,vv=-d*.46,hh=heightT*.74;
@@ -288,6 +317,8 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
       if(geometry===geos.body&&material===mats.flat)m.receiveShadow=true;
       g.add(m);
     };
+    add(fronds,frondMat,palms);
+    add(stem,mats.flat,stems);
     add(geos.body,mats.flat,far);
     add(geos.body,mats.body,home,close);
     add(geos.roof,mats.roof,top,close);
@@ -311,7 +342,8 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
   let settled=null;
   async function update(x,z,r){
     if(document.hidden||running||!files)return;
-    if(settled&&settled.x===x&&settled.z===z&&settled.r===r)return;
+    if(settled&&Math.abs(settled.x-x)<8&&Math.abs(settled.z-z)<8&&Math.abs(settled.r-r)<4&&
+      [1850,2050,5900,6300,17000].every(limit=>(settled.r<limit)===(r<limit)))return;
     settled=null;
     running=true;
     try{

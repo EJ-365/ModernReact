@@ -1,3 +1,4 @@
+import {cloudImmersion} from './core/flight-clouds.js';
 import {locationPanel} from './ui/location-panel.js';
 import {schoolDay,eligibleRoad} from './render/school-service.js';
 import {displayRatio,still} from './render/clarity.js';
@@ -1432,6 +1433,16 @@ function puffMaterial(tex,op){
     c.position.set((rand()-.5)*SPREAD,WS===1?920+rand()*640:1300+rand()*900,(rand()-.5)*SPREAD);
     c.userData.vx=5+rand()*9;c.userData.baseOp=0.92;c.userData.type='cu';c.userData.u=rand();
     clouds.add(c);
+  }
+  // High ice-cloud streaks and mid-level banks only render on flight tours.
+  for(let i=0;i<(HTS_PEEK?4:32);i++){
+    const high=i%3!==0;
+    const c=cluster(12,high?0:.25,high?1:0,ptex[i%4],0);
+    const w=high?5400+rand()*3900:2800+rand()*2900;
+    c.scale.setScalar(w);
+    c.position.set((rand()-.5)*34000,high?9750+rand()*1950:3750+rand()*2100,(rand()-.5)*34000);
+    Object.assign(c.userData,{type:high?'ci':'ac',vx:20+rand()*22,u:rand(),baseOp:0,upper:true});
+    c.visible=false;clouds.add(c);
   }
   /* stratus / overcast deck: wide, flat, lumpy grey sheets (no smooth oval) */
   const M=WS===1?1:2.4;
@@ -7509,6 +7520,10 @@ function mkCar2(h,c,li){
     v.type=BUS_T;v.len=BUS_T.len*VS;v.school=true;v.col=0xffb30c;v.aggr=.83;v.drl=true;
     v.metro='School bus · simulated';
   }else if(t.id==='bus')v.metro='METRO '+(route||'local')+' · simulated';
+  if(!v.school&&HTS_CITY_ID==='houston'&&(t.id==='car'||t.id==='suv')&&rand()<(fw ? .028 : .018)){
+    v.police=true;v.col=0x17212c;v.aggr=.94;v.drl=true;
+    v.metro='Police patrol · simulated';
+  }
   if(t.id==='semi')v.tcol=TRAILER_COLS[Math.floor(rand()*TRAILER_COLS.length)];
   return v;
 }
@@ -11152,6 +11167,9 @@ canvas.addEventListener('touchend',e=>{for(const t of e.changedTouches)touches.d
   if(touches.size<2){pinchD=0;pinchMid=null;}},{passive:false});
 
 const CAM_VIEWS={
+  palmroyale:{theta:-.75,phi:1.13,radius:135,target:[-23483,21294]},
+  powerline:{theta:.68,phi:1.31,radius:135,target:[7685,530]},
+  eztag:{theta:.19,phi:1.37,radius:65,target:[-18098.8,625.3]},
   city:{theta:-0.65,phi:0.78,radius:HTS_HAS_PACK?1550:4300,target:(function(){const d=packDowntown();return HTS_HAS_PACK?[d.x,d.z]:[-250,-50];})()},
   freeway:{theta:-1.2,phi:1.34,radius:150,target:(function(){const d=packDowntown();return HTS_HAS_PACK?[d.x+80,d.z+40]:[-980,-255];})()},
 };
@@ -13387,7 +13405,7 @@ function drawVeh(idx,v,px,pz,deckY,fx,fz,heading,sc,detail){
   if(detail!==false){
     let ex=0,ey=0,ez=0,sx2=0,sy2=0,sz2=0;
     if(v.police){
-      const on=Math.floor(simClock*0.014)%2;
+      const on=Math.floor(performance.now()/540)%2;
       ex=0;ey=t.h*VS*0.62+0.42;sx2=t.w*VS*0.66;sy2=0.34;sz2=1.1;
       _col.setHex(on?0xff2a1e:0x2a6bff);
     }else if(isSemi){
@@ -13927,17 +13945,18 @@ function envUpdate(dt,h){
     /* mid deck now drawn as flatter cumulus — no dotted altocumulus sprites */
     const amt={cu:clamp(Math.max(lo,md*0.75)*1.1,0,1)*(1-clamp((lo-0.75)*3,0,0.7)),
       ac:clamp(md*1.05,0,1)*(1-clamp((lo-0.85)*5,0,0.9)),
-      ci:clamp(hiC*1.05,0,1)*(1-clamp((lo-0.8)*4,0,1)),
+      ci:clamp(hiC*1.05,0,1),
       st:clamp(Math.max((lo-0.6)*2.5,rn*1.3),0,1)};
     const grey=lerp(1,0.55,clamp(rn*1.2+Math.max(0,cl-0.85)*2,0,1));
     /* plane tours fly through the real cloud deck: inside a puff the view whites out briefly, like a real window */
     const flyingT=!!(window.HTS_TOUR&&HTS_TOUR.active&&HTS_TOUR.state&&HTS_TOUR.state.kind==='plane');let mist=0;
     _cloudU.uSunV.value.copy(sun.position).sub(sun.target.position).normalize().transformDirection(camera.matrixWorldInverse);
     for(const c of clouds.children){
+      if(c.userData.upper&&!flyingT){c.visible=false;continue;}
       const ty=c.userData.type||'cu';
       /* soft threshold + eased opacity: puffs fade in/out as the measured cover changes instead of popping */
       const on=clamp((amt[ty]-c.userData.u)*6+(ty==='cu'?0.25:0),0,1);
-      const base0=on>0?on*(ty==='cu'?clamp(0.72+cl*0.25,0,0.97):ty==='ac'?0.82:ty==='ci'?0.3*dayN:clamp(0.35+cl*0.55,0,0.9))*lerp(1,0.35,nightF):0;
+      const base0=on>0?on*(ty==='cu'?clamp(0.72+cl*0.25,0,0.97):ty==='ac'?0.82:ty==='ci'?0.24+0.35*dayN:clamp(0.35+cl*0.55,0,0.9))*lerp(1,0.35,nightF):0;
       const base=c.userData.opS=c.userData.opS==null?base0:lerp(c.userData.opS,base0,clamp(dt*0.5,0,1));
       c.userData.baseOp=base;
       /* high clouds keep catching the sun for a while after sunset (that's when the dotted altocumulus glows) */
@@ -13949,23 +13968,23 @@ function envUpdate(dt,h){
         lerp(lerp(0.22,grey*1.04,lit), lerp(0.82,_sc.b*0.9+0.08*hi,0.7), gold));
       c.position.x+=c.userData.vx*drift;
       /* endless deck: wrap around the camera on both axes */
-      if(c.position.x-cx>wrap)c.position.x-=wrap*2;
-      else if(c.position.x-cx<-wrap)c.position.x+=wrap*2;
-      if(c.position.z-cz>wrap)c.position.z-=wrap*2;
-      else if(c.position.z-cz<-wrap)c.position.z+=wrap*2;
+      const span=c.userData.upper?17000:wrap;
+      const dxCloud=c.position.x-cx,dzCloud=c.position.z-cz;
+      if(Math.abs(dxCloud)>span)c.position.x-=Math.round(dxCloud/(2*span))*2*span;
+      if(Math.abs(dzCloud)>span)c.position.z-=Math.round(dzCloud/(2*span))*2*span;
       /* Soft vertical bob so the deck never looks frozen during time-lapse */
       if(!liveMode){
         c.position.y+=(Math.sin(simClock*0.0011+c.position.x*0.0002)*c.userData.vx*0.02)*dt*clamp(timeScale/90,1,20);
       }
       /* Fade puffs near the camera — prevents soft white radial fill on long plane tours */
       const prox=Math.hypot(c.position.x-cx,(c.position.y-cy)*0.65,c.position.z-cz);
-      const nearFade=prox<700?0:prox<1600?clamp((prox-700)/900,0,1):1;
+      const nearFade=flyingT?clamp((prox-65)/480,0,1):prox<700?0:prox<1600?clamp((prox-700)/900,0,1):1;
       c.userData.nearFade=nearFade;c.material.opacity=base*nearFade;
       c.visible=nearFade>0.04&&base>0.01;
-      if(flyingT&&camera.position.y<650&&base>0.2&&(ty==='cu'||ty==='st')){const r=c.scale.x*0.3;if(prox<r)mist=Math.max(mist,(1-prox/r)*base);}
+      if(flyingT&&base>.025)mist=Math.max(mist,base*cloudImmersion(cx-c.position.x,cy-c.position.y,cz-c.position.z,c.scale.x,ty));
     }
     {const me=window._mistEl||(window._mistEl=document.getElementById('cloudMist'));
-      if(me){const v=Math.min(0.06,mist*.1);if(Math.abs(v-(me._v||0))>0.02||(v===0&&me._v)){me._v=v;me.style.opacity=v.toFixed(2);me.style.filter='brightness('+(1-0.78*nightF).toFixed(2)+')';}}}
+      if(me){const v=Math.min(.74,mist*1.12);if(Math.abs(v-(me._v||0))>0.02||(v===0&&me._v)){me._v=v;me.style.opacity=v.toFixed(2);me.style.filter='brightness('+(1-0.78*nightF).toFixed(2)+')';}}}
   }
   if(htsRain)htsRain.update(dt,nightF,wxBlend,rainWindX,rainWindZ,liveWx);
   else bootRainSystem();
@@ -14432,6 +14451,12 @@ if(hazNukeMapBtn)hazNukeMapBtn.addEventListener('click',()=>{
 const hazClearBtn=$('hazClear');
 if(hazClearBtn)hazClearBtn.addEventListener('click',()=>hazDeactivate());
 
+if(HTS_CITY_ID==='houston'){
+  const sel=$('locSelect'),group=document.createElement('optgroup');
+  group.label='Houston close-ups';
+  for(const [id,label] of [['palmroyale','Palm Royale · Sweetwater'],['powerline','Electricity towers · East Houston'],['eztag','EZ TAG · Sam Houston Tollway']])group.append(new Option(label,id));
+  sel.insertBefore(group,sel.children[1]||null);
+}
 $('locSelect').addEventListener('change',e=>{
   stopFollow();
   closePoiCard();
@@ -15095,10 +15120,12 @@ function frame(now){
   if(!gRoads3D.userData.v2Hidden&&!inOSM&&cam.radius<3500*WS&&!gRoads3D.visible)gRoads3D.visible=true;
 
   /* Clouds stay visible at far zoom (tiny city under sky) — use base opacity, don't multiply-decay */
-  const skyFade=inOSM||window.HTS_TOUR?.active&&window.HTS_TOUR.state?.kind==='plane'?0:clamp(1-mapT,0,1)*clamp((650-camera.position.y)/400,0,1);
+  const flyingClouds=window.HTS_TOUR?.active&&window.HTS_TOUR.state?.kind==='plane';
+  const skyFade=flyingClouds?1:inOSM?0:clamp(1-mapT,0,1)*clamp((650-camera.position.y)/400,0,1);
   for(const c of clouds.children){
     const base=(c.userData&&c.userData.baseOp!=null)?c.userData.baseOp:0.85;
-    c.material.opacity=base*skyFade*(c.userData.nearFade??1)*clamp((c.position.y-camera.position.y+40)/260,0,1);
+    c.material.opacity=base*skyFade*(c.userData.nearFade??1)*(flyingClouds?1:clamp((c.position.y-camera.position.y+40)/260,0,1));
+    c.visible=c.material.opacity>.006&&(!c.userData.upper||flyingClouds);
   }
   if(!HTS_PEEK){
     /* Place labels: only the nearest name, faint + mid-zoom — no suburb billboard clutter */

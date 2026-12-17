@@ -2570,12 +2570,13 @@ function icRealLeft(x, z, t) {
       S.pitch = Math.max(-0.5, Math.min(0.45, S.pitch + pitchIn * 0.55 * dt));
       if (key('ShiftLeft', 'ShiftRight')) S.v += 6 * dt;
       if (key('KeyX')) S.v -= 6 * dt;
-      S.v = Math.max(28, Math.min(95, S.v - Math.sin(S.pitch) * G * 0.25 * dt));
+      S.v = Math.max(28, Math.min(jet ? 248 : 95, S.v - Math.sin(S.pitch) * G * 0.25 * dt));
       S.hd += (-G * Math.tan(S.roll) / S.v + ((key('KeyQ') ? 1 : 0) - (key('KeyE') ? 1 : 0)) * 0.12) * dt;
       S.vy = S.v * Math.sin(S.pitch);
       S.p.y += S.vy * dt;
       if (S.p.y < 25) { S.p.y = 25; S.pitch = Math.max(S.pitch, 0.02); }
-      if (S.p.y > 6000) { S.p.y = 6000; S.pitch = Math.min(S.pitch, 0); }
+      const ceiling = jet && S.planeStyle !== 'c130' ? 41000 * FT : 6000;
+      if (S.p.y > ceiling) { S.p.y = ceiling; S.vy = 0; S.pitch = Math.min(S.pitch, 0); }
       S.info = 'Free flight';
     }
     const hv = S.v * Math.cos(S.pitch), hk = S.wx && S.mode === 'tour' ? S.icKNow || 1 : 1;

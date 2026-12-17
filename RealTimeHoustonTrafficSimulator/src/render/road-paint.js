@@ -33,6 +33,15 @@ export function applyRoadPaint(mat){
       float aaX=fwidth(across), aaZ=fwidth(along);
       float hw=vRoadLayout.x, lanes=abs(vRoadLayout.y), kind=vRoadLayout.z;
       bool oneDir=vRoadLayout.y>0.;
+      // Suburban gutter and expansion seams fade to the base material at altitude.
+      if(kind<1.5 && aaX<.55){
+        float edge=hw-abs(across);
+        float fade=1.-smoothstep(.14,.55,aaX);
+        float gutter=1.-smoothstep(.28,.43,edge);
+        float cut=abs(fract(along/4.6+.5)-.5)*4.6;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.29,.26)*diffuse,fade*gutter*.64);
+        diffuseColor.rgb*=1.-fade*(.16*htsPaint(edge-.36,.028,aaX)+.13*htsPaint(cut,.035,aaZ));
+      }
       float paintWhite=0.,paintYellow=0.;
       if(kind>.5){
         float stripe=kind>2.5?.19:.145;

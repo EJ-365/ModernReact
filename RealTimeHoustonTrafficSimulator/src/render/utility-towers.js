@@ -38,9 +38,9 @@ function model(kind){
       part(new T.BoxGeometry(1.3,1,1.3),4*x,.5,4*z,0x999790);
       for(let i=1;i<levels.length;i++){
         const [a,r]=levels[i-1],[b,t]=levels[i],p=[x*r,a,z*r];
-        beam(p,[x*t,b,z*t],.23);
-        beam(p,[-x*t,b,z*t],.12,dark);
-        beam(p,[x*t,b,-z*t],.12,dark);
+        beam(p,[x*t,b,z*t],.32);
+        beam(p,[-x*t,b,z*t],.18,dark);
+        beam(p,[x*t,b,-z*t],.18,dark);
         beam(p,[-z*r,a,x*r]);
       }
     }
@@ -54,7 +54,7 @@ function model(kind){
   }else{
     for(const y of [24,30,36])for(const side of [-1,1]){
       const at=t=>[240*t,y-2-22*t*(1-t),side*(y===30?8:6)];
-      for(let i=0;i<12;i++)beam(at(i/12),at((i+1)/12),.067,0x333837);
+      for(let i=0;i<12;i++)beam(at(i/12),at((i+1)/12),.106,0x303536);
     }
   }
   return mergeGeometries(parts);
@@ -80,12 +80,12 @@ export function utilityTowers(scene){
     cells.count=grid.count=wire.count=0;
     for(const [a,b] of sites.cell)if((x-a)**2+(z-b)**2<4800**2)place(cells,a,b,0);
     for(const [a,b,u,v,count] of sites.power){
-      if((x-a)**2+(z-b)**2>7100**2)continue;
+      if((x-a)**2+(z-b)**2>(9600+count*240)**2)continue;
       const angle=-Math.atan2(v,u);
       for(let i=0;i<count;i++){
         const px=a+i*u,pz=b+i*v,d=(x-px)**2+(z-pz)**2;
-        if(d<4800**2)place(grid,px,pz,angle);
-        if(i<count-1&&d<3000**2)place(wire,px,pz,angle);
+        if(d<9600**2)place(grid,px,pz,angle);
+        if(i<count-1&&d<4650**2)place(wire,px,pz,angle);
       }
     }
     for(const m of [cells,grid,wire]){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true}

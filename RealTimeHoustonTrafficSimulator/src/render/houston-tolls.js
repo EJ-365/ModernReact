@@ -1,7 +1,7 @@
 /**
  * Houston toll gantries from OSM (highway=toll_gantry): galvanised steel portal frames spanning the
  * carriageway, with an EZ TAG / TxTag reader and camera over every lane and an "EZ TAG ONLY" plaque.
- * Everything is instanced: four draw calls for all ~265 gantries.
+ * Everything is instanced: shared batches for all mapped gantries.
  */
 import * as THREE from 'three';
 
@@ -43,14 +43,24 @@ export function createHoustonTolls({ parent, url = '/data/houston/tolls.json', h
       if (!rows.length) return;
       const im = new THREE.InstancedMesh(geo, mat, rows.length);
       rows.forEach((r, i) => { place(r); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
-      im.castShadow = true; im.frustumCulled = false; root.add(im);
+      im.castShadow = false; im.computeBoundingSphere(); root.add(im);
     };
     /* 7.6 m posts (US DOT clearance ≥ 5.2 m), twin-chord truss beam, reader heads under the beam */
     mk(new THREE.BoxGeometry(0.55, 7.6, 0.55), steel, posts, ([x, y, z, h]) => { o.position.set(x, y + 3.8, z); o.rotation.set(0, h, 0); o.scale.set(1, 1, 1); });
     mk(new THREE.BoxGeometry(1, 1.1, 1.3), steel, beams, ([x, y, z, h, w]) => { o.position.set(x, y + 7.1, z); o.rotation.set(0, h, 0); o.scale.set(w, 1, 1); });
     mk(new THREE.BoxGeometry(0.45, 0.4, 0.7), dark, readers, ([x, y, z, h]) => { o.position.set(x, y + 6.3, z); o.rotation.set(0, h, 0); o.scale.set(1, 1, 1); });
+    // Two-sided camera housings, glass optics and broad RFID panels.
+    const optics=new THREE.MeshStandardMaterial({color:0x102433,roughness:.25,metalness:.35});
+    const pod=new THREE.MeshLambertMaterial({color:0xe0dfd6});
+    const unit=(x,y,z,h)=>{o.rotation.set(0,h,0);o.scale.set(1,1,1);o.position.set(x,y,z);};
+    mk(new THREE.BoxGeometry(1.46,.13,.82),pod,readers,([x,y,z,h])=>unit(x,y+6.02,z,h));
+    mk(new THREE.BoxGeometry(.67,.48,1.62),pod,readers,([x,y,z,h])=>unit(x,y+6.37,z,h));
+    mk(new THREE.CylinderGeometry(.18,.18,1.79,10).rotateX(Math.PI/2),optics,readers,([x,y,z,h])=>unit(x,y+6.37,z,h));
+    mk(new THREE.BoxGeometry(1,.14,1.42),dark,beams,([x,y,z,h,w])=>{unit(x,y+7.71,z,h);o.scale.x=w;});
+    stats.readers=readers.length;
+    for(const direction of [1,-1])
     mk(new THREE.PlaneGeometry(3.6, 0.9), plaque, plaques, ([x, y, z, h]) => {
-      o.position.set(x - Math.sin(h) * 0.68, y + 7.1, z - Math.cos(h) * 0.68); o.rotation.set(0, h, 0); o.scale.set(1, 1, 1);
+      o.position.set(x - Math.sin(h) * .71*direction, y + 7.1, z - Math.cos(h)*.71*direction); o.rotation.set(0, direction===1?h+Math.PI:h, 0); o.scale.set(1, 1, 1);
     });
     stats.gantries = list.length;
     return stats;
