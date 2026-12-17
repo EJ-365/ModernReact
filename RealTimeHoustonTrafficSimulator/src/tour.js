@@ -1,3 +1,4 @@
+import {tourHeading,laneMotion,laneHeading,carDroneShot} from './core/tour-steering.js';
 /**
  * Tour Houston — guided car / plane tours to a chosen place, plus free drive and free flight.
  * Car tour: shortest-time route over the live OSM carriageway graph (houston-traffic), driven in-lane at
@@ -63,8 +64,6 @@ const VIEWS = { car: [['chase', 'Chase'], ['driver', 'Driver'], ['side', 'Side']
 const PLANE_DRONE_SHOTS = [['Tail chase', 1.1, 0.28, 0, 0, 50], ['Wingtip', 0.75, 0.06, Math.PI / 2, 0, 50], ['Air-to-air orbit', 1.3, 0.3, 0, 0.18, 48],
   ['Head-on pass', 1.6, 0.12, Math.PI, 0, 42], ['Belly view', 0.9, -0.45, 0.4, 0, 52], ['High above', 0.25, 2.4, 0, 0, 55], ['Wide air-to-air', 4, 0.9, 0.8, 0, 38],
   ['Other wing', 0.75, 0.06, -Math.PI / 2, 0, 50]];
-const DRONE_SHOTS = [['Close chase', 8, 3, 0, 0, 55], ['High follow', 40, 24, 0, 0, 50], ['Orbit', 20, 7, 0, 0.35, 55], ['Side flyby', 14, 2.2, Math.PI / 2, 0, 45],
-  ['Front reveal', 18, 4, Math.PI, 0, 45], ['Top-down', 0.6, 75, 0, 0, 55], ['Wide aerial', 110, 70, 0.6, 0, 42]];
 function droneLabel(n) {
   let el = document.getElementById('droneTag');
   if (!el && !n) return;
@@ -1682,7 +1681,7 @@ function icRealLeft(x, z, t) {
         S.icDrive = !!opts.icRoute; S.icTitle = (S.icDrive && opts.title) || null;
         if (S.icDrive) { if (opts.onRoute) try { opts.onRoute(S.icTo ? S.route.slice(0, S.icTo + 1) : S.route, S.icFrom || 0); } catch (e) { console.warn('[intercity] highway', e); }
           note('Driving to ' + dest.n + ' · ' + Math.round(S.route[0].rr / 1609.344) + ' mi on real highways · ×2 ×4 ×10 speed it up.'); }
-        S.phase = 'drive'; S.tripLen = S.route[S.route.length - 1].s; S.lane = null; S.filter = false; S.latCur = 0; S._lcw = null; S._ffT = 0; S._ffTry = 0;
+        S.phase = 'drive'; S.tripLen = S.route[S.route.length - 1].s; S.lane = null; S.filter = false; S.latCur = 0; S.latYaw = 0; S.yawRate = 0; S._lcw = null; S._ffT = 0; S._ffTry = 0;
       }
       spawnVehicle();
       if (mode === 'tour') spawnEscorts();
@@ -2040,18 +2039,18 @@ function icRealLeft(x, z, t) {
        re-target instantly there and always clamp to the paved lanes, so the car can never slide off the road */
     const hi = (ln - 1) * lw; /* never past the centre of the kerb-side lane */
     /* filtering motorbike rides on the lane line between this lane and the next one out */
-    const tgt = Math.max(0, Math.min(hi, (ln - 1 - S.lane) * lw - (S.filter ? lw / 2 : 0))), step = Math.max(0.6, lw / (S.filter ? 1.6 : 3)) * dt; /* ~3 s per lane */
+    const tgt = Math.max(0, Math.min(hi, (ln - 1 - S.lane) * lw - (S.filter ? lw / 2 : 0))), rate = Math.max(0.6, lw / (S.filter ? 1.6 : 3)); /* ~3 s per lane */
     const cw = ln + ':' + lw.toFixed(2) + ':' + (o.name || '');
     let prev = Math.max(0, Math.min(hi, S.latCur || 0));
     if (S._lcw !== cw) { S._lcw = cw; }
-    S.latCur = prev + Math.max(-step, Math.min(step, tgt - prev));
-    S.latYaw = S.v > 1 ? Math.atan2(-(S.latCur - prev) / Math.max(dt, 1e-3), S.v) : 0;
+    S.latCur = laneMotion(prev,tgt,S.v,rate,dt);
     const next=P[o.i+1];
     const distance=Math.max(0,next.s-S.s);
     const alignment=(next.lx||0)*o.lx+(next.lz||0)*o.lz;
     const end=alignment<.55?0:Math.min(hi,Math.max(0,((next.ln??ln)-1)*lw));
     const t=Math.min(1,distance/Math.max(22,S.v*2.2));
     const offset=Math.min(S.latCur,end+(hi-end)*t*t*(3-2*t));
+    S.latYaw=laneHeading(S.latYaw||0,offset-prev,S.v,dt);
     S.latCur=offset;
     S.p.x += o.lx * offset; S.p.z += o.lz * offset;
   }
@@ -2129,7 +2128,7 @@ function icRealLeft(x, z, t) {
       sampleAt(P, S.s, o);
       S.p.set(o.x, o.y, o.z);
       laneStep(T, P, o, dt, v0, gap, lv);
-      let d = o.hd - S.hd; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; S.hd += d * Math.min(1, dt * 8);
+      S.hd=tourHeading(P,o.i,S.s,S.v,S.hd,dt);
       S.info = o.ref || o.name || '';
       S.roadName = o.name || '';
       S.remain = o.rr != null ? Math.max(0, o.rr) : end - S.s;
@@ -2669,23 +2668,23 @@ function icRealLeft(x, z, t) {
     } else if (S.view === 'drone') {
       if (ob) ob.visible = true;
       let k = 1;
-      const shots = car ? DRONE_SHOTS : PLANE_DRONE_SHOTS, t = performance.now() / 1000;
+      const shots = PLANE_DRONE_SHOTS, t = performance.now() / 1000;
       if (!car) {
         if (ob && !ob.userData.droneLen) { ob.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(ob); ob.userData.droneLen = Math.max(8, bb.max.x - bb.min.x, bb.max.z - bb.min.z); }
         k = ob ? ob.userData.droneLen : 40;
       }
       if (!S.droneT0) S.droneT0 = t;
-      const idx = Math.floor((t - S.droneT0) / 9) % shots.length, sh = shots[idx];
+      const idx = car ? 0 : Math.floor((t - S.droneT0) / 9) % shots.length, sh = car ? carDroneShot : shots[idx];
       if (idx !== S.droneIdx) { S.droneIdx = idx; droneLabel(sh[0]); }
       const a = hdv + Math.PI + sh[3] + (sh[4] ? (t - S.droneT0) * sh[4] : 0);
-      const bob = car ? Math.sin(t * 1.3) * 0.25 : Math.sin(t * 0.7) * 0.02 * k;
+      const bob = car ? 0 : Math.sin(t * 0.7) * 0.02 * k;
       const want = v3.set(S.p.x + Math.sin(a) * sh[1] * k, Math.max(car ? 0.8 : 3, S.p.y + sh[2] * k + bob), S.p.z + Math.cos(a) * sh[1] * k);
       /* a plane covers 70–250 m/s: follow in the plane's frame (offset relative to it), not by chasing a world point, or the drone lags far behind */
       if (!car) {
         if (!S.droneOff || S.droneIdx2 !== idx) { S.droneOff = (S.droneOff || new THREE.Vector3()).copy(S.droneP || want).sub(S.p); S.droneIdx2 = idx; }
         S.droneOff.lerp(v3.clone().sub(S.p), 1 - Math.exp(-Math.min(dt, 0.1) * 1.4));
         S.droneP = (S.droneP || new THREE.Vector3()).copy(S.p).add(S.droneOff);
-      } else if (!S.droneP) S.droneP = want.clone(); else S.droneP.lerp(want, 1 - Math.exp(-Math.min(dt, 0.1) * 1.8));
+      } else S.droneP = (S.droneP || new THREE.Vector3()).copy(want);
       camera.position.copy(S.droneP);
       if (car) look.set(S.p.x + fx * 4 * k, S.p.y + k, S.p.z + fz * 4 * k);
       else look.set(S.p.x + fx * 0.15 * k, S.p.y, S.p.z + fz * 0.15 * k);

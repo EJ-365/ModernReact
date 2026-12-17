@@ -1,0 +1,71 @@
+// Positive transverse coordinates are to the driver's right.
+// Local classifications are visual estimates when striping tags are absent.
+export function roadPaint(r){
+  const width=Number(r.w)||7;
+  const one=!!r.o&&!['0','no','-1'].includes(r.o);
+  const total=+r.l>=2?+r.l:one&&width>=6.5?Math.max(2,Math.round((width-1.2)/3.6)):(+r.l||2);
+  const count=one?total:Math.max(1,Math.floor(total/2));
+  const major=/^(motorway|trunk)/.test(r.h);
+  const local=r.h==='residential';
+  const feeder=local&&(width>=8.2||(width>=7&&/\b(drive|boulevard|avenue|parkway|road|blvd|dr|ave|rd)$/i.test(r.n||'')));
+  // 0 quiet lane, 1 neighborhood collector, 2 arterial, 3 highway, 4 ramp.
+  let kind=major?(r.h.endsWith('_link')?4:3):local?(feeder||one||count>1?1:0):2;
+  if(r.h==='living_street'||(!one&&width<5.4))kind=0;
+  return [width/2,one?count:-count,kind];
+}
+
+export function applyRoadPaint(mat){
+  const night={value:0};
+  mat.userData.paintNight=night;
+  mat.onBeforeCompile=s=>{
+    s.uniforms.roadNight=night;
+    s.vertexShader='attribute vec3 roadLayout; varying vec3 vRoadLayout;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRoadLayout=roadLayout;');
+    s.fragmentShader=`
+      varying vec3 vRoadLayout;
+      uniform float roadNight;
+      float htsPaint(float distanceM,float widthM,float px){
+        float aa=max(.005,.52*px);
+        return (1.-smoothstep(max(0.,widthM*.5-aa),widthM*.5+aa,abs(distanceM)))*min(1.,widthM/max(.01,px));
+      }
+    `+s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float across=vMapUv.x*7., along=vMapUv.y*7.;
+      float aaX=fwidth(across), aaZ=fwidth(along);
+      float hw=vRoadLayout.x, lanes=abs(vRoadLayout.y), kind=vRoadLayout.z;
+      bool oneDir=vRoadLayout.y>0.;
+      float paintWhite=0.,paintYellow=0.;
+      if(kind>.5){
+        float stripe=kind>2.5?.19:.145;
+        float offsetM=hw-.6;
+        if(kind>1.5){
+          paintWhite=htsPaint(across-offsetM,stripe,aaX);
+          float leftEdge=htsPaint(across+offsetM,stripe,aaX);
+          if(oneDir)paintYellow=leftEdge;
+          else paintWhite=max(paintWhite,leftEdge);
+        }
+        if(!oneDir)paintYellow=htsPaint(abs(across)-.155,kind<1.5?.115:.145,aaX);
+        if(lanes>1.5){
+          float spacing=offsetM*(oneDir?2.:1.)/lanes;
+          float lateral=oneDir?across+offsetM:abs(across);
+          float j=clamp(floor(lateral/spacing+.5),1.,lanes-1.);
+          float period=kind>3.5?6.1:12.2;
+          float dash=abs(fract(along/period+.375)-.5)*period;
+          float blur=clamp(aaZ*.5,.015,period*.11);
+          float mask=1.-smoothstep(period*.125-blur,period*.125+blur,dash);
+          paintWhite=max(paintWhite,htsPaint(lateral-j*spacing,stripe,aaX)*mix(mask,.25,smoothstep(1.,6.,aaZ)));
+        }
+        if(kind>2.5){
+          float joint=abs(fract(along/5.5+.5)-.5)*5.5;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.285,.26)*diffuse, .29);
+          diffuseColor.rgb*=1.-.21*htsPaint(joint,.042,aaZ);
+        }
+      }
+      float visibilityM=1.-smoothstep(.65,2.7,aaX);
+      vec3 whiteInk=vec3(.85,.83,.76),yellowInk=vec3(.99,.60,.045);
+      vec3 ink=mix(whiteInk,yellowInk,step(paintWhite,paintYellow));
+      float lineMask=max(paintWhite,paintYellow)*visibilityM;
+      diffuseColor.rgb=mix(diffuseColor.rgb,ink,lineMask*.96);
+      totalEmissiveRadiance+=ink*lineMask*roadNight*.14;
+    `);
+  };
+}

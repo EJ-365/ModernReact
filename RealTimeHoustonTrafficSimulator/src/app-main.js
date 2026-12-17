@@ -13854,9 +13854,7 @@ function envUpdate(dt,h){
   /* Windows: streetlight cell rebuild is heavy — half-rate is fine visually */
   if(window.HTS_ROADS2?.materials){
     const m=HTS_ROADS2.materials;
-    m.lineW.color.setHex(0xe8e4d9).multiplyScalar(1-nightF*.84);
-    m.dashW.color.copy(m.lineW.color);
-    m.lineY.color.setHex(0xfac454).multiplyScalar(1-nightF*.77);
+    m.surface.userData.paintNight.value=nightF;
   }
   if(window.HTS_LIGHTS2)HTS_LIGHTS2.update(nightF,cam.target,cam.radius);
   /* runway edge lights, PAPI & rotating beacons */
@@ -13910,15 +13908,7 @@ function envUpdate(dt,h){
           m.color.copy(m.userData._dayCol).multiplyScalar(mul);
         }
       }
-      const paintZoom=cam.radius<500?1:cam.radius>1200?0:1-(cam.radius-500)/700;
-      for(const key of ['lineW','lineY','dashW']){
-        const m=RM[key]; if(!m||!m.color)continue;
-        if(!m.userData._dayCol)m.userData._dayCol=m.color.clone();
-        /* retroreflective paint: still clearly brighter than the asphalt at night up close */
-        const nightMul=key==='lineY'?0.42:0.4;
-        m.color.copy(m.userData._dayCol).multiplyScalar(lerp(1,nightMul,nightF)*lerp(1,Math.max(0.05,paintZoom),nightF));
-        m.visible=!(nightF>0.4&&cam.radius>1000);
-      }
+
     }
   }
   skyUni.haze.value.lerp(_cityGlow,nightF*0.28*(1-wxBlend.cloud*0.35));

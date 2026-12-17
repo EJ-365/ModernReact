@@ -23,14 +23,33 @@ export function createHoustonSignals({ parent, traffic, max = 1600, range = 1500
   const back=mk(new THREE.BoxGeometry(.58,1.55,.045),new THREE.MeshLambertMaterial({color:0xeab441}));
   const root = new THREE.Group(); root.name = 'houston-signals';
   root.add(pole, arm, head, lamp, back); parent.add(root);
+  const paint=new THREE.MeshLambertMaterial({color:0xe5e3d9,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+  const bars=mk(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),paint);
+  const zebra=new THREE.InstancedMesh(bars.geometry,paint,max*8);
+  zebra.frustumCulled=false;zebra.count=0;root.add(bars,zebra);
   const d = new THREE.Object3D();
   const stats = { heads: 0 };
 
   function update(camX, camZ, camDist) {
     root.visible = camDist < showBelow;
     if (!root.visible) return;
-    let n = 0;
-    traffic.signalsNear(camX, camZ, range, (px, py, pz, ix, iz, tx, tz, st, hw) => {
+    let n = 0,nb=0,nz=0;
+    traffic.signalsNear(camX, camZ, range, (px, py, pz, ix, iz, tx, tz, st, hw, control, oneWay) => {
+      if(nb<max&&camDist<1300&&(px-camX)**2+(pz-camZ)**2<900**2){
+        const span=Math.max(1.4,hw*(oneWay?2:1)-.65);
+        const x=px+tz*(.78+span*.5),z=pz-tx*(.78+span*.5);
+        d.rotation.set(0,Math.atan2(tx,tz),0);
+        d.position.set(x,py+.045,z);d.scale.set(span,1,.43);d.updateMatrix();bars.setMatrixAt(nb++,d.matrix);
+        if(st!=='stop'){
+          const width=2*hw-1,steps=Math.floor(width/.96);
+          for(let j=0;j<steps&&nz<max*8;j++){
+            const u=.9+(j+.5)*width/steps;
+            d.position.set(px+tz*u+tx*2.45,py+.048,pz-tx*u+tz*2.45);
+            d.scale.set(.46,1,2.55);d.updateMatrix();zebra.setMatrixAt(nz++,d.matrix);
+          }
+        }
+      }
+      if(st==='stop')return;
       if (n >= max) return;
       const L = Math.min(Math.max(2.5, hw * 1.1), 9);
       d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1);
@@ -42,7 +61,8 @@ export function createHoustonSignals({ parent, traffic, max = 1600, range = 1500
       d.position.set(hx - tx * 0.17, hy + DY[st], hz - tz * 0.17); d.updateMatrix(); lamp.setMatrixAt(n, d.matrix);
       lamp.setColorAt(n, COL[st]);
       n++;
-    });
+    },true);
+    bars.count=nb;zebra.count=nz;bars.instanceMatrix.needsUpdate=zebra.instanceMatrix.needsUpdate=true;
     for (const o of [pole, arm, head, lamp, back]) { o.count = n; o.instanceMatrix.needsUpdate = true; }
     lamp.instanceColor.needsUpdate = true;
     stats.heads = n;

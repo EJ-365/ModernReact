@@ -586,7 +586,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
         const px = X(ax + (bx - ax) * t + nxv * off), pz = X(az + (bz - az) * t + nzv * off);
         const py = c.y0 + (f.ys ? (f.ys[i] * (1 - t) + f.ys[i + 1] * t) * kv : 0);
         const tl = Math.hypot(bx - ax, bz - az) || 1;
-        cb(px, py, pz, -nxv * c.sign, -nzv * c.sign, (bx - ax) * c.sign / tl, (bz - az) * c.sign / tl, st.stop?'stop':sigState(st), c.hw * k, st);
+        cb(px, py, pz, -nxv * c.sign, -nzv * c.sign, (bx - ax) * c.sign / tl, (bz - az) * c.sign / tl, st.stop?'stop':sigState(st), c.hw * k, st, oneWay(c.w.r.o));
       }
     }
   }

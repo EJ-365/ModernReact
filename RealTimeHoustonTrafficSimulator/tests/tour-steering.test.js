@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {tourHeading,laneMotion,laneHeading,carDroneShot} from '../src/core/tour-steering.js';
+test('slow lane moves stay below six degrees, stop at rest, and settle',()=>{
+ for(const fps of [10,30,60,120]){
+  let x=0,y=0;
+  for(let i=0;i<fps*12;i++){
+   const speed=i<fps*2?1.01:20;
+   const next=laneMotion(x,3.6,speed,1.2,1/fps);
+   y=laneHeading(y,next-x,speed,1/fps);x=next;
+   assert.ok(Math.abs(y)<Math.PI/30);
+  }
+  assert.equal(x,3.6);assert.ok(Math.abs(y)<.0001);
+  assert.equal(laneMotion(2,0,0,1,1/fps),2);
+ }
+});
+test('straight route remains stable across duplicate and reversed short segments',()=>{
+ const path=[0,10,10,9.8,25].map((z,i)=>({z,x:0,s:[0,10,10,10.2,25.4][i]}));
+ for(let i=0;i<4;i++)assert.equal(tourHeading(path,i,path[i].s,24,0,.08),0);
+ assert.equal(tourHeading(path,2,10,0,1,.1),1);
+});
+test('angle wrap and right-angle bends take the short turn without snapping',()=>{
+ const path=[{x:0,z:10,s:0},{x:0,z:0,s:10},{x:30,z:0,s:40}];
+ let h=-Math.PI+.01;
+ for(let i=0;i<300;i++){
+  const next=tourHeading(path,i<60?0:1,i/6,10,h,1/60);
+  assert.ok(Math.abs(next-h)<.023);h=next;
+ }
+ assert.ok(Math.abs(Math.sin(h)-1)<1e-5);
+ assert.deepEqual(carDroneShot.slice(3,5),[0,0]);
+});

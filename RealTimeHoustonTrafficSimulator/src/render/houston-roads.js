@@ -1,3 +1,4 @@
+import {roadPaint,applyRoadPaint} from './road-paint.js';
 /**
  * Houston road network at true scale from OpenStreetMap (public/data/houston).
  * - Every way is a lane-width ribbon; widths come from OSM lanes/width tags.
@@ -45,7 +46,6 @@ function makeMaterials() {
     g.globalAlpha = 0.13; g.strokeStyle = '#555';
     for (let i = 0; i < 14; i++) { g.beginPath(); g.moveTo(rnd() * w, rnd() * h); g.lineTo(rnd() * w, rnd() * h); g.stroke(); }
   });
-  const dash = canvasTex(4, 64, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 4, 64); g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 16); });
   /* Soft concrete — low-contrast grit (bright speckles caused night “glitter” under city fill) */
   const concrete = canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = '#7a7872'; g.fillRect(0, 0, w, h);
@@ -56,15 +56,11 @@ function makeMaterials() {
     }
     g.fillStyle = 'rgba(40,40,40,0.28)'; g.fillRect(0, h - 6, w, 6);
   });
-  const po = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
   return {
     curb: new THREE.MeshLambertMaterial({map:concrete,color:0xe3dfda}),
     surface: new THREE.MeshLambertMaterial({ map: asphalt, vertexColors: true, emissive: 0x000000, emissiveIntensity: 0 }),
     deck: new THREE.MeshLambertMaterial({ map: concrete, color: 0x8e8c86, side: THREE.DoubleSide }),
     under: new THREE.MeshLambertMaterial({ color: 0x5c5b56, side: THREE.DoubleSide }),
-    lineW: new THREE.MeshBasicMaterial({ color: 0xe6e6e0, ...po }),
-    lineY: new THREE.MeshBasicMaterial({ color: 0xe0b12c, ...po }),
-    dashW: new THREE.MeshBasicMaterial({ color: 0xe6e6e0, alphaMap: dash, alphaTest: 0.5, ...po }),
     pier: new THREE.MeshLambertMaterial({ map: concrete, color: 0x85837d }),
     berm: new THREE.MeshLambertMaterial({ color: 0xb9b4a8, side: THREE.DoubleSide }),
   };
@@ -72,7 +68,7 @@ function makeMaterials() {
 
 /** Accumulates indexed triangle strips for one (chunk, material) bucket. */
 class Bucket {
-  constructor(color) { this.p = []; this.n = []; this.uv = []; this.c = color ? [] : null; this.i = []; }
+  constructor(color) { this.p = []; this.n = []; this.uv = []; this.layout=color?[]:null; this.c = color ? [] : null; this.i = []; }
   get vc() { return this.p.length / 3; }
   vert(x, y, z, nx, ny, nz, u, v, col) {
     this.p.push(x, y, z); this.n.push(nx, ny, nz); this.uv.push(u, v);
@@ -85,6 +81,7 @@ class Bucket {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    if(this.layout)g.setAttribute('roadLayout',new THREE.Float32BufferAttribute(this.layout,3));
     if (this.c) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     g.setIndex(this.vc > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1));
     g.computeBoundingSphere();
@@ -190,7 +187,7 @@ function profile(r, e, H) {
 
 export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/houston/', baseY = 0, offset = 60, eco=false, slice = 12 }) {
   const root = new THREE.Group(); root.name = 'houston-roads'; parent.add(root);
-  const mats = makeMaterials();
+  const mats = makeMaterials();applyRoadPaint(mats.surface);
   const tmpC = new THREE.Color();
   const X = (x) => (x - offset) * k + offset, Z = X;
   const pierGeo = new THREE.BoxGeometry(1, 1, 1); pierGeo.translate(0, 0.5, 0);
@@ -218,7 +215,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
   }
   const paint = new Set();
   const net = [];
-  const PAINT = { curb:1, lineW: 1, lineY: 1, dashW: 1 };
+  const PAINT = { curb:1 };
 
   function emitWay(r, prof, buckets) {
     const cls = CLASS[r.h] || CLASS.residential;
@@ -262,7 +259,9 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
         if (i) bk.quad(b + 2 * (i - 1));
       }
     };
-    strip(buckets('surface'), -hw, hw, 0, 1 / 7, 1 / 7, tmpC);
+    const asphalt=buckets('surface'),[half,count,kind]=roadPaint(r);
+    for(let i=0;i<f.n*2;i++)asphalt.layout.push(half,count,kind);
+    strip(asphalt, -hw, hw, 0, 1 / 7, 1 / 7, tmpC);
     if(!elevated && (r.h==='residential'||r.h==='living_street'||r.h==='unclassified')){
       const lip=buckets('curb');
       for(const side of [-1,1]){
@@ -270,18 +269,6 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
         strip(lip,edge-.15,edge+.15,.065,1/3,1/3);
         wall(lip,edge-side*.15,-.03,.066);
       }
-    }
-    /* one-way carriageways of divided roads often lack lanes= in OSM: infer from the paved width */
-    const lanes = r.l >= 2 ? r.l : (r.o && w >= 6.5 ? Math.max(2, Math.round((w - 1.2) / 3.6)) : r.l), two = !r.o && lanes >= 2 && (r.h !== 'residential'||(w>=8.2&&r.n)) && r.h !== 'living_street';
-    const lw = 0.15;
-    if (cls.edge || elevated || r.o || w >= 9) { strip(buckets('lineW'), hw - 0.55 - lw, hw - 0.55, 0.02, 0, 0); strip(buckets(r.o ? 'lineY' : 'lineW'), -hw + 0.55, -hw + 0.55 + lw, 0.02, 0, 0); }
-    if (two) {
-      strip(buckets('lineY'), -0.195, -0.08, 0.02, 0, 0); strip(buckets('lineY'), 0.08, 0.195, 0.02, 0, 0);
-      const per = Math.max(1, Math.floor(lanes / 2)), laneW = (hw - 0.6) / per;
-      for (let j = 1; j < per; j++) for (const sg of [-1, 1]) { const o = sg * j * laneW; strip(buckets('dashW'), o - 0.07, o + 0.07, 0.02, 0, 1 / 12); }
-    } else if (lanes >= 2 && r.o && r.h!=='living_street') {
-      const laneW = (w - 1.2) / lanes;
-      for (let j = 1; j < lanes; j++) { const o = -hw + 0.6 + j * laneW; strip(buckets('dashW'), o - 0.07, o + 0.07, 0.02, 0, 1 / 12); }
     }
     if (elevated && !isBridge) {
       const dk = buckets('deck'), bm = buckets('berm');
@@ -456,9 +443,9 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
   const indexReady = fetch(base + 'tiles/index.json').then((r) => r.json()).then((d) => { index = d; index.sets = {}; for (const [kk, v] of Object.entries(d.layers)) index.sets[kk] = new Set(v); }).catch(() => null);
   const RADIUS = { minor: eco?5400:7400, local: eco?3450:5100 };
   let busy = false;
-  /** Lane paint only near the camera (it is most of the triangles and sub-pixel far away). */
+  /** Curbs are only needed nearby. Lane paint is part of the road material. */
   function lod(camX, camZ, camDist) {
-    /* Hide lane paint early — at city overview BasicMat dashes become night glitter */
+
     const lim = (camDist < 2800 * k ? 1600 : 0) * k;
     for (const m of paint) {
       const bs = m.geometry.boundingSphere;
