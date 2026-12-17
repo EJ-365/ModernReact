@@ -1,3 +1,4 @@
+import {matchesAddress,streetQuery} from './address-match.js';
 /**
  * Route planner — A→B on Houston OSM roads with traffic-aware ETA + alternate avoiding jams.
  */
@@ -40,8 +41,25 @@ function tubeFor(path, col, op, radScale) {
 export function createRoutePlanner({
   scene, cam, camGoal, geoToWorld, $,
   getTraffic, getRoads, getUserGeo, requestGeo,
-  getCamViews, startTourDrive, geocode = null, suggest = null,
+  getCamViews, startTourDrive, geocode: lookup = null, suggest: online = null, local = () => [],
 }) {
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  async function suggest(q,signal){
+    const hits=local(q);
+    if(hits.length&&!q.includes(','))return hits;
+    const num=q.trim().match(/^(\d+[a-z]?)\s+(.+)/i);
+    const nearby=num?local(num[2]).filter(r=>r.street):[];
+    const found=online?await online(q,signal).catch(e=>{if(signal?.aborted)throw e;return []}):[];
+    if(!num)return found.length?found:hits;
+    return [...found.filter(r=>r.house&&matchesAddress(q,r,true)),...nearby,...found.filter(r=>r.street)];
+  }
+  async function geocode(q){
+    const hits=local(q);
+    if(hits.length && !q.includes(',') && !/^\d/.test(q))return hits;
+    const result=lookup?await lookup(q):[];
+    if(/^\d+[a-z]?\s/i.test(q))return result.filter(r=>matchesAddress(q,r));
+    return result.length?result:hits;
+  }
   const places = [];
   let placeId = 0;
   const state = {
@@ -88,7 +106,7 @@ export function createRoutePlanner({
     const body = Object.entries(groups).map(([g, l]) =>
       '<optgroup label="' + g + '">'
       + l.slice().sort((a, b) => a.n.localeCompare(b.n))
-        .map((p) => '<option value="' + p.id + '">' + p.n + '</option>').join('')
+        .map((p) => '<option value="' + esc(p.id) + '">' + esc(p.n) + '</option>').join('')
       + '</optgroup>').join('');
     const head = '<option value="me">My location (GPS)</option>'
       + '<option value="cam">Map centre (camera)</option>';
@@ -104,7 +122,7 @@ export function createRoutePlanner({
           : (gall ? gall.id : (places.find((p) => /downtown/i.test(p.n)) || places[0] || {}).id || 'cam');
       }
       attachPlaceSearch(sel, {
-        remote: geocode ? (q) => geocode(q).then((list) => list.map((r) => {
+        remote: geocode ? (q,force) => (force?geocode(q):suggest(q)).then((list) => list.map((r) => {
           const id = 'g:' + r.key; if (!places.some((p) => p.id === id)) push('Addresses', r.n, r.x, r.z, id);
           return { id, label: r.n };
         })) : null,
@@ -134,7 +152,8 @@ export function createRoutePlanner({
   /** Snap pin to the real carriageway used for routing — cuts off-road start/end error */
   function snapToRoad(T, pt, label) {
     if (!T || !pt) return pt;
-    const hit = nearestCw(T.carriageways, pt.x, pt.z, 12000, true)
+    const hit = (/^g:/.test(pt.id||'') && nearestCw(T.carriageways,pt.x,pt.z,180,false))
+      || nearestCw(T.carriageways, pt.x, pt.z, 12000, true)
       || nearestCw(T.carriageways, pt.x, pt.z, 28000, false);
     if (!hit) return pt;
     const f = hit.c.f, i = hit.i;
@@ -212,9 +231,9 @@ export function createRoutePlanner({
     camGoal.phi = 0.95;
   }
 
-  async function waitTraffic(ms) {
+  async function waitTraffic(ms,ticket) {
     const t0 = performance.now();
-    while (performance.now() - t0 < (ms || 14000)) {
+    while (ticket===planVersion && performance.now() - t0 < (ms || 14000)) {
       const T = getTraffic && getTraffic();
       if (T && T.carriageways && T.carriageways.length > 40) return T;
       setStatus('Loading Houston roads… your route will plan automatically when they are ready.');
@@ -226,13 +245,13 @@ export function createRoutePlanner({
   /** Stream tiles along the corridor so both ends share one connected graph */
   /* update() is skipped while another tile load is in flight, so await each corridor point (with retries)
      and pin the corridor so the camera's own streaming can't evict the far end before routing */
-  async function preloadCorridor(R, from, to) {
+  async function preloadCorridor(R, from, to,ticket) {
     if (!R || !R.update) return;
     const steps = 6, pts = [];
     for (let i = 0; i <= steps; i++) { const t = i / steps; pts.push([from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t]); }
     if (R.update.setPins) R.update.setPins(pts);
     for (const [x, z] of [pts[0], pts[steps], ...pts.slice(1, steps)]) {
-      for (let k = 0; k < 3; k++) { await R.update(x, z, 0); await new Promise((r) => setTimeout(r, 40)); }
+      for (let k = 0; k < 3; k++) { if(ticket!==planVersion)return; await R.update(x, z, 0); await new Promise((r) => setTimeout(r, 40)); }
     }
   }
 
@@ -265,8 +284,9 @@ export function createRoutePlanner({
       + (jam ? '<div style="margin-top:2px;color:#f5b642">' + esc(jam.replace(/^ · /, '')) + '</div>' : '');
   }
 
+  let planVersion=0;
   async function plan() {
-    if (state.planning) return;
+    const ticket=++planVersion;
     state.planning = true;
     state.useAlt = false;
     const driveBtn = $('routeDrive');
@@ -284,6 +304,7 @@ export function createRoutePlanner({
           setTimeout(fin, 4500);
         });
       }
+      if(ticket!==planVersion)return;
       let from = resolvePoint(fromSel && fromSel.value);
       let to = resolvePoint(toSel && toSel.value);
       if (!from || !to) { setStatus('Pick a From and To place.'); return; }
@@ -293,9 +314,12 @@ export function createRoutePlanner({
       }
       setStatus('Loading roads for ' + from.n + ' → ' + to.n + '…');
       const R = getRoads && getRoads();
-      await preloadCorridor(R, from, to);
+      await preloadCorridor(R, from, to,ticket);
+      if(ticket!==planVersion)return;
       await new Promise((r) => setTimeout(r, 400));
-      const T = await waitTraffic(90000);
+      if(ticket!==planVersion)return;
+      const T = await waitTraffic(90000,ticket);
+      if(ticket!==planVersion)return;
       if (!T || !T.carriageways || T.carriageways.length < 10) {
         setStatus('Roads not ready yet — wait a moment and try again.');
         return;
@@ -338,8 +362,11 @@ export function createRoutePlanner({
       }
       console.log('%cRoute: ' + state.eta.miles.toFixed(1) + ' mi, ~' + Math.round(state.eta.minutes) + ' min'
         + (state.altPath ? ' · alt available' : ''), 'color:#e8a838');
+    } catch(error) {
+      if(ticket===planVersion)setStatus('Could not load this route. Try a nearby starting point.');
+      console.warn('Houston routing',error);
     } finally {
-      state.planning = false;
+      if(ticket===planVersion)state.planning = false;
     }
   }
 
@@ -354,6 +381,10 @@ export function createRoutePlanner({
   }
 
   function clear() {
+    planVersion++;
+    state.planning=false;
+    getRoads?.()?.update?.setPins?.([]);
+    if($('addrList'))$('addrList').replaceChildren();
     clearLine();
     state.path = state.altPath = null;
     state.from = state.to = null;
@@ -388,7 +419,9 @@ export function createRoutePlanner({
     const f = $('routeFrom'), t = $('routeTo');
     if (!f || !t) return;
     const fv = f.value, tv = t.value;
-    if (![...f.options].some((o) => o.value === tv) || ![...t.options].some((o) => o.value === fv)) return;
+    if(!f.selectedOptions.length||!t.selectedOptions.length)return;
+    if(![...f.options].some(o=>o.value===tv))f.add(new Option(t.selectedOptions[0].text,tv));
+    if(![...t.options].some(o=>o.value===fv))t.add(new Option(f.selectedOptions[0].text,fv));
     f.value = tv; t.value = fv;
     f.dispatchEvent(new Event('change', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true }));
     if (state.path) plan();
@@ -419,17 +452,21 @@ export function createRoutePlanner({
     if (fromSel && fromSel.value === id) fromSel.value = 'me';
     if (addrList) addrList.innerHTML = '<div class="sublabel">Planning a route to <b>' + esc(r.n) + '</b>… Press <b>Drive it</b> when it is ready.</div>';
     await plan();
+    if(toSel?.value===id && addrList)addrList.textContent=state.path && state.to?.id===id?'Route ready. Select Drive it to begin.':'';
     const g = $('tourRouteGrp'); if (g && g.scrollIntoView) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
-  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  let revision=0;
   if (addrForm && addrQ && addrList && geocode) {
     addrForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const rev=++revision;
       const q = addrQ.value.trim(); if (q.length < 3) return;
       addrList.innerHTML = '<div class="sublabel">Searching…</div>';
       let list = [];
       try { list = await geocode(q); } catch (err) { list = []; }
-      if (!list.length) { addrList.innerHTML = '<div class="sublabel">No Houston-area match. Add the city or ZIP, e.g. “16623 Red Gully Dr, Sugar Land TX 77498”.</div>'; return; }
+      if(rev!==revision)return;
+      if (!list.length) { addrList.innerHTML = '<div class="sublabel">No Houston-area match. Add the city or ZIP, e.g. “1600 Smith St, Houston TX 77002”.</div>'; return; }
       addrList.innerHTML = '';
       for (const r of list.slice(0, 6)) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.setAttribute('role', 'option');
@@ -444,17 +481,21 @@ export function createRoutePlanner({
     if (suggest) {
       let tmr = 0, ctl = null, sugg = [], hi = -1;
       const pick = async (r) => {
+        const pickRev=++revision;clearTimeout(tmr);ctl?.abort();
         const q = addrQ.value.trim(), num = (q.match(/^\s*(\d+[a-z]?)\b/i) || [])[1];
         addrQ.value = r.n;
         /* typed a house number but the match is the street: ask the geocoders for the exact house */
         if (num && !r.house) {
           addrList.innerHTML = '<div class="sublabel">Finding ' + esc(num) + ' ' + esc(r.n) + '…</div>';
           let L = [];
-          for (const q2 of [r.st && num + ' ' + r.st + ', ' + (r.city ? r.city + ', ' : '') + 'TX' + (r.pc ? ' ' + r.pc : ''), r.st && num + ' ' + r.st + ', TX', num + ' ' + r.n]) {
-            if (!q2) continue; try { L = await geocode(q2); } catch (e) { L = []; } if (L.length) break;
+          try { L=await geocode(streetQuery(q,r)); }catch{}
+          if(pickRev!==revision)return;
+          if(L.length>1){
+            addrQ.value=q;sugg=L.map(r=>({...r,house:true}));hi=-1;paint();return;
           }
           if (L.length) { addrQ.value = L[0].n; return goToAddress(L[0]); }
-          r = { ...r, n: num + ' ' + r.n };
+          addrQ.value=q;addrList.textContent='House number unconfirmed. Add the city and ZIP or choose a nearby intersection.';
+          return;
         }
         goToAddress(r);
       };
@@ -467,22 +508,28 @@ export function createRoutePlanner({
           b.textContent = (r.house ? '\u{1F3E0} ' : r.street ? '\u{1F6E3}\uFE0F ' : '\u{1F4CD} ') + r.n;
           b.addEventListener('mousedown', (e) => e.preventDefault());
           b.addEventListener('click', () => { sugg = []; pick(r); });
+          if(r.street&&/^\d/.test(addrQ.value))b.textContent+=' · verify number';
           addrList.appendChild(b);
         });
       };
       addrQ.addEventListener('input', () => {
+        const rev=++revision; sugg=[]; hi=-1; addrList.replaceChildren();
         clearTimeout(tmr); if (ctl) ctl.abort();
         const q = addrQ.value.trim();
         if (q.length < 3) { sugg = []; hi = -1; addrList.innerHTML = ''; return; }
+        const numbered=q.match(/^\d+[a-z]?\s+(.+)/i);
+        if(numbered){sugg=local(numbered[1]).filter(r=>r.street).slice(0,6);paint();}
         tmr = setTimeout(async () => {
+          if(rev!==revision)return;
           ctl = new AbortController();
-          try { sugg = (await suggest(q, ctl.signal)).slice(0, 6); } catch (e) { if (e && e.name === 'AbortError') return; sugg = []; }
+          try { const next=await suggest(q,ctl.signal); if(rev!==revision)return; sugg=next.slice(0,6); } catch (e) { if (e && e.name === 'AbortError') return; sugg = []; }
           if (addrQ.value.trim() !== q) return;
           hi = -1; paint();
           if (!sugg.length) addrList.innerHTML = '<div class="sublabel">No suggestions yet — keep typing or press Find.</div>';
         }, 280);
       });
       addrQ.addEventListener('keydown', (e) => {
+        if(e.key==='Escape'){revision++;clearTimeout(tmr);ctl?.abort();sugg=[];addrList.replaceChildren();return;}
         if (!sugg.length) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : sugg.length - 1)) % sugg.length; paint(); }
         else if (e.key === 'Enter' && hi >= 0) { e.preventDefault(); const r = sugg[hi]; sugg = []; pick(r); }

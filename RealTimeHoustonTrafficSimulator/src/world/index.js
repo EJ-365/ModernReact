@@ -1,3 +1,4 @@
+const loadCoastline=()=>import('./land.json').then(m=>m.default);
 /**
  * World mode: one globe with every catalog city. Zoom into a city for its OSM 3D core,
  * live weather (Open-Meteo) and live aircraft (airplanes.live / adsb.lol), fly airport to
@@ -356,7 +357,7 @@ function setLoading(on, text, k) {
   if (k != null) ui.load.querySelector('.bar i').style.width = Math.round(k * 100) + '%';
 }
 function selectCity(c, fly) {
-  focusCity = c; renderCard();
+  focusCity = c; cardMin=false; renderCard();
   if (!globe) return; /* city labels exist before the globe has loaded */
   if (mode !== 'globe') { toGlobe(() => selectCity(c, fly)); return; }
   if (c.full) { /* Houston keeps the full simulator */
@@ -379,7 +380,7 @@ async function loadCity(c) {
   /* only show the loading card if the city is still not ready a moment after arrival */
   const lt = setTimeout(() => { showLoad = true; setLoading(true, 'Loading ' + c.name + '…', Math.max(0.1, preK)); }, 350);
   try {
-    const s = await p; pre = null;
+    const s = await p; if(pre?.p===p)pre=null;
     s.resize(canvas.clientWidth, canvas.clientHeight);
     s.setWeather(weather[c.id] || null);
     if (trafficFor === c.id) s.setTraffic(traffic);
@@ -401,7 +402,7 @@ async function enterCity(c, keepPose) {
   disposeCity();
   const my = ++enterGen; let s;
   try { s = await loadCity(c); } catch (e) { if (my === enterGen) { toast('Could not load ' + c.name + ' (' + e.message + ')'); mode = 'globe'; } return; }
-  if (my !== enterGen) { s.dispose(); return; } /* a newer city was picked while this one loaded */
+  if (my !== enterGen || !active) { if(active)s.dispose(); return; } /* a newer city was picked while this one loaded */
   cs = s;
   if (/debug/.test(location.search)) { window._wcs = cs; window._worbit = orbit; }
   city = c; mode = 'city'; cityPois(c);
@@ -490,7 +491,7 @@ async function stepFlight(dt) {
 
 /* ---------- UI ---------- */
 let flyOpen = false, flySel = { dest: null, type: 'b787' };
-let cardMin = (() => { try { return localStorage.getItem('hts-wcard-min') === '1'; } catch { return false; } })();
+let cardMin = (() => { try { return localStorage.getItem('hts-wcard-min') !== '0'; } catch { return true; } })();
 function renderCard() {
   if (!root) return;
   const c = city || focusCity;
@@ -646,7 +647,7 @@ let lastW = 0, lastH = 0;
 function draw(scene, cam, kind) {
   const ac = renderer.autoClear; renderer.setRenderTarget(null); renderer.autoClear = true;
   const fx = window.HTS_FX;
-  try { if (fx && fx.renderScene) fx.renderScene(scene, cam, { kind: kind || 'city' }); else renderer.render(scene, cam); }
+  try { if (kind!=='globe' && fx && fx.renderScene) fx.renderScene(scene, cam, { kind: kind || 'city' }); else renderer.render(scene, cam); }
   catch (e) { renderer.render(scene, cam); }
   renderer.autoClear = ac;
 }
@@ -748,8 +749,8 @@ function placeLabels() {
 export async function preload(opts = {}) {
   if (globe || !opts.renderer) return;
   try {
-    if (!land) { const r = await fetch('/data/world/land.json?r=1', { cache: 'force-cache' }); land = await r.json(); }
-    if (!globe) globe = createGlobe({ catalog: CITIES, land, mobile, maxTex: opts.renderer.capabilities.maxTextureSize });
+    land ??= await loadCoastline();
+    if (!globe) globe = createGlobe({ catalog: CITIES, land, mobile, maxTex: Math.min(2048,opts.renderer.capabilities.maxTextureSize) });
     renderer = opts.renderer; renderer.compile(globe.scene, globe.camera);
   } catch (e) { console.warn('[world] preload', e); }
 }
@@ -760,18 +761,31 @@ export async function openWorld(opts = {}) {
   if (!root) buildDom();
   wireInput();
   try {
-    if (!land) { const r = await fetch('/data/world/land.json?r=1', { cache: 'force-cache' }); land = await r.json(); }
-    if (!globe) globe = createGlobe({ catalog: CITIES, land, mobile, maxTex: renderer.capabilities.maxTextureSize });
-  } catch (e) { console.warn('[world]', e); return; }
+    land ??= await loadCoastline();
+    if (!globe) globe = createGlobe({ catalog: CITIES, land, mobile, maxTex: Math.min(2048,renderer.capabilities.maxTextureSize) });
+  } catch(e){throw e}
   active = true; window.HTS_WORLD_ACTIVE = true;
   root.style.display = 'block'; document.body.classList.add('hts-world');
+  ui.card.classList.remove('wHide');
+  ui.labels.classList.remove('wHide');
+  ui.labels.style.display='';
   lastW = lastH = 0;
   const from = opts.from || { lat: 29.76, lng: -95.37 };
   mode = 'globe'; focusCity = byId.houston;
   /* continue the Houston zoom: start at the height the Houston map stops at and keep climbing */
-  globe.jump(from.lat, from.lng, opts.alt || 70);
-  if (opts.fly) globe.flyTo(from.lat, from.lng, 9000, 2.4);
-  else globe.goal.alt = Math.max(globe.goal.alt, (opts.alt || 70) * 1.6);
+  resize();
+  if(opts.fly){
+    // Fit the complete Earth, including its limb, on both narrow and wide screens.
+    const screen=Math.min(1,globe.camera.aspect);
+    const a=Math.atan(Math.tan(globe.camera.fov*Math.PI/360)*.88*screen);
+    globe.jump(25,-68,6371*(1/Math.sin(a)-1));
+    globe.update(0);
+    draw(globe.scene,globe.camera,'globe');
+    placeLabels();
+  }else{
+    globe.jump(from.lat,from.lng,opts.alt||70);
+    globe.goal.alt=Math.max(globe.goal.alt,(opts.alt||70)*1.6);
+  }
   renderCard(); loadWeather();
   last = performance.now();
   if (opts.cruiseFrom && byId[opts.flyTo]) {
@@ -784,9 +798,11 @@ export async function openWorld(opts = {}) {
 export function close(focus) {
   if (!active) return;
   active = false; window.HTS_WORLD_ACTIVE = false;
+  enterGen++;
+  if(pre){const pending=pre;pre=null;pending.p.then(scene=>{if(scene&&scene!==cs)scene.dispose()}).catch(()=>{})}
   endFlight(); disposeCity();
   root.style.display = 'none'; document.body.classList.remove('hts-world');
-  if (mobile && globe) { globe.dispose(); globe = null; }
+  if (globe) { globe.dispose(); globe = null; renderer.renderLists.dispose(); }
   if (window.HTS_WORLD_RETURN) window.HTS_WORLD_RETURN(focus ? focus.lat : 29.76, focus ? focus.lng : -95.37, focus && focus.zoomIn);
 }
 

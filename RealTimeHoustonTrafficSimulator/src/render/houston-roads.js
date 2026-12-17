@@ -18,7 +18,7 @@ const CLASS = {
   primary: { c: 0x6a6b6c, y: 0.12, edge: 1 }, primary_link: { c: 0x6a6b6c, y: 0.12, edge: 1 },
   secondary: { c: 0x646566, y: 0.09 }, secondary_link: { c: 0x646566, y: 0.09 },
   tertiary: { c: 0x5f6061, y: 0.07 }, tertiary_link: { c: 0x5f6061, y: 0.07 },
-  residential: { c: 0x77787a, y: 0.04 }, unclassified: { c: 0x6e6f70, y: 0.04 }, living_street: { c: 0x7a7b7c, y: 0.04 },
+  residential: { c: 0x696969, y: 0.04 }, unclassified: { c: 0x6e6f70, y: 0.04 }, living_street: { c: 0x7a7b7c, y: 0.04 },
 };
 
 function canvasTex(w, h, draw, repeat) {
@@ -37,7 +37,12 @@ function makeMaterials() {
   const asphalt = canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#b8b8b8'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 9000; i++) { const v = 150 + rnd() * 80 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
-    g.globalAlpha = 0.18; g.strokeStyle = '#555';
+    for(const u of [.125,.375,.625,.875]){
+      const a=g.createLinearGradient(w*u-11,0,w*u+11,0);
+      a.addColorStop(0,'rgba(20,18,15,0)');a.addColorStop(.5,'rgba(20,18,15,.12)');a.addColorStop(1,'rgba(20,18,15,0)');
+      g.fillStyle=a;g.fillRect(w*u-11,0,22,h);
+    }
+    g.globalAlpha = 0.13; g.strokeStyle = '#555';
     for (let i = 0; i < 14; i++) { g.beginPath(); g.moveTo(rnd() * w, rnd() * h); g.lineTo(rnd() * w, rnd() * h); g.stroke(); }
   });
   const dash = canvasTex(4, 64, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 4, 64); g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 16); });
@@ -53,6 +58,7 @@ function makeMaterials() {
   });
   const po = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
   return {
+    curb: new THREE.MeshLambertMaterial({map:concrete,color:0xe3dfda}),
     surface: new THREE.MeshLambertMaterial({ map: asphalt, vertexColors: true, emissive: 0x000000, emissiveIntensity: 0 }),
     deck: new THREE.MeshLambertMaterial({ map: concrete, color: 0x8e8c86, side: THREE.DoubleSide }),
     under: new THREE.MeshLambertMaterial({ color: 0x5c5b56, side: THREE.DoubleSide }),
@@ -118,7 +124,10 @@ function resample(p, step, need) {
 const nodeKey = (x, z) => `${Math.round(x * 0.5)},${Math.round(z * 0.5)}`;
 function wayLen(p) { let L = 0; for (let i = 2; i < p.length; i += 2) L += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return L; }
 function deckH(r) {
-  if (r.y > 0) return r.y * LAYER_H;
+  // OSM layer orders crossings. A neighborhood street over a drain is nearly level.
+  if (/^(residential|living_street|unclassified|service|tertiary)$/.test(r.h))
+    return r.b && r.y>1 ? r.y*LAYER_H : r.b ? .42 : 0;
+  if (r.y > 0 && (r.b||/^(motorway|trunk)/.test(r.h))) return r.y * LAYER_H;
   if (r.b) return /^(motorway|trunk)/.test(r.h) ? 5.5 : 1.6;
   return 0;
 }
@@ -136,6 +145,13 @@ export function solveHeights(roads) {
   ends.forEach((e) => { for (const k of [e.a, e.b]) { deg.set(k, (deg.get(k) || 0) + 1); if (e.d) bridgeNode.add(k); } });
   const pinned = new Set();
   for (const [k, n] of deg) if (n >= 3 && !bridgeNode.has(k)) pinned.add(k);
+  for(const r of roads){
+    if(r.b||/^(motorway|trunk)/.test(r.h))continue;
+    for(let i=2;i<r.p.length-2;i+=2){
+      const key=nodeKey(r.p[i],r.p[i+1]);
+      if(deg.has(key)&&!bridgeNode.has(key))pinned.add(key);
+    }
+  }
   const bump = (k, h) => { if (pinned.has(k)) return false; if (h > (H.get(k) || 0)) { H.set(k, h); return true; } return false; };
   ends.forEach((e) => { if (e.d) { bump(e.a, e.d); bump(e.b, e.d); } });
   for (let it = 0; it < 12; it++) {
@@ -164,6 +180,7 @@ function profile(r, e, H) {
   for (let i = 0; i < n; i++) {
     if (i) s += Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]);
     let y = Math.max(e.d, ha - gA * s, hb - gB * (L - s), 0);
+    if(H && ha>1 && hb>1 && L>0 && L<230)y=Math.max(y,ha+(hb-ha)*s/L);
     if (!H && e.d) { const t = Math.min(s, L - s); y = e.d * Math.min(1, t / Math.max(8, e.d / GRADE)); }
     ys[i] = y;
   }
@@ -171,7 +188,7 @@ function profile(r, e, H) {
   return { p, ys };
 }
 
-export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/houston/', baseY = 0, offset = 60, slice = 18 }) {
+export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/houston/', baseY = 0, offset = 60, eco=false, slice = 12 }) {
   const root = new THREE.Group(); root.name = 'houston-roads'; parent.add(root);
   const mats = makeMaterials();
   const tmpC = new THREE.Color();
@@ -199,9 +216,9 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     }
     return best;
   }
-  const paint = [];
+  const paint = new Set();
   const net = [];
-  const PAINT = { lineW: 1, lineY: 1, dashW: 1 };
+  const PAINT = { curb:1, lineW: 1, lineY: 1, dashW: 1 };
 
   function emitWay(r, prof, buckets) {
     const cls = CLASS[r.h] || CLASS.residential;
@@ -222,7 +239,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     }
     const elevated = ys && ys.some((y) => y > 0.9);
     /* only real OSM bridges stand on piers; approaches sit on earth fill (Houston TxDOT style) */
-    const isBridge = !!(r.b || r.y > 0) && elevated;
+    const isBridge = elevated && !!(r.b || r.y > 0 || (/^(motorway|trunk)/.test(r.h) && ys.some(y=>y>3)));
     const raised = isBridge;
     tmpC.setHex(isBridge ? 0xb2b0a9 : cls.c);
     const yAt = (i) => (baseY + ((ys ? ys[i] : 0) + cls.y) * kv);
@@ -246,15 +263,23 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
       }
     };
     strip(buckets('surface'), -hw, hw, 0, 1 / 7, 1 / 7, tmpC);
+    if(!elevated && (r.h==='residential'||r.h==='living_street'||r.h==='unclassified')){
+      const lip=buckets('curb');
+      for(const side of [-1,1]){
+        const edge=hw*side;
+        strip(lip,edge-.15,edge+.15,.065,1/3,1/3);
+        wall(lip,edge-side*.15,-.03,.066);
+      }
+    }
     /* one-way carriageways of divided roads often lack lanes= in OSM: infer from the paved width */
-    const lanes = r.l >= 2 ? r.l : (r.o && w >= 6.5 ? Math.max(2, Math.round((w - 1.2) / 3.6)) : r.l), two = !r.o && lanes >= 2 && r.h !== 'residential' && r.h !== 'living_street';
+    const lanes = r.l >= 2 ? r.l : (r.o && w >= 6.5 ? Math.max(2, Math.round((w - 1.2) / 3.6)) : r.l), two = !r.o && lanes >= 2 && (r.h !== 'residential'||(w>=8.2&&r.n)) && r.h !== 'living_street';
     const lw = 0.15;
     if (cls.edge || elevated || r.o || w >= 9) { strip(buckets('lineW'), hw - 0.55 - lw, hw - 0.55, 0.02, 0, 0); strip(buckets(r.o ? 'lineY' : 'lineW'), -hw + 0.55, -hw + 0.55 + lw, 0.02, 0, 0); }
     if (two) {
-      strip(buckets('lineY'), -0.22, -0.08, 0.02, 0, 0); strip(buckets('lineY'), 0.08, 0.22, 0.02, 0, 0);
+      strip(buckets('lineY'), -0.195, -0.08, 0.02, 0, 0); strip(buckets('lineY'), 0.08, 0.195, 0.02, 0, 0);
       const per = Math.max(1, Math.floor(lanes / 2)), laneW = (hw - 0.6) / per;
       for (let j = 1; j < per; j++) for (const sg of [-1, 1]) { const o = sg * j * laneW; strip(buckets('dashW'), o - 0.07, o + 0.07, 0.02, 0, 1 / 12); }
-    } else if (lanes >= 2) {
+    } else if (lanes >= 2 && r.o && r.h!=='living_street') {
       const laneW = (w - 1.2) / lanes;
       for (let j = 1; j < lanes; j++) { const o = -hw + 0.6 + j * laneW; strip(buckets('dashW'), o - 0.07, o + 0.07, 0.02, 0, 1 / 12); }
     }
@@ -310,7 +335,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
       mesh.receiveShadow = b.mat === 'surface' || b.mat === 'deck';
       mesh.castShadow = b.mat === 'deck' || b.mat === 'under';
       mesh.matrixAutoUpdate = false; mesh.updateMatrix();
-      if (PAINT[b.mat]) { mesh.userData.paint = true; paint.push(mesh); mesh.visible = false; }
+      if (PAINT[b.mat]) { mesh.userData.paint = true; paint.add(mesh); mesh.visible = false; }
       stats.tris += b.i.length / 3;
       group.add(mesh);
     }
@@ -406,7 +431,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
       const e = heights ? heights.ends[i] : { d: deckH(r) };
       const prof = profile(r, e, heights ? heights.H : null);
       const cx = Math.floor(r.p[0] / CHUNK), cz = Math.floor(r.p[1] / CHUNK);
-      const bk = set.get(cx + ',' + cz); bk.piers = set.piers; bk.major = !!heights; bk.tileNet = tileNet;
+      const bk = set.get(cx + ',' + cz); bk.piers = set.piers; bk.major = !tileNet; bk.tileNet = tileNet;
       emitWay(r, prof, bk);
       if (performance.now() - t0 > budget) {
         const w0 = performance.now(); await new Promise((res) => setTimeout(res, 0)); t0 = performance.now();
@@ -429,17 +454,15 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
   function onTile(fn) { tileListeners.push(fn); for (const [id, ways] of tileNets) fn('add', id, ways); }
   let index = null;
   const indexReady = fetch(base + 'tiles/index.json').then((r) => r.json()).then((d) => { index = d; index.sets = {}; for (const [kk, v] of Object.entries(d.layers)) index.sets[kk] = new Set(v); }).catch(() => null);
-  const RADIUS = { minor: 10000, local: 7200 };
+  const RADIUS = { minor: eco?5400:7400, local: eco?3450:5100 };
   let busy = false;
   /** Lane paint only near the camera (it is most of the triangles and sub-pixel far away). */
   function lod(camX, camZ, camDist) {
     /* Hide lane paint early — at city overview BasicMat dashes become night glitter */
     const lim = (camDist < 2800 * k ? 1600 : 0) * k;
-    for (let i = paint.length - 1; i >= 0; i--) {
-      const m = paint[i];
-      if (!m.parent) { paint.splice(i, 1); continue; }
+    for (const m of paint) {
       const bs = m.geometry.boundingSphere;
-      m.visible = lim > 0 && Math.hypot(bs.center.x - camX, bs.center.z - camZ) < lim + bs.radius;
+      m.visible = lim > 0 && Math.hypot(bs.center.x - camX, bs.center.z - camZ) < lim + bs.radius+(m.visible?120:0);
     }
   }
   /* pinned world points (route corridor): tiles near them are never evicted by camera moves */
@@ -462,21 +485,23 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
         }
         want.sort((a, b) => a[0] - b[0]);
         /* Load more local tiles near the camera so suburb streets get traffic sooner */
-        for (const [, key] of want.slice(0, layer === 'local' ? 7 : 3)) {
+        for (const [, key] of want.slice(0, eco?2:3)) {
           const g = new THREE.Group(); tiles.set(layer + key, { g, layer, key });
           root.add(g);
           const d = await fetch(base + 'tiles/' + layer + '/' + key + '.json').then((x) => x.json()).catch(() => null);
           const tnet = [];
-          if (d) await build(d.roads, null, g, tnet);
+          if(!d){tiles.delete(layer+key);root.remove(g);continue;}
+          const heights=d.roads.some(r=>r.b||r.y>0)?solveHeights(d.roads):null;
+          await build(d.roads, heights, g, tnet);
           if (tiles.has(layer + key)) { tileNets.set(layer + key, tnet); for (const fn of tileListeners) fn('add', layer + key, tnet); }
           stats.tiles++;
         }
         for (const [id, t] of tiles) {
           if (t.layer !== layer) continue;
           const [ax, az] = t.key.split('_').map(Number);
-          if (Math.hypot((ax + 0.5) * T - mx, (az + 0.5) * T - mz) > R * 1.6 + T
-            && !pins.some(([px, pz]) => Math.hypot((ax + 0.5) * T - ((px - offset) / k + offset), (az + 0.5) * T - ((pz - offset) / k + offset)) < R * 1.2 + T)) {
-            t.g.traverse((o) => { if (o.geometry && o.geometry !== pierGeo) o.geometry.dispose(); });
+          if (Math.hypot((ax + 0.5) * T - mx, (az + 0.5) * T - mz) > R + T*1.04
+            && !pins.some(([px, pz]) => Math.hypot((ax + 0.5) * T - ((px - offset) / k + offset), (az + 0.5) * T - ((pz - offset) / k + offset)) < R + T*.85)) {
+            t.g.traverse((o) => { paint.delete(o); if(o.isInstancedMesh)o.dispose(); if (o.geometry && o.geometry !== pierGeo) o.geometry.dispose(); });
             root.remove(t.g); tiles.delete(id);
             if (tileNets.delete(id)) for (const fn of tileListeners) fn('drop', id);
           }

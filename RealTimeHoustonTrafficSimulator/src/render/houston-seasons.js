@@ -5,7 +5,7 @@ import * as THREE from 'three';
    red-orange, pecan and cedar elm yellow. Colour starts mid-November, peaks early-to-mid December, the leaves drop through
    January. St. Augustine lawns go dormant tan after the first freezes (Jan–Feb), green up in March, and parch a little
    in the August–September heat. Snow only appears when the live weather code reports it (Houston gets snow every few years). */
-const DECID = 0.34;
+const DECID = 0.28;
 const SNOW = new Set([71, 73, 75, 77, 85, 86]);
 
 function dayOfYearChicago(d = new Date()) {
@@ -18,7 +18,7 @@ const ramp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
 
 export function houstonSeason(doy, wcode) {
   /* fall colour: Nov 10 (314) → peak Dec 1–20 (335–354) → leaves gone by ~Jan 25 (25) */
-  const d = doy < 60 ? doy + 365 : doy;
+  const d = doy < 76 ? doy + 365 : doy;
   const fall = d >= 314 ? Math.min(ramp(d, 314, 335), 1 - ramp(d, 362, 390)) : 0;
   const bare = d >= 354 ? Math.min(ramp(d, 354, 380), 1 - ramp(d, 410, 430)) : 0; /* Dec 20 → Feb 15–Mar 5 */
   const dormant = d >= 345 ? Math.min(ramp(d, 345, 375), 1 - ramp(d, 420, 440)) : 0; /* lawns tan Jan–Feb */
@@ -57,8 +57,8 @@ varying float vSeasH; uniform float uFall, uBare, uSpring, uSnow;`)
   if (vSeasH < ${DECID.toFixed(2)}) {
     float k = vSeasH / ${DECID.toFixed(2)};
     vec3 fc = k < 0.3 ? vec3(0.72, 0.2, 0.1) : k < 0.55 ? vec3(0.66, 0.33, 0.12) : k < 0.8 ? vec3(0.82, 0.6, 0.16) : vec3(0.55, 0.38, 0.2);
-    diffuseColor.rgb = mix(diffuseColor.rgb, fc * (0.55 + lum * 1.6), uFall);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.3, 0.24) * (0.6 + lum), uBare * 0.85);
+    diffuseColor.rgb = mix(diffuseColor.rgb, fc * (0.55 + lum * 1.6), uFall*.38);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.3, 0.24) * (0.6 + lum), uBare * 0.56);
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.02, 1.12, 0.86), uSpring);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.98), uSnow * 0.45);

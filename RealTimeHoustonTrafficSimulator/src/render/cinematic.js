@@ -117,7 +117,7 @@ export function createCinematic(opts) {
   const shadowRes = _win ? 1024 : (isAus ? 3072 : 2048);
   sun.shadow.mapSize.set(shadowRes, shadowRes);
   sun.shadow.bias = reversedZ ? -0.0003 : -0.00015;
-  sun.shadow.normalBias = 2.0;
+  sun.shadow.normalBias = .28;
   sun.shadow.radius = isAus ? 3.8 : 2.5;
   sun.shadow.camera.near = 20;
   sun.shadow.camera.far = isAus ? 4200 : 3500;
@@ -292,7 +292,7 @@ export function createCinematic(opts) {
       /* day: only the sun, glints and the brightest whites bloom. night: every lamp, window and headlight glows.
          rain at night: wider, softer halos like light through a wet windshield */
       bloomPass.threshold = lerp(1.35, 0.72, n) - w * 0.1 * n;
-      bloomPass.strength = lerp(0.2, 0.58, n) + w * 0.16 * n + g * 0.04;
+      bloomPass.strength = lerp(0.055, 0.19, n) + w * 0.085 * n + g * 0.04;
       bloomPass.radius = lerp(0.35, 0.52, n) + w * 0.14;
     }
     if (gradePass) {
@@ -344,13 +344,13 @@ export function createCinematic(opts) {
 
     if (shadowsOn) {
       /* cover what the camera actually sees in oblique views, so there is no hard lit/unlit rectangle */
-      const ext = Math.max(320, Math.min(isAus ? 1600 : 1400, radius * (isAus ? 0.85 : 0.8)));
+      const ext = Math.max(145, Math.min(isAus ? 1600 : 1400, radius * (isAus ? 0.85 : 0.8)));
       const sc = sun.shadow.camera;
       sc.left = -ext;
       sc.right = ext;
       sc.top = ext;
       sc.bottom = -ext;
-      sc.far = Math.max(1200, radius * 2.2);
+      sc.far = Math.max(3500, sun.position.distanceTo(sun.target.position)+ext*2+500);
       sc.updateProjectionMatrix();
       const moved = Math.hypot(tx - _shTx, tz - _shTz) > 55 || Math.abs(radius - _shR) > 90;
       const now = performance.now();

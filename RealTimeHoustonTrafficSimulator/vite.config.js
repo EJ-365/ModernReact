@@ -73,11 +73,6 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api\/openmeteo/, ""),
         },
-        "/api/photon": {
-          target: "https://photon.komoot.io",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/photon/, ""),
-        },
         "/api/census": {
           target: "https://geocoding.geo.census.gov",
           changeOrigin: true,

@@ -45,12 +45,36 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
   const poolTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
     const g = x.createRadialGradient(32, 32, 1, 32, 32, 31);
-    g.addColorStop(0, 'rgba(255,220,160,0.85)'); g.addColorStop(0.3, 'rgba(255,200,120,0.35)'); g.addColorStop(0.65, 'rgba(255,190,110,0.1)'); g.addColorStop(1, 'rgba(255,190,110,0)');
+    g.addColorStop(0, 'rgba(255,236,205,0.85)'); g.addColorStop(0.3, 'rgba(255,224,178,0.35)'); g.addColorStop(0.65, 'rgba(255,211,161,0.1)'); g.addColorStop(1, 'rgba(255,211,161,0)');
     x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
   })();
   const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0, blending: THREE.NormalBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 });
   /* pools sit just above every road deck (max 0.17) — at +0.08 they z-fought the asphalt and flickered */
   const poolGeo = new THREE.PlaneGeometry(1, 1); poolGeo.rotateX(-Math.PI / 2);
+  // Real positions, one halo batch per cell. Point size follows viewing
+  // distance, with a small luminous core and a much dimmer scattering skirt.
+  const halos=new THREE.ShaderMaterial({
+    uniforms:{intensity:{value:0}},transparent:true,depthWrite:false,
+    blending:THREE.AdditiveBlending,
+    vertexShader:`
+      attribute vec3 lampColor;
+      varying vec3 vLamp;
+      void main(){
+        vec4 eye=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*eye;
+        float d=max(1.,-eye.z);
+        gl_PointSize=clamp(2300./d+3.,2.,58.);
+        vLamp=lampColor*(1.-smoothstep(1200.,5300.,d));
+      }`,
+    fragmentShader:`
+      uniform float intensity;
+      varying vec3 vLamp;
+      void main(){
+        float r=length(gl_PointCoord*2.-1.);
+        float strength=(exp(-r*r*95.)*1.9+.22*exp(-r*r*8.)+.04*exp(-r*r*3.))*(1.-smoothstep(.78,1.,r));
+        gl_FragColor=vec4(vLamp,intensity*strength);
+      }`
+  });
   const KINDS = [
     { h: 12, arm: 1 },
     { h: 13, arm: 2 },
@@ -73,7 +97,7 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
   }
   function build(c) {
     const g = new THREE.Group(), d = new THREE.Object3D();
-    const pools = [];
+    const pools = [],points=[],colors=[];
     c.items.forEach((list, ki) => {
       if (!list.length) return;
       const K = KINDS[ki];
@@ -81,14 +105,24 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
       list.forEach(([x, y, z, yaw, r], i) => {
         d.position.set(x, y, z); d.rotation.set(0, yaw, 0); d.scale.set(1, 1, 1); d.updateMatrix();
         pm.setMatrixAt(i, d.matrix); hm.setMatrixAt(i, d.matrix);
-        for (const sd of K.arm === 2 ? [1, -1] : K.arm ? [1] : [0]) pools.push([x + Math.sin(yaw) * sd * 2.55, y, z + Math.cos(yaw) * sd * 2.55, r]);
+        for (const sd of K.arm === 2 ? [1, -1] : K.arm ? [1] : [0]) pools.push([x + Math.sin(yaw) * sd * 2.55, y, z + Math.cos(yaw) * sd * 2.55, r, K.h]);
       });
       pm.computeBoundingSphere(); hm.computeBoundingSphere();
       g.add(pm, hm);
     });
     const lp = new THREE.InstancedMesh(poolGeo, poolMat, pools.length);
-    pools.forEach(([x, y, z, r], i) => { d.position.set(x, y + 0.24, z); d.rotation.set(0, 0, 0); d.scale.set(r, 1, r); d.updateMatrix(); lp.setMatrixAt(i, d.matrix); });
+    pools.forEach(([x, y, z, r], i) => { d.position.set(x, y + 0.24, z); d.rotation.set(0, 0, 0); d.scale.set(r*2.7, 1, r*2.7); d.updateMatrix(); lp.setMatrixAt(i, d.matrix); });
     lp.computeBoundingSphere(); lp.renderOrder = 2; g.add(lp);
+    for(const [x,y,z,r,h] of pools){
+      points.push(x,y+h-.32,z);
+      if(h<10&&Math.sin(x+z)>.1)colors.push(1,.66,.32);
+      else colors.push(1,.92,.77);
+    }
+    const fogGeo=new THREE.BufferGeometry();
+    fogGeo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+    fogGeo.setAttribute('lampColor',new THREE.Float32BufferAttribute(colors,3));
+    const halo=new THREE.Points(fogGeo,halos);halo.renderOrder=5;
+    halo.visible=night>.1;g.add(halo);g.userData.halo=halo;
     g.userData.pool = lp;
     c.g = g; root.add(g);
   }
@@ -171,7 +205,7 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
     return stats;
   });
   let lastX = 1e9, lastZ = 1e9, night = 0, wasNight = false;
-  const day = new THREE.Color(0x8a8f94), warm = new THREE.Color(0xffe0a8);
+  const day = new THREE.Color(0x8a8f94), warm = new THREE.Color(0xfff0d2);
   function update(nightF, camPos, camR) {
     night = nightF;
     const r = camR != null ? camR : 0;
@@ -180,7 +214,8 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
     const onNight = nightF > 0.12;
     headMat.color.copy(day).lerp(warm, onNight ? Math.min(1, nightF * 1.5) : 0);
     headMat.opacity = onNight ? (0.65 + nightF * 0.35) * zoomFade : 0.9;
-    poolMat.opacity = onNight ? nightF * 0.42 * zoomFade : 0;
+    halos.uniforms.intensity.value=nightF*(.66+.34*zoomFade);
+    poolMat.opacity = onNight ? nightF * 0.23 * zoomFade : 0;
     const far = r > 4800;
     root.visible = !far;
     if (far || !camPos) return;
@@ -197,13 +232,13 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
         if (near && !c.g) build(c);
         if (c.g && !near && Math.hypot(c.x - camPos.x, c.z - camPos.z) > cellR * 1.8 + CELL) {
           /* free far cells' instance buffers (rebuilt cheaply on return) so long drives do not pile up GPU memory */
-          root.remove(c.g); c.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); c.g = null;
+          root.remove(c.g); c.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if(o.isPoints)o.geometry.dispose(); }); c.g = null;
         }
         if (c.g) {
           c.g.visible = near;
           if (near) {
             v++;
-            c.g.userData.pool.visible = onNight && zoomFade > 0.08;
+            c.g.userData.halo.visible=onNight;c.g.userData.pool.visible = onNight && zoomFade > 0.08;
           }
         }
       }
@@ -214,7 +249,7 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
   const RES = /^(residential|unclassified|living_street|tertiary|tertiary_link|secondary|secondary_link)$/;
   function dropCell(ck) {
     const cc = cells.get(ck); if (!cc) return;
-    if (cc.g) { root.remove(cc.g); cc.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); cc.g = null; }
+    if (cc.g) { root.remove(cc.g); cc.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if(o.isPoints)o.geometry.dispose(); }); cc.g = null; }
     if (!cc.items.some((l) => l.length)) cells.delete(ck);
   }
   function removeTile(tag) {
@@ -258,10 +293,10 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
     }
     for (const ck of touched) {
       const cc = cells.get(ck);
-      if (cc && cc.g) { root.remove(cc.g); cc.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); cc.g = null; }
+      if (cc && cc.g) { root.remove(cc.g); cc.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if(o.isPoints)o.geometry.dispose(); }); cc.g = null; }
     }
     if (touched.size) root.userData._built = false;
     stats.cells = cells.size;
   }
-  return { root, ready, update, stats, addWays, removeTile };
+  return { root, ready, update, stats, onPave, addWays, removeTile };
 }

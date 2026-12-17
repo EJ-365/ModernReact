@@ -1,4 +1,4 @@
-const CACHE = "hts-shell-v271";
+const CACHE = "hts-shell-utilities-1";
 const PRECACHE = [
   "/",
   "/index.html",
@@ -45,6 +45,17 @@ self.addEventListener("fetch", (event) => {
     url.pathname.endsWith(".html") ||
     url.pathname.endsWith(".css");
 
+  // Vite content hashes change with each revision. Avoid repeat downloads.
+  if (/^\/assets\/[^/]+-[\w-]{8}\.(js|css|woff2)$/.test(url.pathname)) {
+    event.respondWith(caches.open(CACHE).then(async cache=>{
+      const cached=await cache.match(req);
+      if(cached)return cached;
+      const res=await fetch(req);
+      if(res.ok)await cache.put(req,res.clone()).catch(()=>{});
+      return res;
+    }));
+    return;
+  }
   if (isAppShell) {
     event.respondWith(
       fetch(req)

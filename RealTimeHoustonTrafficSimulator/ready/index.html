@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Houston Traffic Simulator</title>
+<meta name="description" content="Explore Houston’s streets, fly over the bayous and follow aircraft in the Houston Traffic Simulator by Ejay Gabriel.">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080f17;color:#faf9f6;font-family:Arial,Helvetica,sans-serif}a{color:inherit;text-decoration:none}a:hover{color:#ffbd74}a:focus-visible{outline:3px solid #ffa64d;outline-offset:6px}
+main{position:relative;isolation:isolate;min-height:100svh;display:flex;flex-direction:column;padding:0 6vw}
+main:before,main:after{content:"";position:absolute;inset:0;z-index:-1}
+main:before{background:url('/img/hts-close.webp') center 60%/cover}
+main:after{background:linear-gradient(0deg,#060e16 0%,#060e16b0 15%,transparent 50%,#06102160 80%,#061021a6),linear-gradient(90deg,#050d19f5,#071220aa 36%,#07122008 80%)}
+header,nav,footer,.row,.action,.link{display:flex;align-items:center}header,footer,.link{justify-content:space-between}header{height:88px;border-bottom:1px solid #ffffff30}
+nav{gap:30px;font-size:14px}
+time,.label,small{font:600 11px/1.5 'Courier New',monospace;letter-spacing:1.7px;text-transform:uppercase}
+time{color:#ffd79d}.label{color:#ffbe79;display:flex;gap:12px;align-items:center}.label:before{content:"";width:28px;height:2px;background:#ffaa51}
+article{flex:1;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:64px 0}
+h1{font-size:clamp(66px,9.2vw,154px);letter-spacing:-.085em;line-height:.99;margin:20px 0 16px;font-weight:700}h1 span{color:#ffa651}
+p{font-size:clamp(16px,1.38vw,21px);line-height:1.5;color:#e4e8ed;max-width:440px;margin:0 0 32px;text-wrap:balance}
+.row{gap:26px;flex-wrap:wrap}.action{background:#ffae5a;color:#151413;font-weight:700;gap:26px;border-radius:9px;padding:17px 22px;font-size:16px}.action:hover{background:#ffc17d;color:#090d14}.arrow{font-size:21px;line-height:1}
+.lite{font-size:14px;border-bottom:1px solid #a5a9ae;padding:7px 0}
+.links{display:grid;grid-template-columns:1fr 1fr;border-block:1px solid #ffffff40;gap:0}
+.link{padding:23px 3vw 23px 0;gap:16px}.link+.link{border-left:1px solid #ffffff35;padding-left:3vw;padding-right:0}
+.link svg{width:34px;flex:none;color:#ffb568}.link div{flex:1}.link b{font-size:18px}.link span{display:block;font-size:14px;color:#c0c9d3;margin-top:6px;line-height:1.4}
+footer{color:#a9b5c2;gap:16px;padding:22px 0;font-size:12px}footer a{text-decoration:underline}small{font-size:10px}
+@media(max-width:700px){nav a{display:none}header{height:70px}time{font-size:10px;letter-spacing:.6px}article{padding:75px 0}h1{font-size:17vw}p{max-width:310px}.links{grid-template-columns:1fr}.link,.link+.link{padding:16px 0;border-left:none}.link+.link{border-top:1px solid #ffffff35}.link span{font-size:12px}.row{gap:16px}.action{gap:13px;padding:15px}main:before{background-position:58% center}.link b{font-size:16px}footer{font-size:11px}footer small{display:none}}
+html{scroll-behavior:smooth}body{overflow-y:auto}header{gap:10px}.down{display:flex;align-items:center;justify-content:center;color:#ffc788;font:600 11px monospace;letter-spacing:1.9px;text-transform:uppercase;padding:23px 0;gap:12px}
+.more{padding:0 6vw;background:linear-gradient(#060e16,#101c28 28%,#0a141f 62%,#080f17)}
+section{max-width:1440px;margin:auto;padding:clamp(58px,7vw,118px) 0;border-top:1px solid #ffffff21}
+h2{font-size:clamp(36px,4.5vw,76px);line-height:1.04;letter-spacing:-.055em;margin:18px 0 38px;text-wrap:balance}h3{margin:12px 0;font-size:23px;letter-spacing:-.03em}
+.more p{color:#bcc9d6;font-size:16px;line-height:1.6;margin:0;max-width:60ch;text-wrap:pretty}
+figure{margin:0;position:relative}figure img{width:100%;height:100%;object-fit:cover;display:block}
+.hx-gallery,.grid,.split{display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr))}.hx-gallery{grid-template-columns:1.85fr 1fr}.hx-wide{grid-row:span 2}.hx-gallery figure{overflow:hidden;border-radius:12px;min-height:0}.hx-gallery img{position:absolute;inset:0}.hx-gallery figure:not(.hx-wide){aspect-ratio:1.78}.hx-gallery figcaption{position:absolute;bottom:0;width:100%;background:linear-gradient(transparent,#020810ed);padding:50px 20px 16px;font-size:14px}
+.grid{grid-template-columns:repeat(3,1fr);gap:36px}.item{border-top:1px solid #516073;padding-top:20px}.item small{color:#ffb86f}
+.artist-grid{display:flex;gap:20px;overflow-x:auto;padding:0 0 24px;scroll-snap-type:x proximity;scrollbar-color:#cb935b #203142}
+.artist-card{flex:0 0 clamp(150px,16vw,260px);scroll-snap-align:start}.artist-card img{height:auto;aspect-ratio:1;border-radius:12px}.artist-card h3{font-size:18px;margin-bottom:5px}.artist-card p{font-size:13px}
+.split{align-items:center;gap:6vw}.split img{width:100%;border-radius:12px;aspect-ratio:1.2;object-fit:cover}.split h2{margin-bottom:26px}.split h3{font-size:19px;margin:24px 0 5px}
+dl{margin:0}dl div{display:flex;justify-content:space-between;gap:15px;padding:14px 0;border-bottom:1px solid #ffffff24;font-size:14px}dd{text-align:right;color:#bcc9d6;margin:0}
+details{border-top:1px solid #ffffff30}summary{cursor:pointer;padding:21px 0;font-size:20px;list-style:none}summary:after{content:"+";color:#ffba72;float:right}details[open] summary:after{content:"−"}details p{padding-bottom:24px}
+.end{background:linear-gradient(90deg,#05101beb,#09152755),url('/img/hts-sky-noon.webp') center 60%/cover;padding:7vw 6vw}.end a{width:fit-content}footer{padding:24px 6vw}
+@media(max-width:850px){.grid{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}.split img{aspect-ratio:1.8}.hx-gallery{grid-template-columns:1fr 1fr;gap:10px}.hx-wide{grid-column:span 2;aspect-ratio:1.78}.hx-gallery figcaption{font-size:12px;padding:25px 10px 8px}}
+@media(max-width:700px){nav{gap:14px;font-size:13px}nav a:nth-child(1),nav a:nth-child(2),nav a:nth-child(4){display:inline}.grid{grid-template-columns:1fr;gap:24px}.end{padding:56px 6vw}.hx-gallery{display:block}.hx-gallery figure{margin-bottom:12px}.more p{font-size:15px}}
+@media(max-width:360px){nav a:nth-child(2){display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+h1{font-size:clamp(54px,6.7vw,118px);letter-spacing:-.067em}
+main:before{filter:brightness(1.28) saturate(1.35)}img[src*="hts-night"]{filter:brightness(2.35)}img[src*="hts-sky"]{filter:saturate(1.08)}img[src*="hts-day"]{filter:saturate(1.08)}
+#artists{overflow:hidden}
+.radio-head,.deck{display:flex;align-items:center;gap:10px}
+.radio-head{justify-content:space-between;flex-wrap:wrap;margin:16px 0 32px}
+.radio-head h2{margin:0}
+.deck button,.dismiss{width:46px;height:46px;border:1px solid #53606d;border-radius:50%;background:#162231;color:white;font-size:21px;cursor:pointer;display:grid;place-items:center}
+.deck button:hover,.dismiss:hover,.deck button:focus-visible{background:#ffb566;color:#0b121c;border-color:#ffb566}
+.deck #auto{font-size:15px}
+#position{font:14px monospace;margin-right:10px;color:#ffd09c}
+.artist-grid{gap:16px;scrollbar-width:none;padding:0;scroll-snap-type:x mandatory}
+.artist-grid::-webkit-scrollbar{display:none}
+.artist-card{flex:0 0 calc((100% - 48px)/4);overflow:hidden;aspect-ratio:4/5;border-radius:16px;background:#172837}
+.artist-card img{height:100%;border-radius:0}
+.artist-card figcaption{position:absolute;bottom:0;width:100%;padding:40% 7% 8%;background:linear-gradient(transparent,#020912c7 58%,#030a12fa)}
+.artist-card h3{font-size:clamp(20px,1.9vw,34px);margin:0 0 5px}
+.artist-card p{font-size:14px;color:#ffcf98;line-height:1.4}
+.radio-line{height:3px;background:#ffffff1a;margin-top:24px}
+#progress{height:100%;background:#ffb363;transform-origin:left}
+.hx-shot{cursor:zoom-in}.hx-shot:focus-visible{outline:2px solid #ffb363;outline-offset:4px}
+dialog{padding:0;background:#080f17;color:white;border:none;width:min(94vw,145vh);border-radius:14px}
+dialog::backdrop{background:#02060bee}dialog img{display:block;width:100%;max-height:80vh;object-fit:contain}
+dialog div{display:flex;align-items:center;justify-content:space-between;padding:8px 14px}
+@media(max-width:950px){.artist-card{flex-basis:calc((100% - 32px)/3)}}
+@media(max-width:700px){h1{font-size:11vw}nav a:nth-child(4){display:inline}.artist-card{flex-basis:67%}.radio-head{gap:22px;margin-bottom:18px}.artist-card figcaption{padding-bottom:24px}.deck button{width:44px;height:44px}}
+ .filters{display:flex;gap:10px;margin:0 0 20px}.filters button{cursor:pointer;background:transparent;border:1px solid #577083;color:#dae7ee;padding:9px 18px;border-radius:30px;font:inherit;font-size:14px}.filters button[aria-pressed=true]{background:#efb271;color:#07111c;border-color:#efb271}.credits{font-size:13px;color:#aec1ce;line-height:1.8;margin-top:20px}.credits a,.item a{text-decoration:underline;text-underline-offset:3px}.credits summary{cursor:pointer}.artist-card img{object-fit:cover;object-position:50% 20%}
+</style></head>
+<body><main><header>
+<nav><a href="#inside">Inside</a><a href="#features">Features</a><a href="#how">How to play</a><a href="#artists">Radio</a><a href="#faq">FAQ</a><a href="/about.html">About</a></nav><time id="clock">Houston, TX</time></header>
+<article><div class="label">Texas &nbsp; / &nbsp; Interactive 3D city</div>
+<h1>Houston<br>Traffic Simulator<span>.</span></h1>
+<p>Drive the freeways, follow live flights or take off from Bush Intercontinental and explore the world.</p>
+<div class="row"><a class="action" href="/app.html">Enter Houston <span class="arrow">→</span></a><a class="lite" href="/app.html?eco=1&amp;fx=off">Launch Lite</a></div>
+</article>
+<div class="links">
+<a class="link" href="/app.html?world=1"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="16" cy="16" r="14"/><ellipse cx="16" cy="16" rx="6" ry="14"/><path d="M2 16H30M5 8Q16 12 27 8M5 24Q16 20 27 24"/></svg><div><b>World map</b><span>58 cities, with full detail in Houston</span></div><b>↗</b></a>
+<a class="link" href="/app.html?air=1"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 18L14 12V6Q16 -2 18 6V12L29 18V21L18 18V25L22 28V30L16 29L10 30V28L14 25V18L3 21Z" transform="rotate(35 16 16)"/></svg><div><b>Houston airspace</b><span>Follow a plane from the live flight board</span></div><b>↗</b></a>
+</div>
+<a class="down" href="#inside">Explore below <span class="arrow">↓</span></a></main>
+<div class="more">
+<section id="inside"><div class="label">Inside the simulator</div><h2>Houston from above</h2><div class="hx-gallery">
+        <figure class="hx-shot hx-wide"><img src="/img/hts-day-bayou.webp" alt="Simulator: aerial view of downtown Houston by day with Buffalo Bayou and the freeways" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Downtown and Buffalo Bayou</figcaption></figure>
+        <figure class="hx-shot"><img src="/img/hts-sky-noon.webp" alt="Simulator: downtown Houston skyline" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Downtown skyline</figcaption></figure>
+        <figure class="hx-shot"><img src="/img/hts-night.webp" alt="Simulator: downtown Houston at night with lit office windows" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Downtown after dark</figcaption></figure>
+      </div></section>
+<section id="features"><div class="label">Features</div><h2>On the road and in the air</h2><div class="grid"><div class="item"><small>01 / Traffic</small><h3>Follow the freeway rush</h3><p>Watch cars and METRO buses cross Houston. Yellow school buses join them during the school term. The traffic panel shows measured speeds where fresh reports are available.</p></div><div class="item"><small>02 / Routes</small><h3>Plan a drive</h3><p>Search for a destination, choose a starting point and follow your route through the city.</p></div><div class="item"><small>03 / Flight</small><h3>Take off from Houston</h3><p>Fly over the bayous or choose a destination on the globe. Houston has the most detail of the 58 cities.</p></div><div class="item"><small>04 / Live aircraft</small><h3>Watch an arrival</h3><p>Select a plane or flight card to follow its path and see its reported speed, altitude and heading.</p></div><div class="item"><small>05 / Weather</small><h3>See the sky change</h3><p>Watch daylight fade over downtown. Live mode uses Houston time and available weather reports.</p></div><div class="item"><small>06 / Photo mode</small><h3>Frame your own view</h3><p>Press P to hide the controls and capture a clear view of the skyline. Press it again to bring them back.</p></div><div class="item"><small>07 / Houston radio</small><h3>Tune in across town</h3><p>Try rock on 94.5 The Buzz, soft hits on Sunny 99.1 or Christian music on KSBJ 89.3. Use the arrows to switch stations.</p></div>
+<div class="item"><small>08 / Spotify</small><h3>Today’s Top Hits</h3><p>Choose All or Pop and open Spotify for Today’s Top Hits. Switch genres to change playlists. Some tracks may play as previews.</p></div>
+<div class="item"><small>09 / Tour music</small><h3>Pick a soundtrack</h3><p>Choose Gospel for a drive with CeCe Winans and Kirk Franklin, or <a href="#artists">browse featured artists</a> to find your next song.</p></div></div></section>
+<section id="how" class="split"><img loading="lazy" src="/img/hts-night.webp" alt="Houston skyline at night"><div><div class="label">How to play</div><h2>Your first trip</h2>
+<h3>1. Choose your view</h3><p>Open Houston or choose Lite for a slower computer.</p>
+<h3>2. Find a place</h3><p>Search for a landmark or drag the map to explore. Scroll or pinch to zoom.</p>
+<h3>3. Start a tour</h3><p>Pick a car or plane. To travel beyond Houston, open the globe and select a city.</p></div></section>
+<section id="artists" aria-label="Featured artists" aria-roledescription="carousel"><div class="label">Tour Houston radio</div><div class="radio-head"><h2>Featured artists</h2>
+<div class="deck"><span id="position"></span><button id="prev" aria-label="Previous artist">←</button><button id="auto" aria-label="Pause rotation">Ⅱ︎</button><button id="next" aria-label="Next artist">→</button></div></div>
+<div class="filters" role="group" aria-label="Filter featured artists"><button aria-pressed="true">All artists</button><button aria-pressed="false">Gospel</button></div><div class="artist-grid" tabindex="0" aria-label="Radio artists and songs"><figure class="artist-card"><img src="/img/artists/davido.jpg" alt="Davido" loading="lazy" decoding="async"><figcaption><h3>Davido</h3><p>UNAVAILABLE · Yaya</p></figcaption></figure>
+<figure class="artist-card" data-gospel><img src="/img/artists/CeCe_Winans.webp" loading="lazy" decoding="async" alt="CeCe Winans"><figcaption><h3>CeCe Winans</h3><p>Believe For It</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/asake.png" alt="Asake" loading="lazy"><figcaption><h3>Asake</h3><p>Active · WHY LOVE</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/burna-boy.jpg" alt="Burna Boy" loading="lazy" decoding="async"><figcaption><h3>Burna Boy</h3><p>Big 7 · Tested, Approved &amp; Trusted</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/Adele.webp" loading="lazy" decoding="async" alt="Adele"><figcaption><h3>Adele</h3><p>Skyfall</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/tems.jpg" alt="Tems" loading="lazy" decoding="async"><figcaption><h3>Tems</h3><p>Free Mind · Raindance</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/ed-sheeran.jpg" alt="Ed Sheeran" loading="lazy" decoding="async"><figcaption><h3>Ed Sheeran</h3><p>Pop · Shivers · Bad Habits</p></figcaption></figure>
+<figure class="artist-card" data-gospel><img src="/img/artists/Kirk_Franklin.webp" loading="lazy" decoding="async" alt="Kirk Franklin"><figcaption><h3>Kirk Franklin</h3><p>Imagine Me</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/coldplay.jpg" alt="Coldplay" loading="lazy" decoding="async"><figcaption><h3>Coldplay</h3><p>Rock · Viva La Vida</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/ayra-starr.jpg" alt="Ayra Starr" loading="lazy"><figcaption><h3>Ayra Starr</h3><p>Treasure</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/Alicia_Keys.webp" loading="lazy" decoding="async" alt="Alicia Keys"><figcaption><h3>Alicia Keys</h3><p>No One</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/kygo.jpg" alt="Kygo" loading="lazy" decoding="async"><figcaption><h3>Kygo</h3><p>EDM · It Ain't Me</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/billie-eilish.jpg" alt="Billie Eilish" loading="lazy" decoding="async"><figcaption><h3>Billie Eilish</h3><p>Alternative · What Was I Made For?</p></figcaption></figure>
+<figure class="artist-card" data-gospel><img src="/img/artists/Marvin_Sapp.webp" loading="lazy" decoding="async" alt="Marvin Sapp"><figcaption><h3>Marvin Sapp</h3><p>Never Would Have Made It</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/imagine-dragons.jpg" alt="Imagine Dragons" loading="lazy" decoding="async"><figcaption><h3>Imagine Dragons</h3><p>Alternative rock · Believer</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/dua-lipa.jpg" alt="Dua Lipa" loading="lazy" decoding="async"><figcaption><h3>Dua Lipa</h3><p>Pop · New Rules</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/Bruno_Mars.webp" loading="lazy" decoding="async" alt="Bruno Mars"><figcaption><h3>Bruno Mars</h3><p>Leave the Door Open</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/wizkid.jpg" alt="Wizkid" loading="lazy"><figcaption><h3>Wizkid</h3><p>Kese (Dance)</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/avicii.jpg" alt="Avicii" loading="lazy" decoding="async"><figcaption><h3>Avicii</h3><p>EDM · The Nights</p></figcaption></figure>
+<figure class="artist-card" data-gospel><img src="/img/artists/Lauren_Daigle.webp" loading="lazy" decoding="async" alt="Lauren Daigle"><figcaption><h3>Lauren Daigle</h3><p>You Say</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/onerepublic.jpg" alt="OneRepublic" loading="lazy" decoding="async"><figcaption><h3>OneRepublic</h3><p>Pop rock · Counting Stars</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/ludovico-einaudi.jpg" alt="Ludovico Einaudi" loading="lazy" decoding="async"><figcaption><h3>Ludovico Einaudi</h3><p>Experience · Divenire</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/The_Weeknd.webp" loading="lazy" decoding="async" alt="The Weeknd"><figcaption><h3>The Weeknd</h3><p>Blinding Lights</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/christina-perri.jpg" alt="Christina Perri" loading="lazy" decoding="async"><figcaption><h3>Christina Perri</h3><p>A Thousand Years</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/victor-ad.jpg" alt="Victor AD" loading="lazy"><figcaption><h3>Victor AD</h3><p>Wetin We Gain</p></figcaption></figure>
+<figure class="artist-card" data-gospel><img src="/img/artists/Tauren_Wells.webp" loading="lazy" decoding="async" alt="Tauren Wells"><figcaption><h3>Tauren Wells</h3><p>Hills and Valleys</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/vance-joy.webp" alt="Vance Joy" loading="lazy" decoding="async"><figcaption><h3>Vance Joy</h3><p>Riptide</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/lord-huron.jpg" alt="Lord Huron" loading="lazy" decoding="async"><figcaption><h3>Lord Huron</h3><p>The Night We Met</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/Taylor_Swift.webp" loading="lazy" decoding="async" alt="Taylor Swift"><figcaption><h3>Taylor Swift</h3><p>Bad Blood</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/the-xx.jpg" alt="The xx" loading="lazy" decoding="async"><figcaption><h3>The xx</h3><p>Intro</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/sam-smith.jpg" alt="Sam Smith" loading="lazy" decoding="async"><figcaption><h3>Sam Smith</h3><p>Fire On Fire</p></figcaption></figure>
+<figure class="artist-card" data-gospel><img src="/img/artists/Phil_Wickham.webp" loading="lazy" decoding="async" alt="Phil Wickham"><figcaption><h3>Phil Wickham</h3><p>Battle Belongs</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/halsey.jpg" alt="Halsey" loading="lazy" decoding="async"><figcaption><h3>Halsey</h3><p>Without Me · Eastside</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/khalid.jpg" alt="Khalid" loading="lazy" decoding="async"><figcaption><h3>Khalid</h3><p>Better · Eastside</p></figcaption></figure>
+<figure class="artist-card" data-gospel><img src="/img/artists/Chris_Tomlin.webp" loading="lazy" decoding="async" alt="Chris Tomlin"><figcaption><h3>Chris Tomlin</h3><p>Good Good Father</p></figcaption></figure>
+<figure class="artist-card"><img src="/img/artists/jaymes-young.jpg" alt="Jaymes Young" loading="lazy" decoding="async"><figcaption><h3>Jaymes Young</h3><p>Happiest Year · Infinity</p></figcaption></figure></div><div class="radio-line"><div id="progress"></div></div><details class="credits"><summary>New portrait credits</summary>Wikimedia Commons · Resized for display and framed to fit the cards.<div><a href="https://commons.wikimedia.org/wiki/File:Cece_Winans_%28cropped%29.jpg">CeCe Winans</a> · Pastorflex · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a></div><div><a href="https://commons.wikimedia.org/wiki/File:Adele_2016.jpg">Adele</a> · Marc E. · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></div><div><a href="https://commons.wikimedia.org/wiki/File:Kirk_Franklin_at_JoyFest_%2717_%28cropped%29.jpg">Kirk Franklin</a> · CL Holly · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></div><div><a href="https://commons.wikimedia.org/wiki/File:Alicia_Keys_%282025%29.jpg">Alicia Keys</a> · PhilipRomanoPhoto · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div><div><a href="https://commons.wikimedia.org/wiki/File:Marvin_Sapp%2C_2013_%288450663637%29_CROPPED.jpg">Marvin Sapp</a> · SPCBCGriots · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></div><div><a href="https://commons.wikimedia.org/wiki/File:BrunoMars24KMagicWorldTourLive_%28cropped%29.jpg">Bruno Mars</a> · slgckgc · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div><div><a href="https://commons.wikimedia.org/wiki/File:Lauren_Daigle_%40_The_Novo_05_11_2023_%2853048053550%29.jpg">Lauren Daigle</a> · Justin Higuchi · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></div><div><a href="https://commons.wikimedia.org/wiki/File:The_Weeknd_Portrait_by_Brian_Ziff.jpg">The Weeknd</a> · Brian Ziff · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></div><div><a href="https://commons.wikimedia.org/wiki/File:TaurenWells2025.png">Tauren Wells</a> · Forward City Church · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div><div><a href="https://commons.wikimedia.org/wiki/File:Taylor_Swift_at_the_2023_MTV_Video_Music_Awards_%283%29.png">Taylor Swift</a> · iHeartRadioCA · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></div><div><a href="https://commons.wikimedia.org/wiki/File:Phil_Wickham_by_Gage_Skidmore.jpg">Phil Wickham</a> · Gage Skidmore · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div><div><a href="https://commons.wikimedia.org/wiki/File:030422_ChrisTomlin_08_2156.jpg">Chris Tomlin</a> · Charliehooks · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></div></details></section>
+<section class="split" id="live"><div><div class="label">Data sources</div><h2>Behind the map</h2><p>Street layouts and building footprints come from map data. The simulator fills in some houses and vegetation and animates individual vehicles.</p></div><dl class="live-dl">
+        <div><dt>Houston traffic</dt><dd>TranStar</dd></div>
+        <div><dt>Roads &amp; buildings</dt><dd>OpenStreetMap</dd></div>
+        <div><dt>World globe</dt><dd>Natural Earth, Sentinel-2 cloudless (EOX)</dd></div>
+        <div><dt>Weather</dt><dd>Open-Meteo</dd></div>
+        <div><dt>Aircraft</dt><dd>ADS-B · adsb.lol, adsb.fi, AvioADSB</dd></div>
+        <div><dt>Alerts</dt><dd>NWS</dd></div>
+        <div><dt>Headlines</dt><dd>Google News RSS</dd></div>
+        <div><dt>Photos</dt><dd>Carol M. Highsmith, Library of Congress</dd></div>
+      </dl></section>
+<section id="faq"><div class="label">FAQ</div><h2>Quick answers</h2>
+<details><summary>Do I need an account?</summary><p>No. You can open the simulator in a browser with WebGL 2 support.</p></details>
+<details><summary>Is all the traffic live?</summary><p>Houston TranStar provides freeway reports where available. Individual cars and buses are simulated. The panel labels modeled speeds when current readings are unavailable.</p></details>
+<details><summary>How does flight tracking work?</summary><p>Aircraft positions come from ADS-B reports. Movement between reports and some airport matches are estimated. Live coverage depends on the feeds.</p></details>
+<details><summary>What if the map runs slowly?</summary><p>Choose <a class="lite" href="/app.html?eco=1&amp;fx=off">Launch Lite</a> to reduce graphics work. You can still drive, fly and explore the globe.</p></details>
+</section></div><div class="end"><h2>Ready to explore?</h2><a class="action" href="/app.html">Enter Houston <span class="arrow">→</span></a></div><footer><div>Built by Ejay Gabriel &nbsp; · &nbsp; <a href="/about.html">About</a></div><small>29.7604° N &nbsp; 95.3698° W</small><a href="/docs/index.html">Simulator guide</a></footer>
+<dialog id="viewer"><img alt=""><div><span></span><button class="dismiss" aria-label="Close screenshot">×</button></div></dialog>
+<script>
+const one=q=>document.querySelector(q), viewer=one('#viewer');
+for(const fig of document.querySelectorAll('.hx-shot')){
+ fig.tabIndex=0;fig.setAttribute('role','button');fig.setAttribute('aria-label','Enlarge '+fig.textContent);
+ fig.onclick=()=>{const img=one('#viewer img');img.src=fig.querySelector('img').src;img.alt=fig.querySelector('img').alt;one('#viewer span').textContent=fig.textContent;viewer.showModal()};
+ fig.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();fig.click()}};
+}
+one('.dismiss').onclick=()=>viewer.close();viewer.onclick=e=>{if(e.target===viewer)viewer.close()};
+const rail=one('.artist-grid'),auto=one('#auto'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
+let playing=!reduced.matches, visible=false,timer;
+const step=()=>rail.children[1].offsetLeft-rail.children[0].offsetLeft;
+function showPosition(){
+ const first=Math.round(rail.scrollLeft/step());
+ one('#position').textContent=String(first+1).padStart(2,'0')+' / '+rail.children.length;
+ one('#progress').style.transform='scaleX('+((rail.scrollLeft+rail.clientWidth)/rail.scrollWidth)+')';
+}
+function rotate(dir){
+ const max=rail.scrollWidth-rail.clientWidth;
+ const target=dir>0&&rail.scrollLeft>=max-2?0:dir<0&&rail.scrollLeft<2?max:(Math.round(rail.scrollLeft/step())+dir)*step();
+ rail.scrollTo({left:target,behavior:reduced.matches?'instant':'smooth'});
+}
+function schedule(){
+ clearInterval(timer);auto.textContent=playing?'Ⅱ︎':'▶︎';auto.setAttribute('aria-label',playing?'Pause rotation':'Start rotation');
+ if(playing&&visible&&!document.hidden&&!rail.matches(':hover'))timer=setInterval(()=>rotate(1),5000);
+}
+function pause(){playing=false;schedule()}
+one('#prev').onclick=()=>{pause();rotate(-1)};one('#next').onclick=()=>{pause();rotate(1)};
+auto.onclick=()=>{playing=!playing;schedule()};
+const artistsList=Array.from(rail.children),filters=document.querySelectorAll('.filters button');
+filters.forEach((btn,i)=>btn.onclick=()=>{
+ pause();
+ filters.forEach(b=>b.setAttribute('aria-pressed',String(btn===b)));
+ rail.replaceChildren(...artistsList.filter(card=>!i||card.hasAttribute('data-gospel')));
+ rail.scrollLeft=0;
+ showPosition();
+});
+rail.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();pause();rotate(e.key==='ArrowLeft'?-1:1)}};
+rail.onpointerdown=rail.onfocus=rail.onwheel=pause;
+rail.onmouseenter=rail.onmouseleave=schedule;rail.onscroll=showPosition;
+new ResizeObserver(showPosition).observe(rail);
+new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;schedule()}).observe(rail);
+document.addEventListener('visibilitychange',schedule);schedule();showPosition();
+
+const fmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+function tick(){document.getElementById('clock').textContent='Houston · '+fmt.format(new Date())}
+tick();setInterval(tick,15000);
+const params=new URLSearchParams(location.search);if(params.has('eco'))for(const a of document.links)if(a.pathname==='/app.html'){const u=new URL(a.href);u.searchParams.set('eco','1');u.searchParams.set('fx','off');a.href=u.href}
+</script></body></html>

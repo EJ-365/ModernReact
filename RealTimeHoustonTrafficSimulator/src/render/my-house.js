@@ -40,7 +40,7 @@ export function createMyHouse({ parent, x, z, yaw = 0, y = 0.25 }) {
   for (let i = 1; i < 4; i++) box(5.0, 0.04, 0.12, M(0xd7d5cf), -2.7, i * 0.57, 5.86);
   box(5.6, 0.06, 7.0, conc, -2.7, -0.2, 9.3);
   /* front door + small porch, walk to the drive */
-  box(1.0, 2.1, 0.1, M(0x6b4a34), 1.4, 0, 3.66);
+  box(1.0, 2.1, 0.1, M(0x16525c), 1.4, 0, 3.66);
   box(2.2, 0.12, 1.4, conc, 1.4, -0.12, 4.3);
   box(1.0, 0.05, 3.6, conc, 1.4, -0.2, 6.6);
   /* windows: two upstairs front, one downstairs right, side windows */
@@ -56,7 +56,53 @@ export function createMyHouse({ parent, x, z, yaw = 0, y = 0.25 }) {
   for (const [r, px, py, pz] of [[3.4, 7.6, 6.0, 7.6], [2.6, 5.8, 5.4, 6.8], [2.5, 9.2, 5.2, 8.4]]) {
     const c = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), M(0x3a5a2a)); c.scale.y = 0.8; c.position.set(px, py, pz); c.castShadow = true; g.add(c);
   }
+  const copper=M(0xae6237),gold=new THREE.MeshBasicMaterial({color:0xffc440});
+  box(3.3,.14,1.8,copper,1.4,2.62,4.42);
+  for(const px of [.02,2.78]){
+    box(.16,2.62,.16,trim,px,0,5.1);
+    box(.36,.6,.36,brick,px,0,5.1);
+    box(.21,.28,.18,gold,px,1.9,5.22);
+  }
+  // Window casings, porch steps, sidelights and low clipped boxwoods.
+  const bronze=M(0x463829),teal=M(0x123e46);
+  for(const [cx,cy,w,h,z] of [[.8,4.45,1.2,1.3,3.48],[3.8,4.45,1.2,1.3,3.48],[4.3,1.5,1.4,1.2,3.74]]){
+    for(let i=-1;i<=1;i++){
+      box(.046,h,.05,trim,cx+i*w/2,cy-h/2,z);
+      box(w+.07,.046,.05,trim,cx,cy+i*h/2,z);
+    }
+    for(const side of [-1,1])box(.23,h,.08,teal,cx+side*(w/2+.18),cy-h/2,z-.04);
+  }
+  for(let i=0;i<7;i++)box(7.03,.027,.046,trim,2.3,3.28+i*.36,3.415);
+  for(let i=0;i<4;i++){
+    box(.82,.32,.04,glass,-4.5+i*1.2,1.79,5.91);
+    box(.04,.32,.055,trim,-4.5+i*1.2,1.79,5.94);
+  }
+  for(const side of [-1,1])box(.13,2.23,.14,trim,1.4+side*.57,0,3.76);
+  box(.13,.14,.14,gold,1.72,.91,3.8);
+  box(1.24,.11,.14,trim,1.4,2.14,3.76);
+  for(let i=0;i<13;i++)box(.03,.035,1.8,bronze,-.13+i*.255,2.76,4.42);
+  for(let j=0;j<8;j++){
+    const bush=new THREE.Mesh(new THREE.IcosahedronGeometry(.57,1),M(j%2?0x416531:0x567137));
+    bush.position.set(3.18+(j%4)*.81,.36,4.52+Math.floor(j/4)*.84);
+    bush.scale.y=.84;bush.castShadow=true;g.add(bush);
+  }
+  for(let i=0;i<6;i++)box(.95,.09,.49,conc,1.4,-.12,5.33+i*.55);
+  const star=new THREE.Shape();
+  for(let i=0;i<10;i++){
+    const t=i*Math.PI/5,r=i%2?.4:.91;
+    star[i?'lineTo':'moveTo'](Math.sin(t)*r,Math.cos(t)*r);
+  }
+  star.closePath();
+  const token=new THREE.Mesh(new THREE.ExtrudeGeometry(star,{depth:.13,bevelThickness:.035,bevelSize:.03,bevelSegments:2}),gold);
+  token.position.set(1.4,3.8,5.4);token.visible=false;g.add(token);
   return {
+    start(){token.visible=true},
+    claim(cam,canvas,e){
+      if(!token.visible||!g.visible)return false;
+      const rect=canvas.getBoundingClientRect(),p=token.getWorldPosition(new THREE.Vector3()).project(cam);
+      if(Math.abs(p.z)>1||Math.hypot(e.clientX-rect.left-(p.x+1)*rect.width/2,e.clientY-rect.top-(1-p.y)*rect.height/2)>32)return false;
+      token.visible=false;return true;
+    },
     group: g,
     update(camX, camZ, nightF) {
       g.visible = Math.hypot(camX - x, camZ - z) < 3000;

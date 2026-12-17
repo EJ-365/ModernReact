@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const M = {
+  blue:new THREE.MeshStandardMaterial({color:0x005596}),
+  red:new THREE.MeshStandardMaterial({color:0xd52d3c}),
   glass: new THREE.MeshStandardMaterial({ color: 0x18222c, metalness: 0.6, roughness: 0.12 }),
   dark: new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.8 }),
   chrome: new THREE.MeshStandardMaterial({ color: 0xc4c9ce, metalness: 0.5, roughness: 0.32 }),
@@ -17,7 +19,7 @@ const M = {
 };
 
 function bx(list, w, h, l, x, y, z, r = 0) {
-  const g = (r > 0 ? new RoundedBoxGeometry(w, h, l, 2, r) : new THREE.BoxGeometry(w, h, l)).toNonIndexed();
+  const g = r > 0 ? new RoundedBoxGeometry(w,h,l,2,r) : new THREE.BoxGeometry(w,h,l).toNonIndexed();
   g.deleteAttribute('uv'); g.translate(x, y, z); list.push(g);
 }
 function cyl(list, r, len, x, y, z, axis = 'x', seg = 14) {
@@ -43,7 +45,7 @@ function lamps(P, w, y, zf, zr, hy = 0.22) {
 }
 
 function busParts() {
-  const P = { paint: [], glass: [], dark: [], chrome: [], tyre: [], rim: [], white: [], head: [], tail: [], amber: [] };
+  const P = { blue:[],red:[],paint: [], glass: [], dark: [], chrome: [], tyre: [], rim: [], white: [], head: [], tail: [], amber: [] };
   const L = 12.5, W = 2.6, H = 3.2, z0 = L / 2;
   bx(P.paint, W, H - 0.45, L - 0.1, 0, 0.45 + (H - 0.45) / 2, 0, 0.16);
   bx(P.white, W - 0.3, 0.12, L - 1.4, 0, H + 0.04, -0.2);
@@ -57,7 +59,20 @@ function busParts() {
   bx(P.glass, 0.05, 2.1, 1.1, -(W / 2 + 0.015), 1.6, z0 - 1.0);
   bx(P.glass, 0.05, 2.1, 1.2, -(W / 2 + 0.015), 1.6, -0.6);
   bx(P.glass, W - 0.16, 1.55, 0.06, 0, 2.0, z0 - 0.02);
-  bx(P.amber, 1.8, 0.26, 0.05, 0, 2.95, z0 + 0.01);
+  bx(P.dark,2.23,.34,.06,0,2.95,z0);
+  ['10001011111011111011110001110','11011010000000100010001010001','10101011110000100011110010001','10001010000000100010100010001','10001011111000100010011001110'].forEach((row,i)=>{
+    for(let j=0;j<row.length;j++)if(row[j]==='1')bx(P.amber,.048,.034,.02,(j-14)*.061,3.04-i*.045,z0+.04);
+  });
+  for(const s of [-1,1]){
+    for(const [z,l] of (s===1?[[0,12]]:[[-3.6,4.7],[1.97,3.8],[5.93,.32]])){
+      bx(P.blue,.04,.33,l,s*1.31,1.29,z);
+      bx(P.red,.04,.13,l,s*1.31,1.58,z);
+    }
+    bx(P.blue,.04,.14,11.9,s*1.31,2.91,0);
+    bx(P.chrome,.055,.68,.06,s*.72,1.04,z0+.17);
+  }
+  for(let i=0;i<3;i++)bx(P.chrome,1.55,.046,.06,0,.79+i*.24,z0+.2);
+  for(let i=0;i<7;i++)bx(P.dark,1.22,.035,.08,0,H+.36,-2.9+i*.22);
   bx(P.glass, W - 0.5, 0.7, 0.05, 0, 2.4, -z0 + 0.02);
   bx(P.dark, W + 0.04, 0.32, 0.25, 0, 0.6, z0);
   bx(P.dark, W + 0.04, 0.32, 0.25, 0, 0.6, -z0);
@@ -130,7 +145,35 @@ function semiParts() {
   return P;
 }
 
-const BUILDERS = { bus: busParts, box: boxParts, semi: semiParts };
+function schoolParts(){
+  const P={paint:[],glass:[],dark:[],chrome:[],tyre:[],rim:[],white:[],head:[],tail:[],amber:[],red:[]};
+  bx(P.paint,2.54,2.63,10.56,0,1.86,-.90,.16);
+  bx(P.white,2.38,.11,10.32,0,3.18,-.9,.05);
+  bx(P.paint,2.28,1.07,1.86,0,1.04,5.26,.19);
+  bx(P.dark,1.15,.77,.05,0,1.03,6.20);
+  for(let i=0;i<5;i++)bx(P.chrome,1.04,.04,.04,0,.77+i*.13,6.24);
+  bx(P.glass,2.3,.96,.06,0,2.19,4.39);
+  bx(P.glass,1.82,.84,.05,0,2.18,-6.19);
+  for(const end of [-6.22,6.22])bx(P.dark,2.57,.26,.14,0,.48,end);
+  for(const end of [-6.2,4.40]){
+    bx(P.dark,1.24,.26,.045,0,2.95,end);
+    for(const side of [-1,1]){
+      bx(P.red,.18,.17,.06,side*1.05,2.95,end);
+      bx(P.amber,.17,.17,.06,side*.80,2.95,end);
+    }
+  }
+  for(const side of [-1,1]){
+    for(let j=0;j<11;j++)bx(P.glass,.044,.83,.76,side*1.276,2.23,-5.61+j*.906);
+    for(const y of [.83,1.43,1.73,2.73])bx(P.dark,.05,.075,10.38,side*1.28,y,-.9);
+    bx(P.dark,.18,.41,.22,side*1.46,2.22,4.48);
+    bx(P.chrome,.35,.045,.05,side*1.32,2.42,4.45);
+  }
+  for(const z of [2.85,3.36])bx(P.glass,.055,1.85,.43,-1.31,1.61,z);
+  axle(P,5,.51,1.14,false);axle(P,-3.29,.51,1.14,true);
+  lamps(P,2.35,1.17,6.21,-6.23);
+  return P;
+}
+const BUILDERS = { school:schoolParts,bus: busParts, box: boxParts, semi: semiParts };
 const cache = {};
 function geos(id) {
   if (!cache[id]) {

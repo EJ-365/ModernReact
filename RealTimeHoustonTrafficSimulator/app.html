@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Houston Traffic Simulator · 3D Live · Ejay Gabriel</title>
 <meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard predictions. Created by Ejay Gabriel.">
+<link rel="preload" href="/data/roads-boot.js" as="script">
+<link rel="preload" href="/data/roads-corridors.js" as="script">
 <meta name="author" content="Ejay Gabriel">
 <meta name="theme-color" content="#0c0a08">
 <script>if(/[?&]peek=1(?:&|$)/.test(location.search))document.documentElement.classList.add('hts-peek');</script>
@@ -15,7 +17,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;900&family=Overpass+Mono:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;900&family=Overpass+Mono:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
   :root{
     --sign-green:#c45e1a;
@@ -325,11 +327,6 @@
   .brow{display:grid;grid-template-columns:68px 1fr auto;gap:10px;align-items:center;padding:10px 11px;
     background:#16120e;border:1px solid rgba(224,122,46,.18);border-radius:10px}
   .brow.blive{cursor:pointer}.brow.blive:hover{border-color:rgba(127,214,160,.55)}
-  .brow{position:relative;border-left:3px solid #4a3a2a}.brow.bph-climb,.brow.bph-takeoff{border-left-color:#6cb8ff}.brow.bph-land{border-left-color:#ffb400}.brow.bph-cruise{border-left-color:#7fd6a0}
-  .brow .bst{display:block;width:max-content;margin-top:4px;padding:1px 6px;border-radius:6px;font-size:8.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;background:rgba(127,214,160,.14);color:#9fe3b8}
-  .brow.bph-climb .bst,.brow.bph-takeoff .bst{background:rgba(108,184,255,.15);color:#9ccfff}.brow.bph-land .bst{background:rgba(255,180,0,.15);color:#ffcc55}
-  .brow .bst.bdl{background:rgba(255,150,60,.16);color:#ffb070}.brow .bst.bcx{background:rgba(255,80,80,.16);color:#ff8a8a}
-  .brow .bprog{position:absolute;left:11px;right:11px;bottom:4px;height:2px;border-radius:2px;background:rgba(255,255,255,.07);overflow:hidden}.brow .bprog i{display:block;height:100%;background:linear-gradient(90deg,#e07a2e,#7fd6a0)}
   .brow .bcs{font-family:'Overpass Mono',monospace;font-size:11px;font-weight:800}
   .brow .brt{font-size:11px;font-weight:700;color:var(--cream)}
   .brow .bmeta{font-size:9.5px;color:#8a7a6a;margin-top:2px;line-height:1.35}
@@ -726,7 +723,7 @@
     color:#dfe5ea;background:#0d1014d9;border:1px solid #333b45;border-radius:6px;padding:3px 6px;white-space:nowrap;letter-spacing:.04em;pointer-events:none}
   #loading{position:fixed;inset:0;z-index:30;background:radial-gradient(ellipse 70% 45% at 50% 66%,rgba(224,122,46,.32),rgba(224,122,46,0) 70%),linear-gradient(180deg,#0b0807 0%,#140c08 55%,#24140b 100%);
     display:flex;align-items:center;justify-content:center;
-    padding:0;transition:opacity .55s ease;pointer-events:none}
+    padding:0;transition:opacity .21s ease;pointer-events:none}
   #loading .lstage{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;
     justify-content:center;gap:14px;width:min(780px,88vw);margin:0 auto}
   #loading .lcopy{display:flex;flex-direction:column;align-items:center;gap:10px;padding:0;
@@ -860,7 +857,7 @@
     #mTabs button.on{background:#2a1e14;border-color:rgba(224,122,46,.45);color:var(--amber)}
     #panel .grp{display:none;margin-bottom:14px}
     body.m-tab-go #tourLocGrp,
-    body.m-tab-go #tourRouteGrp{display:block}
+    body.m-tab-go #addrGrp,body.m-tab-go #tourRouteGrp{display:block}
     body.m-tab-live #tourFlightGrp,
     body.m-tab-live #tourBoardGrp{display:block}
     body.m-tab-more #tourTimeGrp,
@@ -949,6 +946,7 @@
   body.photo-mode #photoHint.dim{opacity:.18}
   body.photo-mode #photoHint:hover{opacity:1}
   #photoHint button{font:600 12px/1 system-ui,sans-serif;padding:6px 10px;border-radius:999px;border:1px solid rgba(232,168,56,.5);background:rgba(232,168,56,.16);color:#f3d9a8;cursor:pointer}
+  #stillSize{background:#15181b;color:white;border:1px solid #695136;border-radius:6px;padding:5px;width:auto} @media(max-width:700px){#photoHint small,#photoHint span{display:none}}
   #photoHint small{opacity:.6;font-weight:500}
   #photoHint.saved{box-shadow:0 0 0 2px #7fd6a0}
 </style>
@@ -986,7 +984,18 @@
   html.hts-peek #loading .lsub{display:none}
   html.hts-peek #scene{cursor:default}
 </style>
-</head>
+<style>
+#worldWrap[hidden],body.photo-mode #worldWrap,body:has(#loading) #worldWrap{display:none!important}
+#worldWrap,#ambWrap,#tollWrap{width:42px;height:42px}
+@media(max-width:760px){#worldWrap,#ambWrap,#tollWrap{right:calc(14px + env(safe-area-inset-right))!important}}
+#worldBtn{padding:0;box-sizing:border-box}
+#worldBtn svg{pointer-events:none}
+body.hts-world #scene{display:block!important;opacity:1!important;visibility:visible!important;filter:none!important}
+body.hts-world #wRoot{z-index:100;overflow:hidden}
+body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
+#leftCol,#panel,#flights,#aptBoard{overscroll-behavior:contain}
+@media(prefers-reduced-motion:no-preference){#leftCol,#panel,#flights,#aptBoard{scroll-behavior:smooth}}
+</style></head>
 <body>
 <canvas id="scene"></canvas>
 <div id="vignette"></div>
@@ -996,7 +1005,7 @@
 <div id="leftCol">
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
-  <div class="sub">Live conditions <span id="vtag">v10.144.3</span></div>
+  <div class="sub">Live conditions <span id="vtag">v10.143.4</span></div>
   <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
@@ -1005,7 +1014,7 @@
       <div id="wxIcon"></div>
       <div>
         <div style="display:flex;align-items:baseline;gap:8px">
-          <div id="wxTemp">--°</div><div id="wxDesc">—</div>
+          <div id="wxTemp">--°</div><div id="wxDesc">—</div><div id="weatherSource" style="color:#cbc5bc;font:11px system-ui">Checking weather…</div>
         </div>
         <div id="wxFeels">feels like --°</div>
       </div>
@@ -1058,13 +1067,13 @@
     <div class="gl"><b style="color:var(--jam)">Jam</b><span>&lt;15 mph</span></div>
   </div>
   <div id="hotRow"><span class="hotLbl">Heaviest now</span><b id="hotTxt">—</b></div>
-  <div id="legendHint">Orange / red rings = heavy &amp; jammed hotspots</div>
+  <div id="legendHint">Yellow ring · slow traffic &nbsp; Red ring · traffic jam</div>
   <div id="stats">
     <div class="stat" title="Simulated vehicles drawn right now around the map centre: cars, trucks, buses, motorcycles, bikes and METRORail trains. It rises and falls as you pan and zoom, and is capped by your device's draw budget (1,700 on Windows, 2,800 elsewhere), so it is not a citywide total."><div class="v" id="stVeh">0</div><div class="k">Vehicles in view</div></div>
     <div class="stat"><div class="v" id="stMph">—</div><div class="k" id="stMphK">Avg mph</div></div>
     <div class="stat"><div class="v" id="stCong">—</div><div class="k" id="stTrafficK">Congestion</div></div>
   </div>
-  <div id="trafficSrcLine">Feed · waiting…</div>
+  <details hidden style="margin:9px 0;color:#dfd5c5;font-size:12px"><summary id="reportCount" style="cursor:pointer"></summary><div id="routeReports" style="max-height:215px;overflow:auto"></div></details><div id="trafficSrcLine">Feed · waiting…</div>
 </div>
 
 <section id="localNews" aria-labelledby="localNewsTitle">
@@ -1107,7 +1116,7 @@
   </div>
   <div class="grp" id="tourLocGrp">
     <label>Fly to district</label>
-    <input type="search" id="locSearch" placeholder="Search places or a street address…" autocomplete="off" aria-label="Search districts" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(224,122,46,.28);background:#1a1410;color:#f3ebe0;font:inherit">
+    <input type="search" id="locSearch" placeholder="Search districts and places…" autocomplete="off" aria-label="Search districts" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(224,122,46,.28);background:#1a1410;color:#f3ebe0;font:inherit">
     <select id="locSelect">
       <option value="city" selected>Full metro view</option>
       <optgroup label="Inner loop">
@@ -1237,6 +1246,19 @@
     </select>
   </div>
   <div class="grp" id="addrGrp">
+    <div id="photoControls" style="margin-bottom:14px">
+      <label style="display:flex;align-items:center;gap:8px"><input id="photoToggle" type="checkbox" checked style="width:auto;accent-color:#efad46"> Aerial photography</label>
+      <label for="clarity" style="margin-top:13px">Render quality</label>
+      <select id="clarity" style="width:100%;padding:9px;background:#171512;color:#fff;border:1px solid #695136;border-radius:7px">
+        <option value="native">Native · steady</option>
+        <option value="sharp">High · sharper edges</option>
+        <option value="uhd">4K · high GPU load</option>
+        <option value="auto">Auto · prioritize speed</option>
+      </select>
+      <div id="pixelSize" class="sublabel" aria-live="polite"></div>
+      <div id="huntSlot"></div>
+      <div class="sublabel" id="photoStatus">Loading USGS imagery…</div>
+    </div>
     <label>Drive to an address <span class="mini" style="opacity:.7">experimental</span></label>
     <div class="sublabel">Type a real house or business address in the Houston area, pick it, and get directions you can drive.</div>
     <form id="addrForm" style="display:flex;gap:6px;margin-top:6px" autocomplete="off">
@@ -1316,9 +1338,9 @@
     <select id="todSelect">
       <option value="live" selected>● Live — real local time</option>
       <option value="preview">Time preview</option>
-      <option value="dawn">Dawn (6:20 AM)</option>
+      <option value="dawn">Dawn · local sunrise</option>
       <option value="day">Midday (12:30 PM)</option>
-      <option value="dusk">Dusk (8:20 PM)</option>
+      <option value="dusk">Dusk · golden hour</option>
       <option value="night">Night (11:15 PM)</option>
     </select>
     <div class="btnrow" id="dayBtns" aria-label="Forecast day">
@@ -1359,8 +1381,9 @@
     </select>
   </div>
   <div class="grp" id="houDriveGrp">
+    <div id="schoolStatus" class="sublabel" style="margin:8px 0;color:#efbc66"></div>
     <label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="houDrive"> Houston driving style <span class="mini" style="opacity:.7">experimental</span></label>
-    <div class="sublabel">About 1 in 4 drivers speed 10–25% over, tailgate, weave, dive across lanes for late exits and run stale yellows, like I-45 or 610 at rush hour.</div>
+    <div class="sublabel">Off uses normal driving. On gives about 1 in 4 simulated drivers faster target speeds, shorter gaps and more frequent lane changes. Both modes respect red lights and stop signs.</div>
   </div>
   <div class="grp" id="celebGrp">
     <label>Celebrations</label>
@@ -1428,11 +1451,13 @@
     <div class="sublabel">Click a plane in the sky or a card to select it · Find aircraft jumps between them</div>
     <button type="button" class="btn" id="findPlaneBtn">Find aircraft in sky</button>
     <div id="flights"></div>
+    <div id="archiveBox" hidden><div class="sublabel">Offline snapshot · ADSB.lol · Dec 16, 2026 · 3:38 PM CT</div>
+    <button class="btn" type="button" id="archiveView">View recorded aircraft</button></div>
     <div id="flEmpty" style="display:none">Listening for live Houston ADS-B…</div>
   </div>
   <div class="grp" id="tourBoardGrp">
     <label>Airport boards <span id="boardSrc" style="font-weight:400;color:var(--dim);font-size:9px"></span></label>
-    <div class="sublabel">Live departures & arrivals from airplanes.live ADS-B</div>
+    <div class="sublabel">ADS-B tracks within 25 miles · airport matches may be estimated</div>
     <div class="btnrow" id="boardAptBtns" style="margin-bottom:8px">
       <button class="btn on" data-apt="IAH">IAH</button>
       <button class="btn" data-apt="HOU">HOU</button>
@@ -1441,7 +1466,7 @@
       <button class="btn" data-apt="DWH">DWH</button>
     </div>
     <div class="btnrow" id="boardKindBtns" style="margin-bottom:8px">
-      <button class="btn on" data-kind="departures">Departures</button>
+      <button class="btn on" data-kind="nearby">Nearby</button><button class="btn" data-kind="departures">Departures</button>
       <button class="btn" data-kind="arrivals">Arrivals</button>
     </div>
     <div id="aptBoard"></div>
@@ -1465,7 +1490,7 @@
   </div>
 </div>
 
-<div id="worldWrap"><button id="worldBtn" type="button" title="World map: fly to 58 cities (or keep zooming out)" aria-label="World map"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#e8edf2" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5M12 3.5C9.4 5.9 8.1 8.7 8.1 12s1.3 6.1 3.9 8.5"/></svg></button></div>
+<div id="worldWrap" hidden><button id="worldBtn" type="button" title="World map: fly to 58 cities (or keep zooming out)" aria-label="World map"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#e8edf2" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5M12 3.5C9.4 5.9 8.1 8.7 8.1 12s1.3 6.1 3.9 8.5"/></svg></button></div>
 <div id="tollWrap"><button id="tollBtn" type="button" title="Show toll roads" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M4 20 L9 4 M20 20 L15 4" stroke="#e8edf2" stroke-width="2" stroke-linecap="round"/><path d="M12 6v2M12 11v2M12 16v2" stroke="#b06cff" stroke-width="2" stroke-linecap="round"/></svg></button><div id="tollLegend" hidden></div></div>
 <div id="ambWrap"><button id="ambBtn" type="button" title="Ambient sound (while exploring)" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="#e8edf2" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></button><div id="ambMenu" role="menu" hidden><div class="ambHead">Ambient sound <small>map view only</small></div><div id="ambList"></div><label class="ambVol">Volume <input id="ambVol" type="range" min="0" max="100" value="50"></label></div></div>
 <button id="locBtn" title="Go to my location"><svg viewBox="0 0 24 24" width="20" height="20" fill="none"><circle cx="12" cy="12" r="7" stroke="#e8edf2" stroke-width="2"/><circle class="dot" cx="12" cy="12" r="3.2" fill="#e8edf2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" stroke="#e8edf2" stroke-width="2" stroke-linecap="round"/></svg></button>
@@ -1603,7 +1628,7 @@
   </div>
   <div class="lstage">
     <div class="lcopy">
-      <div class="lsign">Houston Traffic Simulation</div>
+      <div class="lsign">Houston Traffic Simulator</div>
       <div class="lbar" aria-hidden="true"><i></i></div>
     </div>
     <div class="lcity">
@@ -1726,26 +1751,14 @@
   box.style.cssText='position:absolute;left:0;right:0;z-index:60;margin-top:-4px;max-height:280px;overflow:auto;display:none;background:#16110d;border:1px solid rgba(224,122,46,.35);border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,.55)';
   q.insertAdjacentElement('afterend',box);
   let items=[],act=0;
-  const pick=(v)=>{if(v&&typeof v==='object'){const r=v.addr||v;q.value=r.n;box.style.display='none';q.blur();
-    /* fly there and plan a route to it (Drive it is one tap away in the Route panel) */
-    try{if(window.HTS_FLY_TO)HTS_FLY_TO(r.x,r.z);if(window.HTS_ROUTE&&HTS_ROUTE.goToAddress)HTS_ROUTE.goToAddress(r);}catch(e){console.warn('[HTS] address pick',e);}return;}
-    if(v&&v.v)v=v.v;sel.value=v;sel.dispatchEvent(new Event('change',{bubbles:true}));const o=sel.querySelector('option[value="'+CSS.escape(v)+'"]');q.value=o?o.textContent:'';box.style.display='none';q.blur();};
+  const pick=(v)=>{sel.value=v;sel.dispatchEvent(new Event('change',{bubbles:true}));const o=sel.querySelector('option[value="'+CSS.escape(v)+'"]');q.value=o?o.textContent:'';box.style.display='none';q.blur();};
   const paint=()=>{[...box.children].forEach((el,k)=>{el.style.background=k===act?'rgba(224,122,46,.22)':'transparent';});};
   q.addEventListener('input',()=>{const t=q.value.trim().toLowerCase();box.innerHTML='';items=[];act=0;
     if(!t){box.style.display='none';return;}
     for(const o of sel.querySelectorAll('option')){if(o.value==='city')continue;const nm=o.textContent.trim();const k=nm.toLowerCase().indexOf(t);if(k<0)continue;
       items.push({v:o.value,nm,grp:o.parentElement.tagName==='OPTGROUP'?o.parentElement.label:'',k});}
     items.sort((a,b)=>(a.k===0?0:1)-(b.k===0?0:1)||a.nm.localeCompare(b.nm));items=items.slice(0,10);
-    const qv=q.value.trim();clearTimeout(q._at);if(q._ac)q._ac.abort();
-    if(qv.length>=3&&window.HTS_SUGGEST)q._at=setTimeout(()=>{const ac=q._ac=new AbortController();
-      HTS_SUGGEST(qv,ac.signal).then((L)=>{if(q.value.trim()!==qv||!L.length)return;
-        if(!items.length)box.innerHTML='';
-        for(const r of L.slice(0,6)){items.push({addr:r});const d=document.createElement('div');d.setAttribute('role','option');
-          d.style.cssText='padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:14px;color:#f3ebe0;border-top:1px solid rgba(224,122,46,.12)';
-          d.innerHTML='<span>'+(r.house?'\u{1F3E0} ':r.street?'\u{1F6E3}\uFE0F ':'\u{1F4CD} ')+String(r.n).replace(/</g,'&lt;')+'</span><span style="color:#8a7e70;font-size:12px;white-space:nowrap">Address</span>';
-          d.addEventListener('mousedown',(e)=>{e.preventDefault();pick(items.find((x)=>x.addr===r));});box.appendChild(d);}
-        box.style.display='block';paint();}).catch(()=>{});},260);
-    if(!items.length){box.innerHTML='<div style="padding:10px 12px;color:#8a7e70;font-size:14px">'+(qv.length>=3?'Searching addresses…':'No place matches “'+q.value.replace(/</g,'&lt;')+'”')+'</div>';box.style.display='block';return;}
+    if(!items.length){box.innerHTML='<div style="padding:10px 12px;color:#8a7e70;font-size:14px">No place matches “'+q.value.replace(/</g,'&lt;')+'”</div>';box.style.display='block';return;}
     for(const it of items){const d=document.createElement('div');d.setAttribute('role','option');
       d.style.cssText='padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:15px;color:#f3ebe0';
       const a=it.nm.slice(0,it.k),m=it.nm.slice(it.k,it.k+t.length),z=it.nm.slice(it.k+t.length);
@@ -1755,12 +1768,13 @@
   q.addEventListener('keydown',(e)=>{if(box.style.display==='none'||!items.length)return;
     if(e.key==='ArrowDown'){e.preventDefault();act=(act+1)%items.length;paint();box.children[act].scrollIntoView({block:'nearest'});}
     else if(e.key==='ArrowUp'){e.preventDefault();act=(act-1+items.length)%items.length;paint();box.children[act].scrollIntoView({block:'nearest'});}
-    else if(e.key==='Enter'){e.preventDefault();pick(items[act].addr?items[act]:items[act].v);}
+    else if(e.key==='Enter'){e.preventDefault();pick(items[act].v);}
     else if(e.key==='Escape'){box.style.display='none';}});
   q.addEventListener('blur',()=>setTimeout(()=>{box.style.display='none';},150));
   q.addEventListener('focus',()=>{if(q.value.trim())q.dispatchEvent(new Event('input'));});
 })();
 </script>
+<div hidden id="archiveLabel" style="position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:9999;background:#151311ed;color:#ffdc95;padding:10px 14px;border-radius:14px;font:12px system-ui"><span id="archiveDetails"></span> <button id="archiveExit" class="btn">Exit</button></div>
 </body>
 </html>
 </user_query>

@@ -219,7 +219,7 @@ export function openMeteoMultiUrl(zones, host, timezone, hourly) {
     (hourly
       ? '&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,pressure_msl,uv_index,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,precipitation&forecast_days=2'
       : '') +
-    '&past_minutes=15&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=' +
+    '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=' +
     tz
   );
 }

@@ -1,3 +1,4 @@
+import {currentRSS} from './freshness.js';
 /**
  * TranStar RSS / optional JSON fetch + parse (browser + Node-friendly parse).
  */
@@ -86,7 +87,7 @@ export async function fetchTranStarRss(name, opts = {}) {
   const base = opts.baseUrl || '/api/transtar/data/rss/';
   const r = await fetchFn(base + name, { cache: 'no-store' }, 10000);
   if (!r.ok) throw new Error('TranStar RSS ' + name + ' ' + r.status);
-  return parseRssItems(await r.text());
+  return parseRssItems(currentRSS(await r.text()));
 }
 
 /**

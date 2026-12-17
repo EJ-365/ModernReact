@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>About · Houston Traffic Simulation · Ejay Gabriel</title>
+<meta name="description" content="Houston Traffic Simulation by Ejay Gabriel — a free 3D Houston built from OpenStreetMap, with live traffic, weather, flights, guided car and aircraft tours, and a route planner.">
+<meta name="author" content="Ejay Gabriel">
+<meta name="theme-color" content="#0c0a08">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site/site.css">
+  <script type="module" crossorigin src="/assets/modulepreload-polyfill-B5Qt9EMX.js"></script>
+</head>
+<body class="page-about">
+<div class="sky" aria-hidden="true"><div class="sky-grid"></div><div class="sky-glow sky-glow-a"></div><div class="sky-glow sky-glow-b"></div><div class="sky-stars"></div></div>
+
+<header class="nav">
+  <a class="brand" href="/">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span class="brand-text">Houston Traffic Simulation</span>
+  </a>
+  <nav class="nav-links" aria-label="Primary">
+    <a href="/#features">Features</a>
+    <a href="/#preview">Live map</a>
+    <a href="/#how">How it works</a>
+    <a href="/#faq">FAQ</a>
+    <a href="/about.html" aria-current="page">About</a>
+    <a href="/docs/">Docs</a>
+  </nav>
+  <div class="nav-cta">
+    <a class="btn primary" href="/app.html">Launch simulator</a>
+  </div>
+  <button type="button" class="nav-burger" id="navBurger" aria-label="Open menu" aria-expanded="false" aria-controls="navDrawer"><span></span><span></span></button>
+</header>
+<button type="button" class="nav-drawer-backdrop" id="navDrawerBackdrop" hidden aria-label="Close menu"></button>
+<div class="nav-drawer" id="navDrawer" hidden role="dialog" aria-label="Menu">
+  <a href="/#features">Features</a>
+  <a href="/#preview">Live map</a>
+  <a href="/#how">How it works</a>
+  <a href="/#faq">FAQ</a>
+  <a href="/about.html">About</a>
+  <a href="/download.html">Download</a>
+  <a href="/docs/">Docs</a>
+  <a class="btn primary" href="/app.html">Launch simulator</a>
+</div>
+
+<main class="about-main">
+  <section class="about-hero reveal" data-reveal>
+    <p class="eyebrow">About the project</p>
+    <h1>Houston Traffic Simulation</h1>
+    <p class="about-lede">A free 3D Houston you can drive, fly and plan trips across, right in your browser. Built by Ejay Gabriel, starting with Houston as the case study: one city done properly before any other city is added.</p>
+  </section>
+
+  <section class="about-grid">
+    <article class="about-card reveal" data-reveal>
+      <h2>Why it exists</h2>
+      <p>Maps are static; Houston isn't. Freeways back up, storms roll in from the Gulf, and planes stack up over IAH and Hobby. This project puts all of that into one live 3D view you can move around.</p>
+      <p>Everything is built from open data, so the roads, buildings and airports are where OpenStreetMap places them. Detail OSM doesn't have (houses in suburbs, windows, trees) is generated, and labelled as modeled where it matters.</p>
+    </article>
+    <article class="about-card highlight reveal" data-reveal>
+      <h2>What's inside</h2>
+      <ul>
+        <li>671 sq mi of Houston: OSM roads, buildings, landmarks, schools, parks and 14 airports</li>
+        <li>Traffic on freeways, ramps, arterials and neighborhood streets, with headlights at night</li>
+        <li>Live weather, clouds, rain and real sunrise and sunset times</li>
+        <li>Live flights with arrival and departure boards</li>
+        <li>Fly-to search with suggestions as you type</li>
+      </ul>
+    </article>
+    <article class="about-card wide reveal" data-reveal>
+      <h2>Tour Houston</h2>
+      <p><strong>Drive:</strong> choose a car, a destination and cruise control from 30 to 100 mph. The ETA follows traffic and speed limits ahead, and you can drive back again when you arrive.</p>
+      <p><strong>Fly:</strong> pick a Cessna 172, an airliner, a helicopter, an F-16 or a C-130, plus your departure and landing airports. Each aircraft has its own cockpit dashboard with live gauges and its own engine sound. Jets raise their landing gear after take-off and lower it again on approach before landing on a real runway.</p>
+      <p><strong>Explore:</strong> click a landmark for directions, a "Fly there" button and its Wikipedia page.</p>
+      <div class="about-actions">
+        <a class="btn primary" href="/app.html">Open the simulator</a>
+        <a class="btn ghost" href="/docs/">Read the docs</a>
+      </div>
+    </article>
+    <article class="about-card wide reveal" data-reveal>
+      <h2>Free data, honest context</h2>
+      <p>Built with Three.js and Vite on OpenStreetMap roads and buildings, Open-Meteo weather, Houston TranStar traffic, Google News RSS headlines, and airplanes.live plus other free ADS-B feeds. No map data is copied from Google Maps, Apple Maps or Street View.</p>
+      <p>Live feeds can have gaps or rate limits; where there's no live feed, traffic is modeled and labelled that way. Hazard modes are educational what-if overlays, never official emergency guidance.</p>
+    </article>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="footer-brand">
+    <span class="brand-mark sm" aria-hidden="true"></span>
+    <div>
+      <strong>Houston Traffic Simulation</strong>
+      <p>By Ejay Gabriel</p>
+    </div>
+  </div>
+  <div class="footer-links">
+    <a href="/app.html">Simulator</a>
+    <a href="/about.html">About</a>
+    <a href="/download.html">Download</a>
+    <a href="/docs/">Docs</a>
+  </div>
+  <p class="footer-fine">Educational simulation — not official traffic, weather, or aviation guidance.</p>
+</footer>
+<script src="/site/site.js" type="module"></script>
+</body>
+</html>

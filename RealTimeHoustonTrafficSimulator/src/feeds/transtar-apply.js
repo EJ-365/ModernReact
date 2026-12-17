@@ -1,3 +1,4 @@
+import lengths from './lengths.json' with {type:'json'};
 /**
  * Apply TranStar travel-time / speed samples → LIVE_TRAFFIC flow Map.
  * Road graph is injected (findRoadByKey, nearestArc) so this stays city-portable.
@@ -89,27 +90,8 @@ export function applyTranStarTravelTimes(items, deps) {
     if (!road) continue;
     const sign = mapDir(it.title, roadId);
     const key = road.def.id + '_' + sign;
-    let miles = null;
-    const hints = TRANSTAR_CORRIDOR_HINTS[roadId];
-    if (hints) {
-      for (const h of hints) {
-        if (h.re.test(it.title)) {
-          miles = estimateCorridorMiles(road, h.ax, h.az, h.bx, h.bz, deps);
-          break;
-        }
-      }
-      if (miles == null) {
-        miles = estimateCorridorMiles(
-          road,
-          hints[0].ax,
-          hints[0].az,
-          hints[0].bx,
-          hints[0].bz,
-          deps,
-        );
-      }
-    }
-    /* no corridor hint: the segment length is unknown, so a speed would be a guess — skip it */
+    // Only a complete facility, direction and endpoint match can supply the distance.
+    const miles=lengths[String(it.title).trim().toLowerCase().replace(/\s+/g,' ')];
     if (!(miles > 0)) continue;
     if (!buckets.has(key)) buckets.set(key, { mins: [], miles: [], road, sign });
     const b = buckets.get(key);

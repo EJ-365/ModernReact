@@ -69,7 +69,7 @@ export const TRANSTAR_CORRIDOR_HINTS = {
  * @returns {string|null}
  */
 export function mapTranStarRoadId(title) {
-  const t = String(title || '');
+  const t = String(title || '').split(/\s+from\s+/i)[0];
   for (const m of TRANSTAR_ROAD_MAP) if (m.re.test(t)) return m.id;
   return null;
 }
@@ -130,6 +130,7 @@ export function mapTranStarDirSignHeuristic(title, roadId) {
  */
 export function mapTranStarDirSign(title, roadId, deps = {}) {
   const t = String(title || '').toLowerCase();
+  if(/(east|west|north|south)bound/.test(t))return mapTranStarDirSignHeuristic(t.split(' from ')[0],roadId);
   const findRoadByKey = deps.findRoadByKey;
   const nearestArc = deps.nearestArc;
   const road = findRoadByKey ? findRoadByKey(roadId) : null;

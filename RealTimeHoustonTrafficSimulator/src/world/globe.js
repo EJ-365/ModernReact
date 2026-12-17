@@ -313,14 +313,14 @@ export function createGlobe({ catalog, land, mobile, maxTex }) {
     sun.position.copy(sunDir).multiplyScalar(50000);
     clouds.rotation.y += dt * 0.0016;
     if (tween) {
-      tween.t = Math.min(1, tween.t + dt / tween.dur);
+      tween.t = Math.min(1, Math.max(tween.t + dt / tween.dur,(performance.now()-tween.started)/(1000*tween.dur)));
       const k = tween.t < 0.5 ? 4 * tween.t ** 3 : 1 - (-2 * tween.t + 2) ** 3 / 2;
       const mid = gcLerp(tween.a, tween.b, k);
       const hop = Math.min(9000, gcDist(tween.a, tween.b) * 0.9);
       const altMid = Math.max(tween.a.alt, tween.b.alt, hop);
       goal.lat = state.lat = mid.lat; goal.lng = state.lng = mid.lng;
       goal.alt = state.alt = k < 0.5 ? tween.a.alt + (altMid - tween.a.alt) * Math.sin(k * Math.PI) : tween.b.alt + (altMid - tween.b.alt) * Math.sin(k * Math.PI);
-      if (tween.t >= 1) { const cb = tween.cb; tween = null; cb && cb(); }
+      if (tween.t >= 1) { const cb = tween.cb; tween = null; if(cb)queueMicrotask(cb); }
     } else {
       const f = 1 - Math.exp(-dt * 7);
       let dl = goal.lng - state.lng; if (dl > 180) dl -= 360; if (dl < -180) dl += 360;
@@ -342,7 +342,7 @@ export function createGlobe({ catalog, land, mobile, maxTex }) {
   }
   function zoom(f) { if (!tween) goal.alt = THREE.MathUtils.clamp(goal.alt * f, 25, 42000); }
   function flyTo(lat, lng, alt, dur, cb) {
-    tween = { a: { lat: state.lat, lng: state.lng, alt: state.alt }, b: { lat, lng, alt }, t: 0, dur: dur || 2.4, cb };
+    tween = { started:performance.now(),a: { lat: state.lat, lng: state.lng, alt: state.alt }, b: { lat, lng, alt }, t: 0, dur: dur || 2.4, cb };
   }
   function jump(lat, lng, alt) { tween = null; state.lat = goal.lat = lat; state.lng = goal.lng = lng; state.alt = goal.alt = alt; applyCam(); }
   function setFlights(list) {
@@ -397,6 +397,7 @@ export function createGlobe({ catalog, land, mobile, maxTex }) {
   }
   function resize(w, h) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
   function dispose() {
+    tiles.dispose();
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { for (const k of ['map', 'day', 'night']) { const t = o.material[k] || (o.material.uniforms && o.material.uniforms[k] && o.material.uniforms[k].value); if (t && t.dispose) t.dispose(); } o.material.dispose(); } });
   }
   applyCam();

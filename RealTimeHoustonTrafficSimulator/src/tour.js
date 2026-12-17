@@ -103,7 +103,6 @@ function loadPrefs() {
     const j = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
     return {
       carColor: CAR_COLORS.includes(+j.carColor) ? +j.carColor : CAR_COLORS[0],
-      motoColor: CAR_COLORS.includes(+j.motoColor) ? +j.motoColor : CAR_COLORS[Math.min(3, CAR_COLORS.length - 1)],
       carStyle: CAR_STYLES.some((s) => s[0] === j.carStyle) ? j.carStyle : 'sedan',
       wheelColor: WHEEL_COLORS.includes(+j.wheelColor) ? +j.wheelColor : WHEEL_COLORS[0],
       planeColor: PLANE_COLORS.includes(+j.planeColor) ? +j.planeColor : PLANE_COLORS[0],
@@ -422,7 +421,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   const music = createTourMusic();
   const S = { mode: null, kind: 'car', view: 'chase', speedX: 1, obj: null, p: new THREE.Vector3(), hd: 0, v: 0, pitch: 0, roll: 0,
     route: null, s: 0, dest: null, phase: '', keys: {}, info: '', roadName: '', hudT: 0, orbitR: 900, runways: null, cruise: 0, odo: 0, yawRate: 0, th0: 0, ph0: 1, limit: 0, sm: null,
-    carColor: prefs.carColor, motoColor: prefs.motoColor != null ? prefs.motoColor : prefs.carColor, carStyle: prefs.carStyle, wheelColor: prefs.wheelColor, planeColor: prefs.planeColor, planeAccent: prefs.planeAccent, planeTail: prefs.planeTail || 0, planeStyle: prefs.planeStyle, jetModel: prefs.jetModel, acClass: 'prop',
+    carColor: prefs.carColor, carStyle: prefs.carStyle, wheelColor: prefs.wheelColor, planeColor: prefs.planeColor, planeAccent: prefs.planeAccent, planeTail: prefs.planeTail || 0, planeStyle: prefs.planeStyle, jetModel: prefs.jetModel, acClass: 'prop',
     soundOn: prefs.soundOn !== false, soundVol: Number.isFinite(prefs.soundVol) ? prefs.soundVol : 0.45,
     radioOn: prefs.radioOn !== false, musicOn: !!prefs.musicOn };
   const dests = [];
@@ -1118,13 +1117,13 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   const key = (...c) => c.some((k) => S.keys[k]);
 
   function persistVeh() {
-    prefs.carColor = S.carColor; prefs.motoColor = S.motoColor; prefs.carStyle = S.carStyle; prefs.wheelColor = S.wheelColor; prefs.planeColor = S.planeColor; prefs.planeAccent = S.planeAccent; prefs.planeTail = S.planeTail || 0; prefs.planeStyle = S.planeStyle; prefs.jetModel = S.jetModel;
+    prefs.carColor = S.carColor; prefs.carStyle = S.carStyle; prefs.wheelColor = S.wheelColor; prefs.planeColor = S.planeColor; prefs.planeAccent = S.planeAccent; prefs.planeTail = S.planeTail || 0; prefs.planeStyle = S.planeStyle; prefs.jetModel = S.jetModel;
     prefs.soundOn = S.soundOn; prefs.soundVol = S.soundVol;
     prefs.radioOn = S.radioOn; prefs.musicOn = S.musicOn;
     savePrefs(prefs);
   }
   function audioKind() {
-    if (S.kind === 'car') return S.carStyle === 'moto' ? 'moto' : 'car';
+    if (S.kind === 'car') return 'car';
     const s = S.planeStyle;
     return s === 'heli' ? 'heli' : s === 'fighter' ? 'fighter' : s === 'c130' ? 'turboprop' : s === 'jet' || s === 'b2' ? 'jet' : 'prop';
   }
@@ -1182,7 +1181,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     const pos = S.p.clone(), hd = S.hd, pitch = S.pitch, roll = S.roll;
     if (S.obj) { disposeGroup(S.obj); S.obj = null; }
     if (S.kind === 'car') {
-      S.obj = makeTourCar(S.carStyle === 'moto' ? S.motoColor : S.carColor, S.carStyle, true, S.wheelColor); S.acClass = 'car';
+      S.obj = makeTourCar(S.carColor, S.carStyle, true, S.wheelColor); S.acClass = 'car';
     } else {
       const jet = S.planeStyle === 'jet' && typeof makeJet === 'function';
       const heli = S.planeStyle === 'heli' && typeof makeHeli === 'function';
@@ -1218,7 +1217,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     }
     const styles = (S.kind === 'car' ? CAR_STYLES : PLANE_STYLES).map(([id, n]) => '<button data-style="' + id + '" class="' + ((S.kind === 'car' ? S.carStyle : S.planeStyle) === id ? 'on' : '') + '">' + n + '</button>').join('');
     const cols = (S.kind === 'car' ? CAR_COLORS : PLANE_COLORS).map((c) => {
-      const on = (S.kind === 'car' ? (S.carStyle === 'moto' ? S.motoColor : S.carColor) : S.planeColor) === c;
+      const on = (S.kind === 'car' ? S.carColor : S.planeColor) === c;
       return '<button type="button" class="sw' + (on ? ' on' : '') + '" data-col="' + c + '" style="background:#' + c.toString(16).padStart(6, '0') + '" title="' + (S.kind === 'car' ? 'Paint' : 'Main colour') + '"></button>';
     }).join('');
     const accs = S.kind === 'car' ? (S.carStyle === 'moto' ? '' : '<span style="flex-basis:100%;height:0"></span><span style="color:#8a96a3">Wheels</span>'
@@ -1314,7 +1313,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       if (!startLanding({ force: true })) note('Could not start landing — check the airport list.');
     });
     hud.querySelectorAll('[data-style]').forEach((b) => b.addEventListener('click', () => {
-      if (S.kind === 'car') { const was = S.carStyle === 'moto'; S.carStyle = b.getAttribute('data-style'); if (was !== (S.carStyle === 'moto') && S.view === 'chase') camGoal.radius = S.carStyle === 'moto' ? 8 : 14; }
+      if (S.kind === 'car') S.carStyle = b.getAttribute('data-style');
       else S.planeStyle = b.getAttribute('data-style');
       persistVeh(); spawnVehicle();
       if (S.mode === 'tour') spawnEscorts();
@@ -1324,7 +1323,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     }));
     hud.querySelectorAll('[data-col]').forEach((b) => b.addEventListener('click', () => {
       const c = +b.getAttribute('data-col');
-      if (S.kind === 'car') { if (S.carStyle === 'moto') S.motoColor = c; else S.carColor = c; } else { S.planeColor = c; S.planeTail = 0; }
+      if (S.kind === 'car') S.carColor = c; else { S.planeColor = c; S.planeTail = 0; }
       persistVeh(); spawnVehicle(); renderHud();
     }));
     hud.querySelectorAll('[data-whl]').forEach((b) => b.addEventListener('click', () => {
@@ -1417,7 +1416,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       S.ph0 = camGoal.phi;
     } else {
       S.th0 = camGoal.theta;
-      if (v === 'chase') { camGoal.radius = car ? (S.carStyle === 'moto' ? 8 : 14) : 45; camGoal.phi = 1.25; }
+      if (v === 'chase') { camGoal.radius = car ? 14 : 45; camGoal.phi = 1.25; }
       /* Plane Top stays modest — large radius put the cam inside the cumulus deck (white wash) */
       if (v === 'top') { camGoal.radius = car ? 160 : 260; camGoal.phi = 0.1; }
       if (v === 'driver' || v === 'cockpit' || v === 'side' || v === 'wing') camGoal.phi = 1.5;
@@ -1465,7 +1464,7 @@ function icRealLeft(x, z, t) {
     return P;
   }
   function sampleAt(P, s, o) {
-    let i = S._si || 0;
+    let i = Math.min(P.length-2,S._si || 0);
     while (i < P.length - 2 && P[i + 1].s < s) i++;
     while (i > 0 && P[i].s > s) i--;
     S._si = i;
@@ -1473,7 +1472,9 @@ function icRealLeft(x, z, t) {
     o.x = a.x + (b.x - a.x) * t; o.y = a.y + (b.y - a.y) * t; o.z = a.z + (b.z - a.z) * t;
     o.hd = Math.atan2(b.x - a.x, b.z - a.z); o.ff = a.ff; o.ref = a.ref || ''; o.name = a.name || ''; o.i = i; o.k = a.k || 1;
     o.rr = a.rr != null ? a.rr - (s - a.s) / o.k : null;
-    o.ln = Math.min(a.ln || 1, b.ln || 1); o.lw = a.lw || 3.5; o.lx = (a.lx || 0) + ((b.ln === a.ln ? b.lx || 0 : a.lx || 0) - (a.lx || 0)) * t; o.lz = (a.lz || 0) + ((b.ln === a.ln ? b.lz || 0 : a.lz || 0) - (a.lz || 0)) * t;
+    o.ln = a.ln || 1; o.lw = a.lw || 3.5; const blend=(a.ln===b.ln&&a.lx*b.lx+a.lz*b.lz>0.6)?t:0;
+    o.lx=(a.lx||0)*(1-blend)+(b.lx||0)*blend;
+    o.lz=(a.lz||0)*(1-blend)+(b.lz||0)*blend;
     { const k = Math.hypot(o.lx, o.lz); if (k > 1.15) { o.lx /= k / 1.15; o.lz /= k / 1.15; } } /* no mitre blow-up at sharp bends */
     return o;
   }
@@ -1523,8 +1524,9 @@ function icRealLeft(x, z, t) {
         const mesh = makeTourCar(CAR_COLORS[(i + 2) % CAR_COLORS.length], styles[i % styles.length], false);
         scene.add(mesh);
         S.escorts.push({
-          mesh, kind: 'car', ds: offsets[i], si: 0, s: null, v: 0, lat: null,
-          lane: i % 2, spd: 0.86 + ((i * 37) % 7) * 0.045, ph: i * 1.7,
+          mesh, kind: 'car', ds: offsets[i], si: 0,
+          lane: (i % 2 ? 3.1 : -3.1),
+          spd: 0.9 + (i % 3) * 0.03,
         });
       }
     }
@@ -1540,9 +1542,6 @@ function icRealLeft(x, z, t) {
     const t = Math.min(1, Math.max(0, (s - a.s) / ((b.s - a.s) || 1)));
     out.x = a.x + (b.x - a.x) * t; out.y = a.y + (b.y - a.y) * t; out.z = a.z + (b.z - a.z) * t;
     out.hd = Math.atan2(b.x - a.x, b.z - a.z);
-    out.ln = Math.min(a.ln || 1, b.ln || 1); out.lw = a.lw || 3.5; out.ff = a.ff || 15;
-    out.lx = (a.lx || 0) + ((b.ln === a.ln ? b.lx || 0 : a.lx || 0) - (a.lx || 0)) * t; out.lz = (a.lz || 0) + ((b.ln === a.ln ? b.lz || 0 : a.lz || 0) - (a.lz || 0)) * t;
-    { const k = Math.hypot(out.lx, out.lz); if (k > 1.15) { out.lx /= k / 1.15; out.lz /= k / 1.15; } }
     return out;
   }
   function updateEscorts(dt) {
@@ -1551,30 +1550,18 @@ function icRealLeft(x, z, t) {
     /* every frame (only 2-4 cars): the old 20 Hz throttle made them jump ~1.5 m per step at highway speed */
     const tmp = o;
     const end = S.route[S.route.length - 1].s;
-    const tm = performance.now() / 1000, pv = Math.max(0, S.v || 0);
     for (const e of S.escorts) {
-      /* each escort drives on its own: own cruise speed (drifting ±6 %), own lane, own gap; it only shares the route */
-      if (e.s == null || e.s - S.s > 380 || e.s - S.s < -380) { e.s = S.s + e.ds; e.v = pv * e.spd; e.lat = null; e.hd = null; }
-      const tgt = Math.max(3, (S._cm ? S._cm.v : pv) * e.spd * (1 + 0.06 * Math.sin(tm * 0.11 + e.ph)));
-      const rel = e.s - S.s, same = e.lane === (S.lane || 0) || (o.ln || 1) < 2;
-      let vt = tgt;
-      if (same && rel < 0 && rel > -22) vt = Math.min(vt, pv * (rel > -9 ? 0.8 : 1)); /* behind you in your lane: hold back */
-      if (same && rel >= 0 && rel < 14) vt = Math.max(vt, pv + 1.5); /* just ahead in your lane: pull away */
-      e.v += Math.max(-5 * dt, Math.min(2 * dt, vt - e.v));
-      e.s += Math.max(0, e.v) * dt;
-      const want = e.s;
+      const want = S.s + e.ds * e.spd;
       /* off either end of the route: hide instead of stacking on the start/end point next to your car */
       if (want < 0 || want > end) { e.mesh.visible = false; e.hd = null; continue; }
       sampleRoute(S.route, want, tmp, e);
       /* ease heading through route vertices instead of snapping */
       if (e.hd == null) e.hd = tmp.hd;
       else { let d = tmp.hd - e.hd; d = Math.atan2(Math.sin(d), Math.cos(d)); e.hd += d * Math.min(1, dt * 6); }
-      /* lane centre measured from the route's kerb-side lane, clamped to the paved lanes (never off the road) */
-      const ln = Math.max(1, tmp.ln), lane = Math.min(e.lane, ln - 1), lt = Math.max(0, Math.min((ln - 1) * tmp.lw, (ln - 1 - lane) * tmp.lw));
-      e.lat = e.lat == null ? lt : e.lat + Math.max(-1.2 * dt, Math.min(1.2 * dt, lt - e.lat));
-      e.mesh.position.set(tmp.x + tmp.lx * e.lat, tmp.y + 0.02, tmp.z + tmp.lz * e.lat);
+      const nx = Math.cos(e.hd), nz = -Math.sin(e.hd);
+      e.mesh.position.set(tmp.x + nx * e.lane, tmp.y + 0.02, tmp.z + nz * e.lane);
       e.mesh.rotation.set(0, e.hd, 0);
-      e.mesh.visible = Math.hypot(e.mesh.position.x - S.p.x, e.mesh.position.z - S.p.z) < 380;
+      e.mesh.visible = Math.abs(e.ds) < 420 || Math.hypot(e.mesh.position.x - S.p.x, e.mesh.position.z - S.p.z) < 380;
     }
   }
   function aptByCode(code) { const q = aptList().find((a) => a.code === code); return q ? { q, d: 0 } : null; }
@@ -1644,7 +1631,7 @@ function icRealLeft(x, z, t) {
     clearObj();
     window._followOff = { x: 0, z: 0 };
     S.kind = kind; S.mode = mode; S.dest = dest; S.destTz = (dest && dest.tz) || null; S.view = 'chase'; S.v = 0; S.pitch = 0; S.roll = 0; S.s = 0; S._si = 0; S.progBase = 0; S.route = null; S._eta = null; S._etaF = 0; S._cm = null; S.phase = ''; S.odo = 0; S.vy = 0; S.taxi = null; S.pull = null;
-    S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? (S.carStyle === 'moto' ? 8 : 14) : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
+    S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
     const cx = origin.x, cz = origin.z;
     S.origin = { x: cx, z: cz }; S.leg = 'out'; S.waitT = 0; S.orbT = 0;
     if (kind === 'car') {
@@ -1947,13 +1934,14 @@ function icRealLeft(x, z, t) {
         gap = along - 4.6; lv = car.v;
       }
     }
-    if (T && T.signalsNear) T.signalsNear(px, pz, Math.min(maxD, 160), (sx, sy, sz, inX, inZ, tx, tz, state, hw) => {
+    if (T && T.signalsNear) T.signalsNear(px, pz, Math.min(maxD, 160), (sx, sy, sz, inX, inZ, tx, tz, state, hw, st) => {
       if (state === 'g' || tx * fx + tz * fz < 0.8) return;
       const dx = sx - px, dz = sz - pz, along = dx * fx + dz * fz;
       if (along < 0.5 || Math.abs(dx * fz - dz * fx) > hw + 2.5) return;
+      if (state === 'stop' && T.canLeaveStop(st,S,along-1.5,S.v)) return;
       if (state === 'y' && along < (S.v * S.v) / (2 * 3.5)) return; /* too close to stop on amber: go */
       if (along - 1.5 < gap) { gap = along - 1.5; lv = 0; }
-    });
+    },true);
     return [gap, lv];
   }
   function idm(v, v0, gap, lv, a = 2.2) {
@@ -2051,21 +2039,21 @@ function icRealLeft(x, z, t) {
     /* the offset is measured from the route's lane line, which itself jumps at every road change (freeway -> 1-lane ramp):
        re-target instantly there and always clamp to the paved lanes, so the car can never slide off the road */
     const hi = (ln - 1) * lw; /* never past the centre of the kerb-side lane */
-    /* lane drop / ramp ahead: ease over before the road narrows instead of riding off the pavement and snapping back */
-    if (S._laI !== o.i) {
-      S._laI = o.i; let m = ln; const lim = (P[o.i] ? P[o.i].s : 0) + 90 + Math.max(0, S.v) * 3.5;
-      for (let j = o.i + 1; j < P.length && P[j].s < lim; j++) m = Math.min(m, P[j].ln || 1);
-      S._laHi = (m - 1) * lw;
-    }
-    const hiA = Math.min(hi, S._laHi != null ? S._laHi : hi);
     /* filtering motorbike rides on the lane line between this lane and the next one out */
-    const tgt = Math.max(0, Math.min(hiA, (ln - 1 - S.lane) * lw - (S.filter ? lw / 2 : 0))), step = Math.max(0.6, lw / (S.filter || (S.latCur || 0) > hiA + 0.3 ? 1.6 : 3)) * dt; /* ~3 s per lane */
+    const tgt = Math.max(0, Math.min(hi, (ln - 1 - S.lane) * lw - (S.filter ? lw / 2 : 0))), step = Math.max(0.6, lw / (S.filter ? 1.6 : 3)) * dt; /* ~3 s per lane */
     const cw = ln + ':' + lw.toFixed(2) + ':' + (o.name || '');
     let prev = Math.max(0, Math.min(hi, S.latCur || 0));
-    if (S._lcw !== cw) { if (S._lcw != null) prev = tgt; S._lcw = cw; }
+    if (S._lcw !== cw) { S._lcw = cw; }
     S.latCur = prev + Math.max(-step, Math.min(step, tgt - prev));
     S.latYaw = S.v > 1 ? Math.atan2(-(S.latCur - prev) / Math.max(dt, 1e-3), S.v) : 0;
-    S.p.x += o.lx * S.latCur; S.p.z += o.lz * S.latCur;
+    const next=P[o.i+1];
+    const distance=Math.max(0,next.s-S.s);
+    const alignment=(next.lx||0)*o.lx+(next.lz||0)*o.lz;
+    const end=alignment<.55?0:Math.min(hi,Math.max(0,((next.ln??ln)-1)*lw));
+    const t=Math.min(1,distance/Math.max(22,S.v*2.2));
+    const offset=Math.min(S.latCur,end+(hi-end)*t*t*(3-2*t));
+    S.latCur=offset;
+    S.p.x += o.lx * offset; S.p.z += o.lz * offset;
   }
   const isFwy = (h) => /^(motorway|trunk)/.test(h || '');
   function localNear(T, d) {
@@ -2132,12 +2120,12 @@ function icRealLeft(x, z, t) {
       if (!S._cm || (S._cmT -= dt) <= 0 || S._cm.ff !== o.ff || S._cm.cr !== S.cruise) { S._cm = { v: cruiseMps(o.ff, o.x, o.z), ff: o.ff, cr: S.cruise }; S._cmT = 0.5; }
       const v0 = Math.min(S._cm.v, curveLimit(P, o.i));
       let [gap, lv] = leaderAhead(T, S.p.x, S.p.z, S.hd, 200);
-      const moto = !!(S.obj && S.obj.userData.moto); let vCap = 1e9;
+      const barrier=gap; const moto = !!(S.obj && S.obj.userData.moto); let vCap = 1e9;
       if (moto) { const f = motoFilter(T, P, o, gap, lv); if (f) { gap = f[0]; lv = f[1]; vCap = Math.min(22, f[2] + 4.5); } } else S.filter = false;
       if (end - S.s - 2 < gap) { gap = Math.max(0.1, end - S.s - 2); lv = 0; }
       const acc = Math.max(-7, idm(S.v, Math.min(v0, vCap), gap, lv, moto ? 3.4 : 2.2));
       S.v = Math.max(0, S.v + acc * dt);
-      const ds = S.v * dt; S.s = Math.min(end, S.s + ds * (o.k || 1)); S.odo += ds; /* intercity: map metres per real metre */
+      const ds = Math.min(S.v*dt,Math.max(0,barrier-.35)); if(ds<S.v*dt) S.v=Math.min(S.v,lv); S.s = Math.min(end, S.s + ds * (o.k || 1)); S.odo += ds; /* intercity: map metres per real metre */
       sampleAt(P, S.s, o);
       S.p.set(o.x, o.y, o.z);
       laneStep(T, P, o, dt, v0, gap, lv);
@@ -2146,12 +2134,7 @@ function icRealLeft(x, z, t) {
       S.roadName = o.name || '';
       S.remain = o.rr != null ? Math.max(0, o.rr) : end - S.s;
       if (S.remain < 3 && S.v < 0.5 && S.phase === 'drive') {
-        if (S.leg === 'out' && S.dest && S.dest.addr && S.dest.x != null) {
-          /* stop short of the house point (front door) on the side of the street it is on */
-          const dx = S.dest.x - S.p.x, dz = S.dest.z - S.p.z, dd = Math.hypot(dx, dz);
-          if (dd > 4 && dd < 150) { const go = Math.min(dd - 5, 32) / dd; S.pull = { x: S.p.x + dx * go, z: S.p.z + dz * go }; S.phase = 'pullIn'; note('Turning in to ' + S.dest.n + '…'); }
-          else { S.phase = 'arrived'; S.waitT = 0; S.pull = { x: S.p.x, z: S.p.z }; note('You have arrived at ' + S.dest.n + '.'); }
-        } else if (S.leg === 'out') { S.phase = 'arrived'; S.waitT = 0; const dm = S.dest && S.dest.x != null ? Math.round(Math.hypot(S.dest.x - S.p.x, S.dest.z - S.p.z)) : null; note('Arrived · parked at the curb' + (S.roadName ? ' on ' + S.roadName : '') + (dm != null ? ', about ' + dm + ' m from ' : ' by ') + S.dest.n + ' — ' + destBlurb(S.dest) + ' Heading back in a few seconds.'); }
+        if (S.leg === 'out') { S.phase = 'arrived'; S.waitT = 0; const dm = S.dest && S.dest.x != null ? Math.round(Math.hypot(S.dest.x - S.p.x, S.dest.z - S.p.z)) : null; note('Arrived · parked at the curb' + (S.roadName ? ' on ' + S.roadName : '') + (dm != null ? ', about ' + dm + ' m from ' : ' by ') + S.dest.n + ' — ' + destBlurb(S.dest) + ' Heading back in a few seconds.'); }
         else { S.phase = 'home'; note('Back where you started. Surprise me for another Houston run — or tap Music.'); }
       }
       if (S.phase === 'arrived' && !S.icDrive && (S.waitT += dt) > 6) {
@@ -2625,7 +2608,7 @@ function icRealLeft(x, z, t) {
     let near = 0.3, fov = 55;
     camera.up.copy(up0);
     if (S.view === 'chase') {
-      const d = Math.max(car ? (ob && ob.userData.moto ? 3.5 : 5) : 16, Math.min(car ? 80 : 400, camGoal.radius));
+      const d = Math.max(car ? 5 : 16, Math.min(car ? 80 : 400, camGoal.radius));
       const el = Math.max(0.03, Math.min(1.3, 0.22 + pitchOff * 0.8));
       /* smooth the offset from the vehicle, not the world position: at jet/×10 speeds a world-space lerp lagged
          past its snap distance and alternated snap/lerp every frame (chase-cam jitter) */

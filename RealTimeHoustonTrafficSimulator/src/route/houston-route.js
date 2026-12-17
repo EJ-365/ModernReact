@@ -154,12 +154,12 @@ export function buildPath(seq, a, b) {
     for (let j = 0; j < n; j++) idx.push(c.sign > 0 ? j : n - 1 - j);
     let from = 0, to = n - 1;
     if (k === 0) from = Math.max(0, idx.indexOf(a.i));
-    if (k === seq.length - 1) to = Math.max(from + 1, idx.indexOf(b.i));
-    for (let q = k ? Math.max(from, 1) : from; q <= to; q++) {
+    if (k === seq.length - 1) to = Math.min(n-1,Math.max(from + 1, idx.indexOf(b.i)));
+    for (let q = from; q <= to; q++) {
       const i = idx[q];
       P.push({
-        x: f.pts[2 * i] + f.nx[i] * Math.min(f.m[i], 1.6) * off,
-        z: f.pts[2 * i + 1] + f.nz[i] * Math.min(f.m[i], 1.6) * off,
+        x: f.pts[2 * i] + f.nx[i] * f.m[i] * off,
+        z: f.pts[2 * i + 1] + f.nz[i] * f.m[i] * off,
         y: c.y0 + (f.ys ? f.ys[i] : 0) + 0.02,
         ff: c.ff,
         ref: c.ref || '',
@@ -170,6 +170,10 @@ export function buildPath(seq, a, b) {
       });
     }
   });
+  // Keep both sides of a junction, but never sample a zero-length heading.
+  for(let i=P.length-1;i>0;i--){
+    if(Math.hypot(P[i].x-P[i-1].x,P[i].z-P[i-1].z)<.05)P.splice(i-1,1);
+  }
   let s = 0;
   P.forEach((p, i) => {
     if (i) s += Math.hypot(p.x - P[i - 1].x, p.z - P[i - 1].z);

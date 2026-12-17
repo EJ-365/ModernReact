@@ -223,11 +223,12 @@ export async function createCityScene({ city, renderer, mobile, onProgress, land
   const scene = new THREE.Scene();
   const geo = localGeo(city.lat, city.lng);
   const camera = new THREE.PerspectiveCamera(55, 1, 2, 90000);
-  let r = await fetch(`/data/world/${city.id}.json?r=1`, { cache: 'force-cache' }).catch(() => null);
+  const suffix=import.meta.env.MODE==='web'?'bin':'json';
+  let r = await fetch(`/data/world/${city.id}.${suffix}?r=1`, { cache: 'force-cache' }).catch(() => null);
   /* a stale cached 404 / offline miss: go to the network once before giving up */
-  if (!r || !r.ok) r = await fetch(`/data/world/${city.id}.json?r=${Date.now()}`, { cache: 'reload' });
+  if (!r || !r.ok) r = await fetch(`/data/world/${city.id}.${suffix}?r=${Date.now()}`, { cache: 'reload' });
   if (!r.ok) throw new Error('city data ' + r.status);
-  const P = await r.json();
+  const P = suffix==='bin'?await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json():await r.json();
   onProgress && onProgress(0.35);
   const q = P.q || 1e-5, dl = !!P.d, kx = geo.kx, kz = geo.kz;
   const dry = DRY.has(city.id);

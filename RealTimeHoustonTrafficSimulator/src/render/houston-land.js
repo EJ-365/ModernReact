@@ -1,3 +1,4 @@
+import {neighbourhoods} from './blocks.js';
 /**
  * Houston land cover from OpenStreetMap at true scale (public/data/houston/tiles/land).
  * Polygons (residential, commercial, industrial, parking, parks, woods, scrub, water,
@@ -113,7 +114,7 @@ function houseWallMaterial() {
   { /* each window of each house is on or off on its own, at its own brightness */
     vec2 cell = floor(vEmissiveMapUv);
     float h = fract(sin(dot(cell + vHSeed * 37.0, vec2(27.17, 91.73))) * 43758.5453);
-    totalEmissiveRadiance *= step(0.42, h) * (0.55 + 0.9 * fract(h * 7.31));
+    totalEmissiveRadiance *= step(0.66, h) * (0.5 + 1.4 * fract(h * 7.31));
   }
 #endif`);
   };
@@ -260,21 +261,40 @@ function makeTreeGeos() {
     for (let i = 0; i < a.length; i += 3) { const kk = 0.55 + 0.45 * Math.min(1, Math.max(0, (a[i + 1] - y0) / (y1 - y0))); col[i] = col[i + 1] = col[i + 2] = kk; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; };
   void shadeY;
-  const cl = new THREE.OctahedronGeometry(1.25, 0).toNonIndexed(); cl.scale(1.3, 0.75, 1.3); cl.translate(0, 1.6, 0);
-  const crownLo = foliage([jitter(cl, 0.3, 5)], 0, 1.6, 0, 0.6, 2.6, 0.8);
+  const cl = new THREE.IcosahedronGeometry(1.12, 1); cl.scale(1.19, .9, 1.16); cl.translate(0, 1.6, 0);
+  const crownLo = foliage([jitter(cl, .36, 5)], 0, 1.6, 0, 0.6, 2.6, 0.8);
   const pl = new THREE.ConeGeometry(0.95, 2.9, 5, 1).toNonIndexed(); pl.translate(0, 2.75, 0);
   const pineLo = foliage([pl], 0, 2.75, 0, 1.3, 4.2, 0.8);
   pineLo.setAttribute('aEver', new THREE.Float32BufferAttribute(new Float32Array(pineLo.attributes.position.count).fill(1), 1));
   return { crown, crownLo, pine, pineLo, trunk, body, roof };
 }
 
-export function createHoustonLand({ parent, k = 1, base = '/data/houston/', offset = 60, slice = 16, radius = 12000, detailRadius = 5200, onHouse = null }) {
+export function createHoustonLand({ parent, eco=false, k = 1, base = '/data/houston/', offset = 60, slice = 16, radius = 12000, detailRadius = 5200, onHouse = null }) {
   const root = new THREE.Group(); root.name = 'houston-land'; parent.add(root);
   const X = (x) => (x - offset) * k + offset;
   const geos = makeTreeGeos();
+  // Align painted bays with each parking polygon's longest boundary.
+  const parkingCanvas=document.createElement('canvas');
+  parkingCanvas.width=parkingCanvas.height=512;
+  const pc=parkingCanvas.getContext('2d');
+  pc.fillStyle='#605f5d';pc.fillRect(0,0,512,512);
+  const grain=rng(23);
+  for(let i=0;i<14000;i++){
+    pc.fillStyle=grain()<.5?'#646361':'#595958';
+    pc.fillRect(grain()*512,grain()*512,grain()*4,grain()*4);
+  }
+  pc.fillStyle='#c3bda6';
+  for(let i=0;i<6;i++){
+    pc.fillRect(i*512/6,0,3,158);pc.fillRect(i*512/6,354,3,158);
+  }
+  pc.fillRect(0,0,512,3);
+  const parkingMap=new THREE.CanvasTexture(parkingCanvas);
+  parkingMap.wrapS=parkingMap.wrapT=THREE.RepeatWrapping;
+  parkingMap.colorSpace=THREE.SRGBColorSpace;
   const mats = {
+    parking:new THREE.MeshLambertMaterial({map:parkingMap}),
     land: new THREE.MeshLambertMaterial({ vertexColors: true, map: lawnTexture(), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
-    water: new THREE.MeshLambertMaterial({ color: LAND.water.c, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    water: new THREE.MeshPhongMaterial({ color: 0x395f64, specular:0x273e42, shininess:12, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     crown: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: leafTexture() }),
     trunk: new THREE.MeshLambertMaterial({ color: 0x5a4632 }),
     body: houseWallMaterial(),
@@ -399,6 +419,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
     const d = await fetch(base + 'tiles/land/' + key + '.json').then((r) => r.json()).catch(() => null);
     if (!d) return null;
     const g = new THREE.Group();
+    const parkP=[],parkI=[],parkUV=[];
     const P = [], C = [], I = [], WP = [], WI = [], RP = [], RI = [];
     const col = new THREE.Color(), st = { t: performance.now() };
     const resid = new PolyGrid(250), block = new PolyGrid(250), water = new PolyGrid(250), treeAreas = [];
@@ -407,7 +428,20 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
       const spec = LAND[cls];
       /* each entry is one OSM area: a list of polygons, each [outerRing, ...holeRings] */
       for (const poly of multis.flat(1)) {
-        if (cls === 'water') {
+        if(cls==='parking'){
+          const f=poly[0],first=parkP.length;
+          let mx=0,angle=0;
+          for(let i=2;i<f.length;i+=2){
+            const dx=f[i]-f[i-2],dz=f[i+1]-f[i-1],len=dx*dx+dz*dz;
+            if(len>mx){mx=len;angle=Math.atan2(dz,dx)}
+          }
+          polyTris(poly,.136*k,col,parkP,[],parkI);
+          const c=Math.cos(angle),s=Math.sin(angle);
+          for(let i=first;i<parkP.length;i+=3){
+            const x=parkP[i]-f[0],z=parkP[i+2]-f[1];
+            parkUV.push((x*c+z*s)/16.8,(z*c-x*s)/17.4);
+          }
+        }else if (cls === 'water') {
           if (isSpuriousWater(poly[0])) continue; /* Magnolia Park / East End flood fix */
           polyTris(poly, spec.y * k, col.setHex(spec.c), WP, [], WI); water.add(poly);
         } else {
@@ -435,6 +469,8 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
       ribbon(p, w, LAND.water.y * k + 0.01 * k, WP, WI);
     }
     for (const rl of d.rail || []) ribbon(rl.p, 3.4, 0.13 * k, RP, RI);
+    const lot=mesh(parkP,parkI,mats.parking);
+    if(lot){lot.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(parkUV,2));g.add(lot)}
     for (const m of [mesh(P, I, mats.land, C), mesh(WP, WI, mats.water), mesh(RP, RI, mats.rail)]) if (m) g.add(m);
     return { g, resid, block, water, treeAreas };
   }
@@ -447,12 +483,13 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
     if (!pr) { pr = fetch(base + 'tiles/local/' + k + '.json').then((r) => r.json()).catch(() => null); _lt.set(k, pr); if (_lt.size > 48) _lt.delete(_lt.keys().next().value); }
     return pr;
   }
+  const blocks=neighbourhoods({root,geos,mats,instanced,base,eco});
   const footDone = new Set(); /* register lot footprints once per tile, not on every LOD rebuild */
   async function buildDetail(key, t, lite = false) {
     const seed = key.split('_').reduce((a, v) => a * 131 + (+v + 997), 7), rnd = rng(seed), st = { t: performance.now() };
     const trees = [], bushes = [], houses = [], roofs = [], flats = [], garages = [];
     for (const [cls, poly] of t.treeAreas) {
-      const area = Math.abs(ringArea(poly[0])), n = Math.min(cls === 'wood' ? 700 : 200, Math.floor(area * TREE_DENS[cls] * TREE_SCALE));
+      const area = Math.abs(ringArea(poly[0])), n = Math.min(cls === 'wood' ? 700 : 270, Math.floor(area * TREE_DENS[cls] * TREE_SCALE * (cls==='park'&&Math.hypot(...key.split('_').map(Number))*index.tile<12000?1.65:1)));
       const [x0, z0, x1, z1] = bbox(poly[0]);
       for (let i = 0, tries = 0; i < n && tries < n * 3 && trees.length + bushes.length < MAX_TREES; tries++) {
         const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0);
@@ -473,7 +510,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
       for (const arr of [trees, bushes]) { let k = 0; for (const o of arr) if (!occ.has(ck(Math.floor(o.x / cell), Math.floor(o.z / cell)))) arr[k++] = o; arr.length = k; }
     }
     /* houses: both sides of real residential streets, inside residential land use, facing the street */
-    if (index.local.has(key)) {
+    if (index.local.has(key) && !blocks.available(key)) {
       const lr = await localTile(key);
       /* streets of the 8 neighbouring tiles too, so houses near a tile edge don't land on a street from the next tile */
       const [kx, kz] = key.split('_').map(Number), nbr = [];
@@ -568,9 +605,20 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
     /* pine belt: share of pines rises north of ~Aldine to ~75% in Spring / Kingwood / The Woodlands */
     const oaks = [], pines = [];
     for (const o of trees) {
+      if(window.HTS_LIGHTS2?.onPave(o.x,o.z,.25))continue;
       const pz = Math.min(1, Math.max(0, (-o.z - 14000) / 20000)) * 0.75;
       if (pz > 0 && hash((o.x * 7.1 + o.z * 3.3) | 0) < pz) { o.c = PINE_COLS[(hash((o.x | 0) ^ 0x5bd1) * PINE_COLS.length) | 0]; o.sy *= 1.35; pines.push(o); }
-      else oaks.push(o);
+      else {
+        if(Math.hypot(o.x,o.z)<12500){
+          const q=hash((o.x*53+o.z*17)|0);
+          o.sx*=.83+q*.21;o.sz*=1.02-q*.18;
+          o.sy*=.83+q*.25;
+          if(!lite&&q<.33&&bushes.length<320&&t.treeAreas.length){
+            bushes.push({...o,sx:1.6,sy:.55,sz:1.3,c:0x40562a});
+          }
+        }
+        oaks.push(o);
+      }
     }
     /* lite = aerial form of the same tile (same seed, same lots): low-poly crowns, no bushes / trunks / garages /
        driveways / fences, roof-coloured house blocks only, no shadow casting */
@@ -580,7 +628,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
       instanced(geos.roof, mats.roof, roofs, false),
     ] : [
       instanced(geos.crown, mats.crown, oaks, true),
-      instanced(geos.crownLo, mats.crown, bushes, false), /* knee-high shrubs: 8-tri crown, no shadow */
+      instanced(geos.crownLo, mats.crown, bushes.filter(o=>!window.HTS_LIGHTS2?.onPave(o.x,o.z,.25)), false), /* knee-high shrubs: 8-tri crown, no shadow */
       instanced(geos.pine, mats.crown, pines, true),
       instanced(geos.trunk, mats.trunk, oaks.map((o) => ({ x: o.x, z: o.z, sx: o.sx, sy: o.sy * 2.2, sz: o.sx, r: 0 }))
         .concat(pines.map((o) => ({ x: o.x, z: o.z, sx: o.sx * 0.9, sy: o.sy * 2.9, sz: o.sx * 0.9, r: 0 }))), false),
@@ -625,7 +673,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
         }
         if (t.detail) {
           t.detail.visible = near;
-          if (dd > Math.max(dR * 1.6, 8300) + T) { disposeGroup(t.detail); t.base.g.remove(t.detail); t.detail = null; }
+          if (!showDetail || dd > Math.max(dR * 1.22, eco ? 3500 : 5600) + T*.65) { disposeGroup(t.detail); t.base.g.remove(t.detail); t.detail = null; }
         }
       }
       let built = false;
@@ -655,7 +703,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
   }
 
   const tileInfo = () => [...tiles].map(([key, t]) => [key, !!t.base, t.detail ? (t.detail.userData.lite ? 'lite' : 'full') : '-', t.detail ? t.detail.userData.houses : 0]);
-  return { root, ready, update, stats, tileInfo, materials: mats, landmarks: () => (index && index.landmarks) || [] };
+  return { root, ready, update, blocks, stats, tileInfo, materials: mats, landmarks: () => (index && index.landmarks) || [] };
 }
 /* exported for the shader compile test harness */
 export { houseWallMaterial, houseRoofMaterial, makeTreeGeos as _makeHouseGeos };

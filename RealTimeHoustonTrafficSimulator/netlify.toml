@@ -60,12 +60,6 @@
   force = true
 
 [[redirects]]
-  from = "/api/photon/*"
-  to = "https://photon.komoot.io/:splat"
-  status = 200
-  force = true
-
-[[redirects]]
   from = "/api/census/*"
   to = "https://geocoding.geo.census.gov/:splat"
   status = 200

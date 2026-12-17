@@ -32,7 +32,7 @@ export function createTilePatch({ scene, R, llToVec, sunDir }) {
     const k = z + '/' + x + '/' + y; let p = cache.get(k);
     if (!p) {
       p = new Promise((res) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = TILE(z, x, y); });
-      cache.set(k, p); if (cache.size > 360) cache.delete(cache.keys().next().value);
+      cache.set(k, p); if (cache.size > 100) cache.delete(cache.keys().next().value);
     }
     return p;
   }
@@ -64,5 +64,5 @@ export function createTilePatch({ scene, R, llToVec, sunDir }) {
     }
     if (ready) { op.value = Math.min(1, op.value + 0.08); mesh.visible = true; }
   }
-  return { update };
+  return { update,dispose(){gen++;cache.clear();tex.dispose()} };
 }

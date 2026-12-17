@@ -1,6 +1,6 @@
 {
-  "name": "Live Traffic Simulator",
-  "short_name": "Live Traffic",
+  "name": "Houston Traffic Simulator",
+  "short_name": "Houston Traffic",
   "description": "Live 3D multi-city traffic simulator with real road geometry, suburb weather, ADS-B aircraft, local news, and live traffic context.",
   "start_url": "/app.html",
   "scope": "/",

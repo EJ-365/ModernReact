@@ -99,3 +99,59 @@ test('v2 traffic: streets keep their own share of cars next to a busy freeway', 
   assert.ok(s >= 3, 'street cars ' + s);
   assert.ok(m > 40, 'freeway cars ' + m);
 });
+
+function streetRun(){
+  const stopSigns=[];
+  const T=createHoustonTraffic({net:[way([0,0,250,0,500,0],{h:'primary',n:'Oak',l:1,w:5,o:'yes'})],stopSigns,rand:seeded(3),mkCar:()=>({len:5})});
+  T.tick(.01,250,0,600);
+  const c=T.carriageways[0], lane=c.lanes[0], car=lane.at(-1);
+  lane.splice(0,lane.length-1);
+  return {T,c,car,stopSigns};
+}
+test('late loaded STOP requires a full pause before leaving',()=>{
+  const {T,c,car,stopSigns}=streetRun();
+  stopSigns.push({x:500,z:0,tx:1,tz:0,name:'Oak'});
+  car.u=470;car.v=8;
+  let stopped=0;
+  for(let i=0;i<350 && car.u<496;i++){
+    T.tick(.05,250,0,600);
+    if(car.u<495 && car.v<.3) stopped++;
+  }
+  assert.ok(stopped>=24);
+  assert.ok(car.u>=496);
+});
+test('both driving modes stop before a close red, brake on early amber and resume on green',()=>{
+  const old=globalThis.window;
+  try{
+    for(const mode of [false,true]){
+      globalThis.window={HTS_HOU_DRIVE:mode};
+      const {T,c,car}=streetRun();
+      T.setSignals([[250,0]]);
+      const line=c.stops[0];
+      Object.assign(car,{hs:1,hAg:1.25,hT:.6,hRun:true,u:line.u-35,v:10});
+      line.off=31;
+      T.tick(.2,250,0,600);
+      assert.ok(car.v<10);
+      car.u=line.u-3;car.v=16;line.off=40;
+      T.tick(.4,250,0,600);
+      assert.ok(car.u+2.5<line.u && car.v===0);
+      line.off=0;
+      T.tick(2,250,0,600);
+      assert.ok(car.u>line.u);
+    }
+  }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old}
+});
+test('turning Houston mode off restores normal target speed on an open road',()=>{
+  const old=globalThis.window;
+  try{
+    globalThis.window={HTS_HOU_DRIVE:true};
+    const {T,c,car}=streetRun();
+    Object.assign(car,{hs:1,hAg:1.2,hT:.6,u:100,v:c.v0,aggr:1});
+    T.tick(1,250,0,600);
+    assert.ok(car.v>c.v0);
+    const fast=car.v;
+    globalThis.window.HTS_HOU_DRIVE=false;
+    T.tick(1,250,0,600);
+    assert.ok(car.v<fast);
+  }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old}
+});

@@ -8,6 +8,8 @@ import * as THREE from 'three';
 const I = (d) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 /* category → [svg icon, colour, label]; inline SVG so icons render the same on every device (no emoji font needed) */
 export const POI_CAT = {
+  food:[I('<path d="M4 3v6q4 4 8 0V3M8 3v18M19 21V3q-5 3-4 11h4"/>'),'#bd532c','Restaurant'],
+  transit:[I('<rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 12h14M8 16h1m6 0h1M8 19v3m8-3v3"/>'),'#1766ae','Transit center'],
   theme: [I('<circle cx="12" cy="10" r="7"/><path d="M12 3v14M5 10h14M7 5l10 10M17 5L7 15M8 21l4-4 4 4"/>'), '#d93f78', 'Theme / water park'],
   zoo: [I('<circle cx="7" cy="8" r="2"/><circle cx="17" cy="8" r="2"/><circle cx="4.5" cy="13" r="1.6"/><circle cx="19.5" cy="13" r="1.6"/><path d="M12 12c-3 0-5 4-5 6s2 3 5 3 5-1 5-3-2-6-5-6z"/>'), '#4a9a2a', 'Zoo'],
   aquarium: [I('<path d="M3 12c3-5 9-6 13-2l5-3v10l-5-3c-4 4-10 3-13-2z"/><circle cx="8" cy="11" r=".6" fill="#fff"/>'), '#1f8fd6', 'Aquarium'],
@@ -22,7 +24,7 @@ export const POI_CAT = {
   beach: [I('<path d="M4 20h16M12 20V9M5 9a7 7 0 0 1 14 0z"/>'), '#d9a04c', 'Beach'],
   campus: [I('<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6"/>'), '#5566cc', 'University'],
   view: [I('<circle cx="7" cy="15" r="4"/><circle cx="17" cy="15" r="4"/><path d="M7 11l3-7h4l3 7M11 15h2"/>'), '#3f9b9b', 'Viewpoint'],
-  worship: [I('<path d="M12 2v5M10 4h4M6 22V12l6-5 6 5v10zM10 22v-5h4v5"/>'), '#7d8590', 'Historic place of worship'],
+  worship: [I('<path d="M12 2v5M10 4h4M6 22V12l6-5 6 5v10zM10 22v-5h4v5"/>'), '#7d8590', 'Place of worship'],
 };
 const ORDER = Object.keys(POI_CAT);
 
@@ -48,12 +50,13 @@ export function createPoiIcons({ dom, getCamera, getView, onPick, maxV = 48, y =
     const { x: cx, z: cz, r } = getView();
     const W = dom.clientWidth, H = dom.clientHeight, boxes = [];
     shown = [];
-    if (on && r > 180) for (const p of P) {
+    if (on && r > 35) for (const p of P) {
+      if((p.c==="food"||p.c==="transit")&&r>3200)continue;
       if (r > 11000 && !(p.w >= 2 || (p.w && /^(theme|zoo|aquarium|sight|monument)$/.test(p.c)))) continue; /* zoomed out: headline attractions only */
       if (r > 70000) break;
       if (Math.hypot(p.x - cx, p.z - cz) > Math.max(2500, r * 1.9)) continue;
       v.set(p.x, y, p.z).project(cam);
-      if (v.z > 1 || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.02) continue;
+      if (v.z < -1 || v.z > 1 || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.02) continue;
       const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H, lab = r < 16000 || boxes.length < 14;
       const w = 26 + (lab ? p.n.length * 6.3 : 0), b = [sx - 13, sy - 13, sx - 13 + w, sy + 13];
       if (boxes.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;

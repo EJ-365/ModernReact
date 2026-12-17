@@ -1,3 +1,4 @@
+import {roofFinish} from './roof-finish.js';
 /**
  * Houston airports from OpenStreetMap aeroway data (public/data/houston/airports.json):
  * mown airfield grass, concrete aprons, asphalt taxiways with yellow centrelines, runways with
@@ -28,7 +29,7 @@ function facadeTex(base, glass, mull, ribbed) {
     const gr = x.createLinearGradient(0, 18, 0, 118); gr.addColorStop(0, glass); gr.addColorStop(1, base);
     x.fillStyle = gr; x.fillRect(0, 16, 256, 104);
     x.fillStyle = mull; for (let i = 0; i < 256; i += 16) x.fillRect(i, 16, 2, 104);
-    x.fillRect(0, 64, 256, 2); x.fillRect(0, 0, 256, 14);
+    x.fillStyle="#243946";x.fillRect(0,64,256,6);x.fillStyle="#afb9bc";x.fillRect(0,64,256,1);x.fillStyle=mull; x.fillRect(0, 0, 256, 14);
   }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 24, 1 / 14); t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -42,13 +43,30 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
   const X = (v) => (v - offset) * k + offset;
   const fields = [];
   const mats = {
-    grass: new THREE.MeshLambertMaterial({ color: 0x8aa25e }), /* original colour; no depth pull: the airport grass sat 'in front of' landside roads and hid them */ apron: mat(0xa9abad, 2), taxi: mat(0x44474b, 3), runway: mat(0x34373b, 4),
-    yellow: mat(0xe2b52a, 5), white: mat(0xf2f2ee, 5), wall: new THREE.MeshLambertMaterial({ color: 0xc9ccd0 }),
+    grass: new THREE.MeshLambertMaterial({ color: 0x657849 }), /* original colour; no depth pull: the airport grass sat 'in front of' landside roads and hid them */ apron: mat(0x898984, 2), taxi: mat(0x44474b, 3), runway: mat(0x34373b, 4),
+    yellow: mat(0xe2b52a, 5), white: mat(0xd6d4c9, 5), wall: new THREE.MeshLambertMaterial({ color: 0xc9ccd0 }),
     hangar: new THREE.MeshLambertMaterial({ color: 0x9aa0a6 }), glass: new THREE.MeshLambertMaterial({ color: 0x40556a }),
-    roof: new THREE.MeshLambertMaterial({ color: 0xc4c7ca }), concrete: new THREE.MeshLambertMaterial({ color: 0xd9d5cc }),
+    roof: new THREE.MeshLambertMaterial({ color: 0xbcbfbf,map:roofFinish(30) }), concrete: new THREE.MeshLambertMaterial({ color: 0xd9d5cc }),
     cab: new THREE.MeshLambertMaterial({ color: 0x2f5368, emissive: 0x0d1820 }), dark: new THREE.MeshLambertMaterial({ color: 0x3a3d42 }),
     bridge: new THREE.MeshLambertMaterial({ color: 0xb7bcc2 }), red: new THREE.MeshBasicMaterial({ color: 0xff2a1a }),
   };
+  // Meter-scaled slab joints and variable turf without thousands of draw calls.
+  for(const key of ['grass','apron','runway','taxi']){
+    const turf=key==='grass',slabs=key==='apron';
+    const material=mats[key];
+    material.customProgramCacheKey=()=> 'field-'+key;
+    material.onBeforeCompile=s=>{
+      s.vertexShader='varying vec2 fieldXZ;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfieldXZ=position.xz;');
+      s.fragmentShader='varying vec2 fieldXZ;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        vec2 block=floor(fieldXZ/6.);
+        float tone=fract(sin(dot(mod(block,128.),vec2(13.21,7.8)))*317.81);
+        vec2 joint=abs(fract(fieldXZ/6.)-.5);
+        float seam=smoothstep(.478,.499,max(joint.x,joint.y));
+        float falloff=1.-smoothstep(.12,1.5,length(fwidth(fieldXZ)));
+        diffuseColor.rgb*=${turf?'(.87+.055*sin(fieldXZ.x*.19)+.065*sin(fieldXZ.y*.044+sin(fieldXZ.x*.033)))':slabs?'(1.+falloff*(.12*(tone-.5)-seam*.23))':'(.94+.045*sin(fieldXZ.x*.16+fieldXZ.y*.077))'};
+      `);
+    };
+  }
   mats.facade = new THREE.MeshLambertMaterial({ map: facadeTex('#3b5163', '#6f8aa0', '#d8dde2'), color: 0xffffff });
   mats.hangarSide = new THREE.MeshLambertMaterial({ map: facadeTex('#9ba1a8', '#8a9096', '#aab0b6', true), color: 0xffffff });
   function poly(rings, y, P, I) {
@@ -84,6 +102,16 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
       const geo = new THREE.ExtrudeGeometry(sh, { depth: Math.max(6, it.h || 12) * k, bevelEnabled: false });
       geo.rotateX(-Math.PI / 2);
       g.push(geo);
+      if(m===mats.facade){
+        const h=Math.max(6,it.h||12)*k;
+        for(const [y,depth,mat] of [[h*.54,h*.22,mats.cab],[h,.55*k,mats.dark]]){
+          const band=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:false});
+          band.rotateX(-Math.PI/2);band.translate(0,y,0);
+          const trim=new THREE.Mesh(band,mat.clone());
+          trim.material.polygonOffset=true;trim.material.polygonOffsetFactor=-2;trim.material.polygonOffsetUnits=-2;
+          root.add(trim);
+        }
+      }
     }
     if (!g.length) return;
     /* ExtrudeGeometry groups: 0 = roof/floor caps, 1 = walls (world-metre UVs, so the facade tiles at real size) */

@@ -167,7 +167,7 @@ export function planWelcome(roads, suburbs = SUBURBS) {
 }
 const RANK = { motorway: 6, motorway_link: 5, trunk: 5, trunk_link: 4, primary: 4, primary_link: 3, secondary: 3, secondary_link: 2, tertiary: 2, tertiary_link: 2, residential: 1, unclassified: 1, living_street: 0, service: 0 };
 
-export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/roads-major.json', base = '/data/houston/', radius = 3200, maxSigns = 160, maxBlades = 170, maxStops = 90 }) {
+export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/roads-major.json', base = '/data/houston/', radius = 3200, maxSigns = 160, maxBlades = 240, maxStops = 145 }) {
   const root = new THREE.Group(); root.name = 'houston-signs'; parent.add(root);
   const postMat = new THREE.MeshLambertMaterial({ color: 0x8b8f93 });
   const postGeo = new THREE.CylinderGeometry(0.09, 0.11, 1, 6); postGeo.translate(0, 0.5, 0);
@@ -195,7 +195,9 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
   for (const im of [poles, bigPoles]) { im.count = 0; im.frustumCulled = false; root.add(im); }
   let plan = null; const live = new Map(); const blades = new Map(); const bladeTiles = new Set();
   let majorNodes = null; let polesDirty = true;
-  const ready = fetch(roadsMajorUrl).then((r) => r.json()).then((d) => {
+  const controls=[], controlled=new Set();
+  const ready = Promise.all([fetch(roadsMajorUrl).then(r=>r.json()),fetch(base+'signals.json').then(r=>r.json()).catch(()=>null)]).then(([d,lights])=>{
+    for(const [x,z] of lights?.s||[])controlled.add(nodeKey(x,z));
     plan = planFreewaySigns(d.roads);
     plan.speed = planSpeedSigns(d.roads);
     plan.welcome = planWelcome(d.roads);
@@ -261,7 +263,7 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
     const g = new THREE.Group();
     if (b.stop) {
       addPole(g, b.x, b.z, 2.3, false);
-      g.add(panel(['STOP'], 'stop', 0.76, 0.76, b.x, 2.15, b.z, b.syaw));
+      g.add(panel(['STOP'], 'stop', 0.84, 0.84, b.x, 2.15, b.z, b.syaw));
       g.add(panel([b.a], 'blade', 2.4, 0.42, b.x, 3.0, b.z, b.yaw));
       g.add(panel([b.b], 'blade', 2.4, 0.42, b.x, 2.6, b.z, b.yaw + Math.PI / 2));
       g.userData.h = 3.2;
@@ -327,7 +329,11 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
       const L = Math.hypot(u.ux, u.uz) || 1, nx = u.uz / L, nz = -u.ux / L, off = (u.r.w || 7) / 2 + 2.2; /* driver's right on the approach */
       const ru = RANK[u.r.h] ?? 1, rv = RANK[v.h] ?? 1;
       /* two-way stop: the minor approach yields to the busier street (or the T-junction stem yields to the through street) */
-      const stop = ru <= 2 && (rv > ru || (!vEnd && v !== maj && rv >= ru) || v === maj);
+      let signal=false;
+      for(let i=-12;i<=12&&!signal;i+=2)for(let j=-12;j<=12;j+=2)
+        if(controlled.has(nodeKey(u.x+i,u.z+j))){signal=true;break;}
+      const stop = !signal && ru <= 2 && (rv > ru || (!vEnd && v !== maj && rv >= ru) || v === maj);
+      if(stop) controls.push({x:u.x,z:u.z,tx:-u.ux/L,tz:-u.uz/L,name:u.r.n});
       out.push({
         x: u.x + nx * off + (u.ux / L) * 3, z: u.z + nz * off + (u.uz / L) * 3,
         a: shortName(u.r.n).slice(0, 20), b: shortName(v.n).slice(0, 20), yaw: Math.atan2(u.ux, u.uz) + Math.PI / 2,
@@ -376,5 +382,5 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
     for (const id of live.keys()) { if (id[0] === 'v') sp++; if (id[0] === 'w') wl++; }
     return { exits: plan ? plan.exits.length : 0, shields: plan ? plan.shields.length : 0, speedPlan: plan ? plan.speed.length : 0, live: live.size, speed: sp, welcome: wl, welcomePlan: plan ? plan.welcome.length : 0, blades: b, stops: st, mats: matCache.size };
   };
-  return { root, ready, update, get counts() { return counts(); } };
+  return { root, controls, ready, update, get counts() { return counts(); } };
 }

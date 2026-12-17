@@ -20,8 +20,9 @@ export function createHoustonSignals({ parent, traffic, max = 1600, range = 1500
   const mk = (g, m) => { const o = new THREE.InstancedMesh(g, m, max); o.count = 0; o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false; return o; };
   const pole = mk(poleGeo, metal), arm = mk(armGeo, metal), head = mk(headGeo, housing), lamp = mk(lampGeo, lampMat);
   lamp.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+  const back=mk(new THREE.BoxGeometry(.58,1.55,.045),new THREE.MeshLambertMaterial({color:0xeab441}));
   const root = new THREE.Group(); root.name = 'houston-signals';
-  root.add(pole, arm, head, lamp); parent.add(root);
+  root.add(pole, arm, head, lamp, back); parent.add(root);
   const d = new THREE.Object3D();
   const stats = { heads: 0 };
 
@@ -37,11 +38,12 @@ export function createHoustonSignals({ parent, traffic, max = 1600, range = 1500
       d.position.set(px, py + 6.1, pz); d.rotation.y = Math.atan2(ix, iz); d.scale.set(1, 1, L); d.updateMatrix(); arm.setMatrixAt(n, d.matrix);
       const hx = px + ix * L, hz = pz + iz * L, hy = py + 5.25;
       d.position.set(hx, hy, hz); d.rotation.y = Math.atan2(tx, tz); d.scale.set(1, 1, 1); d.updateMatrix(); head.setMatrixAt(n, d.matrix);
+      d.position.set(hx+tx*.145,hy,hz+tz*.145);d.updateMatrix();back.setMatrixAt(n,d.matrix);
       d.position.set(hx - tx * 0.17, hy + DY[st], hz - tz * 0.17); d.updateMatrix(); lamp.setMatrixAt(n, d.matrix);
       lamp.setColorAt(n, COL[st]);
       n++;
     });
-    for (const o of [pole, arm, head, lamp]) { o.count = n; o.instanceMatrix.needsUpdate = true; }
+    for (const o of [pole, arm, head, lamp, back]) { o.count = n; o.instanceMatrix.needsUpdate = true; }
     lamp.instanceColor.needsUpdate = true;
     stats.heads = n;
   }

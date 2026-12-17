@@ -27,7 +27,7 @@ const _sphere = new THREE.Sphere();
 const _hits = [];
 const _probe = new THREE.Mesh();
 
-export function createInstanceCuller({ scene, camera, minCount = 120, settleMs = 8000, budgetMs = 2.5, scanEveryMs = 4000 } = {}) {
+export function createInstanceCuller({ scene, camera, minCount = 120, settleMs = 2300, budgetMs = 2.5, scanEveryMs = 1200 } = {}) {
   const regs = new Map();      // mesh -> record
   const pending = new Map();   // mesh -> {v, n, t}
   const banned = new WeakSet();
@@ -118,7 +118,7 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
 
   function cull(rec, cam, fogFar, pxK) {
     const { o, N } = rec;
-    if (!o.parent) { regs.delete(o); return; }
+    if (regs.get(o)!==rec) return;
     /* someone else changed the buffers or count since our last write → hand it back */
     if ((rec.myVersion >= 0 && o.instanceMatrix.version !== rec.myVersion) || o.count !== rec.myCount
       || (rec.col && o.instanceColor && rec.myColorVersion >= 0 && o.instanceColor.version !== rec.myColorVersion)) {
@@ -173,7 +173,10 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
   }
 
   function scan(now) {
+    // A detached tile still owns its children. Check membership against the whole scene.
+    const attached=new Set();
     scene.traverse((o) => {
+      if(o.isInstancedMesh)attached.add(o);
       if (!o.isInstancedMesh || regs.has(o) || banned.has(o) || (o.userData && o.userData.noCull)) return;
       if (o.count < minCount || o.morphTexture || o.isBatchedMesh) return;
       const v = o.instanceMatrix.version, n = o.count;
@@ -182,6 +185,9 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
       if (p.v !== v || p.n !== n) { p.v = v; p.n = n; p.t = now; return; }
       if (now - p.t >= settleMs) { pending.delete(o); register(o); }
     });
+    for(const mesh of pending.keys())if(!attached.has(mesh))pending.delete(mesh);
+    for(const [mesh,rec] of regs)if(!attached.has(mesh))release(rec,false);
+    queue=queue.filter(rec=>regs.has(rec.o));
   }
 
   /**
@@ -200,7 +206,7 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
     const camMoved = cp.distanceTo(lastCam) > moveTol || Math.abs(fogFar - lastFog) > lastFog * 0.08 || H !== lastH;
     if (camMoved) {
       lastCam.copy(cp); lastFog = fogFar; lastH = H;
-      queue = Array.from(regs.values());
+      if(!queue.length)queue = Array.from(regs.values());else lastH=-1;
       stats.drawn = 0;
     }
     /* spread the work over frames so there is never a hitch */

@@ -48,7 +48,7 @@ export function attachPlaceSearch(sel, opts = {}) {
     if (q.length < 4 || (!force && visibleCount() >= 3)) return;
     const seq = ++remSeq;
     inp.classList.add('busy');
-    Promise.resolve(opts.remote(q)).then((list) => {
+    Promise.resolve(opts.remote(q,force)).then((list) => {
       if (seq !== remSeq || !list || !list.length) return;
       let g = sel.querySelector('optgroup[data-remote]');
       if (!g) { g = document.createElement('optgroup'); g.dataset.remote = '1'; g.label = 'Addresses & places (OpenStreetMap)'; sel.insertBefore(g, sel.firstChild); }
@@ -58,7 +58,7 @@ export function attachPlaceSearch(sel, opts = {}) {
       if (force) { sel.value = list[0].id; sel.dispatchEvent(new Event('change', { bubbles: true })); }
     }).catch(() => {}).finally(() => { if (seq === remSeq) inp.classList.remove('busy'); });
   };
-  inp.addEventListener('input', () => { clearTimeout(remT); remT = setTimeout(() => remote(false), 750); });
+  inp.addEventListener('input', () => { remSeq++; inp.classList.remove("busy"); clearTimeout(remT); remT = setTimeout(() => remote(false), 750); });
   inp.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); clearTimeout(remT); const first = [...sel.options].find((o) => o.value && !o.hidden);
       if (first && visibleCount() < 3 && !/\d/.test(inp.value)) { sel.value = first.value; sel.dispatchEvent(new Event('change', { bubbles: true })); } else remote(true); return; }

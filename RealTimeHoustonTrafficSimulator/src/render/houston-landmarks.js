@@ -227,7 +227,24 @@ export function createHoustonLandmarks({ parent, geoToWorld, blocked = null, reg
       return null;
     };
     let shift = [0, 0, 1];
-    for (const p of L.parts) {
+    const retail=['sltc','fcm','katy','twm','baybrook','willow','deer'].includes(L.id);
+    const pieces=retail?L.parts.flatMap(p=>{
+      const [kind,x,z,w,d,h,color,rot=0,base=0]=p;
+      if(kind!=='b'||base||rot||w<24||d<20)return [p];
+      const out=[p,['s',x,z,w+.65,d+.65,.46,0xe6d5b8,0,h]];
+      for(const side of [-1,1]){
+        const deep=L.id==='sltc'&&Math.abs(x)===76;
+        const span=deep?d:w,N=Math.floor(span/10);
+        for(let i=0;i<N;i++){
+          const a=span*((i+.5)/N-.5),l=span/N-.6;
+          for(const [height,depth,y,c] of [[3.35,.32,.22,0x263f4c],[.32,2.65,3.67,[0x335955,0x78352c,0xd5b57b][i%3]]]){
+            out.push(['s',x+(deep?side*w/2:a),z+(deep?a:side*d/2),deep?depth:l,deep?l:depth,height,c,0,y]);
+          }
+        }
+      }
+      return out;
+    }):L.parts;
+    for (const p of pieces) {
       const [type, lx, lz, w0, d0, h, col, prot = 0, y0 = 0] = p;
       let [x, z] = toW(lx, lz), w = w0, d = d0; const rot = R + (prot * Math.PI) / 180;
       if (type === 's' || type === 'b' || type === 'c' || type === 'pave' || type === 'pool' || type === 'p' || type === 'k' || type === 'wheel' || type === 'plane') {
@@ -321,7 +338,7 @@ export function createHoustonLandmarks({ parent, geoToWorld, blocked = null, reg
   function setNight(f) { mat.emissiveIntensity = Math.max(0, Math.min(1, f)) * 0.85; }
   function pick(ray) {
     let best = null, bestD = Infinity; const box = new THREE.Box3(), hit = new THREE.Vector3();
-    for (const S of sites) if (S.built) for (const b of S.boxes) {
+    for (const S of sites) if (S.built&&S.mesh?.visible) for (const b of S.boxes) {
       box.min.set(b.minX, 0, b.minZ); box.max.set(b.maxX, b.top, b.maxZ);
       if (ray.intersectBox(box, hit)) { const dd = hit.distanceToSquared(ray.origin); if (dd < bestD) { bestD = dd; best = S; } }
     }
