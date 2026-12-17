@@ -1,7 +1,7 @@
 # Netlify: Vite static site + API proxies
 # Base directory in Netlify UI must be: RealTimeHoustonTrafficSimulator
 [build]
-  command = "npm run build"
+  command = "npm run build -- --mode web"
   publish = "dist"
   functions = "netlify/functions"
 

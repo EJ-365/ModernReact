@@ -1,3 +1,4 @@
+import {locationPanel} from './ui/location-panel.js';
 import {schoolDay,eligibleRoad} from './render/school-service.js';
 import {displayRatio,still} from './render/clarity.js';
 import * as integratedWorld from './world/index.js';
@@ -1466,7 +1467,7 @@ const groundTex=(function(){const c=document.createElement('canvas');c.width=c.h
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(WS!==1?480000:24000,WS!==1?480000:24000,64,64),
   new THREE.MeshLambertMaterial({map:groundTex,color:HTS_IS_AUS?0xb8d090:0xb4c890,
     polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:4}));
-ground.rotation.x=-Math.PI/2;ground.position.y=-1.6;scene.add(ground);
+ground.renderOrder=-4;ground.rotation.x=-Math.PI/2;ground.position.y=-1.6;scene.add(ground);
 /* Houston land cover by area (real geography, soft blends): concrete core + Ship Channel industry, northern pine forest,
    western farm prairie, bay-shore marsh, drier southwest pasture; everywhere else keeps the suburban lawn colour */
 if(!HTS_IS_AUS){
@@ -3357,7 +3358,7 @@ function addTowers(cx,cz,count,rad,hmin,hmax,cylP){
 window.PICK_TOWERS=[];
 window.HTS_AUS_LANDMARK_SKIP=[];
 /* Hand-modelled icons that real OSM footprints must not double-stack with */
-window.HTS_OSM_SKIP=[{...geoToWorld(29.640889,-95.671661),r:20}]; /* owner's home lot — the custom model replaces the OSM footprint */
+window.HTS_OSM_SKIP=import.meta.env.MODE==='web'?[]:[{...geoToWorld(HOME_LOT.lat,HOME_LOT.lng),r:20}]; /* owner's home lot — the custom model replaces the OSM footprint */
 if(HTS_IS_AUS){
   /*
    * Proven approach (before spacing experiments): Houston-style landmark towers at
@@ -9714,16 +9715,22 @@ const userHome=(function(){
   g.userData={pin,hit};
   return g;
 })();
+const pinPanel=locationPanel({scene,cam,camGoal,inside:inMetroMap,stop:()=>{
+  stopFollow();if(window.HTS_TOUR?.active)HTS_TOUR.stop();
+},retry:()=>flyToMyLocation()});
 function flyToMyLocation(){
-  requestGeo(()=>{
+  pinPanel.show('Requesting a fresh location…');
+  requestGeo(error=>{
+    if(error){hideGeoToast();pinPanel.show(error);return}
+    pinPanel.located();
     updateUserMarker();
     if(userWorld){
       stopFollow();
       if(window.HTS_TOUR&&HTS_TOUR.active)try{HTS_TOUR.stop();}catch(e){}
       camGoal.target.set(userWorld.x,0,userWorld.z);
       /* Close enough to read the pin / house, not buried under the camera */
-      camGoal.radius=170;
-      camGoal.phi=0.9;
+      camGoal.radius=clamp((userGeo.acc||0)*2.6,170,1800);
+      camGoal.phi=.48;
       userHalo.visible=false;
       /* house + house-pin ONLY on the home lot; every other place gets the plain location pin */
       const atLot=import.meta.env.MODE!=='web'&&!!userGeo&&isAtHomeLot(userGeo.lat,userGeo.lng,userGeo.acc||0);
@@ -9731,21 +9738,14 @@ function flyToMyLocation(){
       if(userHome)userHome.visible=atLot;
       const btn=document.getElementById('locBtn');if(btn)btn.classList.add('active');
       const mLoc=document.getElementById('mHudLoc');if(mLoc)mLoc.classList.add('on');
-    }else if(userGeo){
-      const hub=packDowntown();
-      geoToast.querySelector('span').textContent="You're outside the "+CITY_NAME+" map area — showing Downtown instead.";
-      geoToast.style.display='flex';setTimeout(hideGeoToast,4200);
-      camGoal.target.set(hub.x,0,hub.z);camGoal.radius=clamp(900*WS,700,2400);camGoal.phi=0.95;
-    }else{
-      geoToast.querySelector('span').textContent='Location unavailable — allow GPS in the browser, then try again.';
-      geoToast.style.display='flex';
-    }
-  });
+    }else pinPanel.show('Location outside the Houston map. You can set a home pin manually.');
+  },true);
 }
 function updateUserMarker(){
   if(!userGeo)return;
   const w=geoToWorld(userGeo.lat,userGeo.lng);
   userWorld=inMetroMap(w)?w:null;
+  pinPanel.update(userWorld,userGeo.acc);
   const on=!!userWorld;
   /* the house exists ONLY on the owner's lot (HOME_LOT); everywhere else is the plain location pin */
   const atLot=import.meta.env.MODE!=='web'&&on&&isAtHomeLot(userGeo.lat,userGeo.lng,userGeo.acc||0);
@@ -9760,7 +9760,7 @@ function updateUserMarker(){
     return;
   }
   const pinH=clamp(9*WS,9,20);
-  userPin.position.set(userWorld.x,pinH,userWorld.z);
+  userPin.position.set(userWorld.x,.3,userWorld.z);userPin.center.y=.0625;userPin.material.fog=false;userPin.material.toneMapped=false;userPin.material.map.colorSpace=THREE.SRGBColorSpace;
   userPin.scale.set(pinH*1.1,pinH*1.1,1);
   userHalo.position.set(userWorld.x,0.5,userWorld.z);
   userHalo.scale.set(clamp(12*WS,14,30),clamp(12*WS,14,30),1);
@@ -9811,39 +9811,39 @@ function applyGeoPosition(pos,forceWx){
   if(forceWx||improved||(!localWx&&!gpsRevision))fetchLocalWeather(lat,lng,!!forceWx||!localWx);
   return true;
 }
-function requestGeo(cb){
-  /* any fix from the last 10 min answers instantly; the watch keeps refining it in the background */
-  if(userGeo&&userGeo.acc!=null&&userGeo.acc<=80&&Date.now()-userGeo.at<15000){
+function requestGeo(cb,fresh=false){
+  /* a precise fix from the last 15 seconds answers instantly; the watch keeps refining it in the background */
+  if(!fresh&&userGeo&&userGeo.acc!=null&&userGeo.acc<=80&&Date.now()-userGeo.at<15000){
     fetchLocalWeather(userGeo.lat,userGeo.lng,false);
     return cb&&cb();
   }
-  if(!navigator.geolocation)return cb&&cb();
+  if(!navigator.geolocation)return cb?.('Location unavailable. Use HTTPS or set a pin manually.');
   geoAsked=true;
-  const opts={enableHighAccuracy:true,timeout:15000,maximumAge:5000};
+  const opts={enableHighAccuracy:true,timeout:15000,maximumAge:fresh?0:5000};
   navigator.geolocation.getCurrentPosition(
     pos=>{
-      applyGeoPosition(pos,true);
+      const accepted=applyGeoPosition(pos,true);
       if(geoWatchId==null&&navigator.geolocation.watchPosition){
         geoWatchId=navigator.geolocation.watchPosition(
           p2=>applyGeoPosition(p2,false),
           ()=>{},
           {enableHighAccuracy:true,maximumAge:8000,timeout:20000});
       }
-      cb&&cb();
+      cb?.(!accepted&&(!userGeo||Date.now()-userGeo.at>60000)?'No fresh fix. Retry GPS or set your pin manually.':null);
     },
-    ()=>{cb&&cb();},
+    e=>cb?.(e.code===1?'Location blocked. Allow Location in site settings, then retry.':e.code===3?'Location timed out. Retry or set a home pin.':'Location unavailable. Retry or set a home pin.'),
     opts);
 }
 /* first-run permission flow (deferred until after onboarding tour) */
 const geoToast=document.getElementById('geoToast');
 function hideGeoToast(){geoToast.style.display='none';}
-document.getElementById('gtYes').addEventListener('click',()=>requestGeo());
+document.getElementById('gtYes').addEventListener('click',()=>{hideGeoToast();flyToMyLocation()});
 document.getElementById('gtNo').addEventListener('click',hideGeoToast);
 let geoPromptScheduled=false;
 function maybePromptGeo(){
   if(geoPromptScheduled)return;
   geoPromptScheduled=true;
-  setTimeout(()=>{requestGeo(()=>{if(!userGeo)geoToast.style.display='flex';});},400);
+  setTimeout(()=>{if(!geoAsked&&!userGeo)geoToast.style.display='flex'},400);
 }
 /* locate-me: fly to house / blue dot */
 document.getElementById('locBtn').addEventListener('click',()=>flyToMyLocation());
@@ -14956,19 +14956,8 @@ function frame(now){
     /* POI badges: close-in only, soft so they don't wallpaper the map */
     {const o=(inOSM?0:1)*0.45*clamp((1600*WS-cam.radius)/(700*WS),0,1)*(1-mapT);
      for(const sp of poiSprites)sp.material.opacity=o;}
-    if(userWorld&&userPin.visible){
-      const base=clamp(48*WS,40,120);
-      const pk=base*(1+0.08*Math.sin(simClock*0.003));
-      userHalo.scale.set(pk,pk,1);
-      const pinH=clamp(9*WS,9,20);
-      userPin.position.y=pinH;
-      userPin.material.opacity=1;
-      if(userHome&&userHome.visible&&userHome.userData.pin){
-        const hPin=clamp(30*WS,28,64);
-        userHome.userData.pin.position.y=hPin+2.4*Math.sin(simClock*0.004);
-        userHome.userData.pin.material.opacity=0.9+0.1*Math.sin(simClock*0.005);
-      }
-    }
+    pinPanel.tick();
+    if(userWorld&&userPin.visible)userPin.scale.setScalar(clamp(cam.radius*.053,3,48));
     updateCrowds(dt,cam.radius,simH);
     updateRail(dt);
     for(let i=0;i<patrolBadges.length;i++){

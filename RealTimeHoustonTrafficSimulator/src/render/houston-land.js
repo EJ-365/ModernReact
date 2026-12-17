@@ -290,11 +290,11 @@ export function createHoustonLand({ parent, eco=false, k = 1, base = '/data/hous
   pc.fillRect(0,0,512,3);
   const parkingMap=new THREE.CanvasTexture(parkingCanvas);
   parkingMap.wrapS=parkingMap.wrapT=THREE.RepeatWrapping;
-  parkingMap.colorSpace=THREE.SRGBColorSpace;
+  parkingMap.anisotropy=4;parkingMap.colorSpace=THREE.SRGBColorSpace;
   const mats = {
     parking:new THREE.MeshLambertMaterial({map:parkingMap}),
-    land: new THREE.MeshLambertMaterial({ vertexColors: true, map: lawnTexture(), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
-    water: new THREE.MeshPhongMaterial({ color: 0x395f64, specular:0x273e42, shininess:12, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    land: new THREE.MeshLambertMaterial({ vertexColors: true, map: lawnTexture(), depthWrite: false }),
+    water: new THREE.MeshPhongMaterial({ color: 0x395f64, specular:0x111e20, shininess:7, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     crown: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: leafTexture() }),
     trunk: new THREE.MeshLambertMaterial({ color: 0x5a4632 }),
     body: houseWallMaterial(),
@@ -389,6 +389,8 @@ export function createHoustonLand({ parent, eco=false, k = 1, base = '/data/hous
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
+    // Paint land classes in index order after terrain, before parking and roads.
+    if(mat===mats.land)m.renderOrder=-2;
     stats.tris += I.length / 3;
     return m;
   }

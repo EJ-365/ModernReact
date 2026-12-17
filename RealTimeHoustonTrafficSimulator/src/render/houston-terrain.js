@@ -84,7 +84,7 @@ export function createHoustonTerrain({ scene, groundMesh = null, base = '/data/h
     m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 4;
     patch(m, 'flat', true);
     nearMesh = new THREE.Mesh(g, m);
-    nearMesh.name = 'houston-terrain'; nearMesh.position.y = groundMesh.position.y;
+    nearMesh.renderOrder = -3; nearMesh.name = 'houston-terrain'; nearMesh.position.y = groundMesh.position.y;
     nearMesh.receiveShadow = true; nearMesh.frustumCulled = false; nearMesh.visible = false;
     nearMesh.matrixAutoUpdate = false;
     scene.add(nearMesh);

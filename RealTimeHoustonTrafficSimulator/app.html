@@ -995,6 +995,13 @@ body.hts-world #wRoot{z-index:100;overflow:hidden}
 body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
 #leftCol,#panel,#flights,#aptBoard{overscroll-behavior:contain}
 @media(prefers-reduced-motion:no-preference){#leftCol,#panel,#flights,#aptBoard{scroll-behavior:smooth}}
+</style><style>
+#fixPanel{position:fixed;z-index:130;bottom:17%;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;border:1px solid #ffffff35;border-radius:15px;padding:12px;background:#101820f5;color:white;font:14px/1.5 system-ui;text-align:center;box-shadow:0 6px 18px #0004}
+#fixPanel button{border:0;background:#324151;color:white;font:600 13px system-ui;padding:9px 11px;margin:7px 2px 0;border-radius:9px;cursor:pointer}
+#fixPanel button[data-edit]{background:#ffbf70;color:#16181d}
+#homeAim{position:fixed;z-index:129;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;border:3px solid #ffc16e;width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 2px #132332,inset 0 0 0 2px #132332}
+#homeAim:after{content:"";position:absolute;inset:38%;background:#14202d;border-radius:50%;outline:2px solid white}
+.hts-world #fixPanel,.hts-world #homeAim{display:none}
 </style></head>
 <body>
 <canvas id="scene"></canvas>
