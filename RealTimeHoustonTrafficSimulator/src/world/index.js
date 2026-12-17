@@ -406,7 +406,8 @@ async function enterCity(c, keepPose) {
   cs = s;
   if (/debug/.test(location.search)) { window._wcs = cs; window._worbit = orbit; }
   city = c; mode = 'city'; cityPois(c);
-  if (!keepPose) Object.assign(orbit, { tx: 0, tz: 0, r: 3600, theta: 0.6, phi: 0.92 });
+  if (!keepPose) { Object.assign(orbit,cs.downtown.view); orbitS.r=0; }
+  if (!cs.buildings) toast('Building map unavailable. Reopen the city to retry.');
   loadTraffic(c, 80); renderCard();
 }
 function toGlobe(cb) {
@@ -526,6 +527,7 @@ function renderCard() {
     <div class="row"><span>Live aircraft nearby</span><b>${n == null ? '…' : n}</b></div>
     ${city && cs && !flight && !drive ? followHtml() : ''}
     ${city && cs ? `<div class="row"><span>3D buildings</span><b>${cs.buildings ? cs.buildings.toLocaleString() : (c.full ? 'full simulator' : '—')}</b></div>` : ''}
+    ${city && cs?.buildings && !drive && !flight ? `<div class="acts"><button class="wbtn" data-a="downtown">Downtown</button>${cs.downtown.sights.length?'<button class="wbtn" data-a="landmark">Next landmark</button>':''}</div>` : ''}
     <div class="acts">
       ${mode === 'globe' ? `<button class="wbtn pri" data-a="visit">${c.full ? 'Open Houston' : 'Visit ' + c.name}</button>` : ''}
       ${city ? `<button class="wbtn pri" data-a="fly">Fly to…</button>` : ''}
@@ -567,6 +569,17 @@ async function cardAction(a) {
   if (a === 'unfollow') { follow = null; renderCard(); return; }
   if (a.startsWith('look-')) { if (cs && cs.setLook) cs.setLook(a.slice(5)); renderCard(); return; }
   if (a === 'min') { cardMin = !cardMin; try { localStorage.setItem('hts-wcard-min', cardMin ? '1' : '0'); } catch { /* private mode */ } renderCard(); return; }
+  if (cs && (a==='downtown'||a==='landmark')) {
+    follow=null;
+    const d=cs.downtown;
+    if(a==='downtown') Object.assign(orbit,d.view);
+    else if(d.sights.length){
+      const {name,h,...pose}=d.sights[d.next||0];
+      d.next=((d.next||0)+1)%d.sights.length;
+      Object.assign(orbit,pose); toast(name+' · '+Math.round(h)+' m');
+    }
+    renderCard(); return;
+  }
   if (a === 'visit') selectCity(c, true);
   else if (a === 'from') { await enterCity(c); cardAction('fly'); }
   else if (a === 'fly') { flyOpen = !flyOpen; const f = ui.card.querySelector('#wFly'); if (f) f.style.display = flyOpen ? 'block' : 'none'; }

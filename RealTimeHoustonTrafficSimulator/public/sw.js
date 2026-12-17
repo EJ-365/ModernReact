@@ -1,4 +1,4 @@
-const CACHE = "hts-shell-city-json-3";
+const CACHE = "hts-shell-downtown-4";
 const PRECACHE = [
   "/",
   "/index.html",
@@ -36,6 +36,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
 
   // Versioned city JSON uses the browser HTTP cache directly. A reload must bypass old entries.
+  if (url.pathname.startsWith("/data/cities/") && url.searchParams.get("r") === "11") return;
   if (url.pathname.startsWith("/data/world/") && url.searchParams.get("r") === "2") return;
   /* App/modules/pages/styles: network-first so syntax/runtime fixes are never stuck behind stale cache */
   const isAppShell =

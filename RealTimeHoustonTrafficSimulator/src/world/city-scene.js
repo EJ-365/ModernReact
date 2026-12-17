@@ -5,7 +5,8 @@
 import { loadCityData } from './city-data.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { loadOsmCity } from '../render/osm-city.js';
+import { skyline, streetFlow } from './downtown.js';
+import { buildingPack, loadOsmCity } from '../render/osm-city.js';
 import { subSolar, llToVec } from './globe.js';
 import { buildClouds, tintClouds } from './clouds.js';
 
@@ -224,7 +225,7 @@ export async function createCityScene({ city, renderer, mobile, onProgress, land
   const scene = new THREE.Scene();
   const geo = localGeo(city.lat, city.lng);
   const camera = new THREE.PerspectiveCamera(55, 1, 2, 90000);
-  const P = await loadCityData(city.id);
+  const [P,pack] = await Promise.all([loadCityData(city.id),city.full ? null : buildingPack(city.id).catch(e=>{console.warn(e);return null;})]);
   onProgress && onProgress(0.35);
   const q = P.q || 1e-5, dl = !!P.d, kx = geo.kx, kz = geo.kz;
   const dry = DRY.has(city.id);
@@ -398,11 +399,13 @@ export async function createCityScene({ city, renderer, mobile, onProgress, land
   }
   /* buildings (shared OSM renderer) */
   let osm = null;
-  if (!city.full) {
+  if (pack) {
     try {
-      osm = await loadOsmCity({ cityId: city.id, geoToWorld: geo.toW, parent: scene, hScale: 1, unitsPerMetre: 1, aniso: mobile ? 2 : 4 });
+      osm = await loadOsmCity({ pack, cityId: city.id, geoToWorld: geo.toW, parent: scene, hScale: 1, unitsPerMetre: 1, aniso: mobile ? 2 : 4 });
     } catch (e) { console.warn('[world] buildings', city.id, e); }
   }
+  const downtown=skyline(osm?.picks||[]);
+  const moveCars=streetFlow(scene,graph,city,downtown.view,mobile);
   onProgress && onProgress(0.9);
   /* clouds */
   /* live sky layers: cumulus / altocumulus / cirrus / stratus from Open-Meteo low-mid-high cloud cover (see clouds.js) */
@@ -483,6 +486,7 @@ export async function createCityScene({ city, renderer, mobile, onProgress, land
     skyT -= dt; if (skyT <= 0) { skyT = 5; sunInfo = sky_(lookDate()); }
     sky.position.copy(cam.position);
     if (osm) osm.update(cam);
+    moveCars(dt,cam,nightK);
     const wind = weather ? weather.wind || 3 : 3, wd = ((weather ? weather.windDir || 0 : 0) + 180) * D2R;
     const vx = Math.sin(wd) * wind * 0.28, vz = -Math.cos(wd) * wind * 0.28;
     for (const s of cloudGroup.children) {
@@ -544,7 +548,7 @@ export async function createCityScene({ city, renderer, mobile, onProgress, land
     return best;
   }
   return { scene, camera, geo, graph, apt, update, pickTraffic, get traffic() { return traffic; }, setLook, get look() { return look; }, setTraffic, setWeather, resize, dispose, get night() { return nightK; }, get sun() { return sunInfo; },
-    buildings: osm ? osm.count : 0, houses: houseCount };
+    downtown, buildings: osm ? osm.count : 0, houses: houseCount };
 }
 const aptBldMat = [new THREE.MeshLambertMaterial({ color: 0xc4c8cc }), new THREE.MeshLambertMaterial({ color: 0xffffff, map: terminalTex() })];
 function terminalTex() {

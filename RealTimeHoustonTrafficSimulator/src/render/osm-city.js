@@ -157,13 +157,20 @@ function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''
  * @param {{n:string,d:string,x?:number,z?:number}[]} [o.landmarks]  info cards for real towers
  * @param {number} [o.aniso]
  */
+export async function buildingPack(id) {
+  const url = `/data/cities/${id}/buildings.json?r=11`;
+  for(const cache of ['force-cache','reload']){
+    try {
+      const r=await fetch(url,{cache});
+      if(!r.ok)throw new Error('Building map HTTP '+r.status);
+      const pack=await r.json();
+      if(pack?.v!==2||!pack.buildings?.length||!Array.isArray(pack.buildings))throw new Error('Invalid building data');
+      return pack;
+    } catch(e) { if(cache==='reload')throw e; }
+  }
+}
 export async function loadOsmCity(o) {
-  const packed=import.meta.env?.MODE==='web'&&o.cityId!=='houston';
-  const url = `/data/cities/${o.cityId}/buildings.${packed?'bin':'json'}?r=10.74`; /* bump when the pack changes (fetch uses force-cache) */
-  const r = await fetch(url, { cache: 'force-cache' });
-  if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
-  const pack = packed?await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json():await r.json();
-  if (!pack || pack.v !== 2 || !Array.isArray(pack.buildings)) throw new Error('bad pack');
+  const pack=o.pack || await buildingPack(o.cityId);
   const [oLat, oLng] = pack.origin, q = pack.q || 1e-5;
   const hs = o.hScale;
   const chunkSz = (o.unitsPerMetre || 0.13) > 0.5 ? CHUNK * 4 : CHUNK;
@@ -393,5 +400,5 @@ export async function loadOsmCity(o) {
     return top;
   }
   const facadeMats = [mats.glass, mats.stone, mats.low];
-  return { group, count: built, rejected: rej, chunks, update, pick, occupied, topAt, facadeMats, roofMat: mats.roof, attribution: pack.attribution };
+  return { picks, group, count: built, rejected: rej, chunks, update, pick, occupied, topAt, facadeMats, roofMat: mats.roof, attribution: pack.attribution };
 }
