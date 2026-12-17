@@ -1,3 +1,4 @@
+import {communityPark} from './community-park.js';
 import {neighbourhoods} from './blocks.js';
 /**
  * Houston land cover from OpenStreetMap at true scale (public/data/houston/tiles/land).
@@ -604,6 +605,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
       }
     }
     const detail = new THREE.Group();
+    if(key==='-8_3'){const park=communityPark(k);detail.add(instanced(geos.body,mats.flat,park.boxes,false));trees.push(...park.trees);}
     /* pine belt: share of pines rises north of ~Aldine to ~75% in Spring / Kingwood / The Woodlands */
     const oaks = [], pines = [];
     for (const o of trees) {
