@@ -64,8 +64,7 @@ function Project() {
        <div className="flex flex-col items-center py-30 my-50 border md:w-3/4 bg-gray-100 dark:bg-black border-gray-300 dark:border-gray-900 shadow-xs md:mx-auto w-full">
         <h3 className="font-semibold md:text-4xl text-2xl mb-6 text-center">Interested in Collaboration?</h3>
         <p className="my-0 md:w-120 text-center text-base text-gray-700 dark:text-white">
-        Currently looking for Front-End Internship opportunities starting
-        Summer 2027. Let's build something precise.
+        Open to frontend developer roles and internships. Let's build something useful.
         </p>
         <button onClick={() => navigate("/contact")} className=" dark:bg-white bg-black dark:text-black cursor-pointer  text-white px-10 py-3.5 mt-10 font-mono hover:bg-black/95 dark:hover:bg-white/95 font-semibold">Get in touch</button>
       </div>

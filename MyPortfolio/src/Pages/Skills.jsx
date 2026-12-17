@@ -17,8 +17,7 @@ function Skills() {
         <div className="w-full my-6 md:w-200">
           <p className="text-lg font-manrope">
             Focused on the intersection of design and engineering. My toolkit is
-            centered around performance, accessibility, and type-safe
-            development.
+            centered around performance, accessibility, and clean React development.
           </p>
         </div>
       </div>
@@ -32,13 +31,10 @@ function Skills() {
               javascript (es6+)
             </p>
             <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-              typescript
-            </p>
-            <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
               html5
             </p>
             <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-              css/scss
+              css
             </p>
             <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
               python
@@ -59,22 +55,10 @@ function Skills() {
               react
             </p>
             <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-              next.js
-            </p>
-            <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-              vue.js
-            </p>
-            <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
               tailwindcss
             </p>
             <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
               framer motion
-            </p>
-            <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-              redux toolkit
-            </p>
-            <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-              shadcn/ui
             </p>
           </div>
         </div>
@@ -96,15 +80,6 @@ function Skills() {
             </p>
             <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
               postman
-            </p>
-            <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-              docker
-            </p>
-            <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-              vercel
-            </p>
-            <p className="py-2 px-4 uppercase bg-neutral-100 text-xs font-mono font-medium border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-              adobe cc
             </p>
           </div>
         </div>
@@ -186,9 +161,9 @@ function Skills() {
         <div>
           <h3 className="capitalize md:text-2xl text-xl font-space font-bold md:mx-0 mx-4">always learning.</h3>
           <p className="my-4 md:w-140 text-sm md:text-base mx-4 md:mx-0">
-            The web ecosystem moves fast. I'm currently starting Next.js to
-            deepen my understanding of routing, server rendering, and building
-            more production-ready React applications.
+            The web ecosystem moves fast. I keep improving my React work by shipping real projects,
+            studying performance, and making interfaces easier to use on
+            every screen size.
           </p>
 
           <div className="my-4 mx-4 mt-10 md:mx-0">

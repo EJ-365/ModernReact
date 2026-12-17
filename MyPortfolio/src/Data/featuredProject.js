@@ -1,34 +1,30 @@
 export const featuredProjectData = [
   {
-    title: "Chef Claude",
-    desc: `An AI-powered recipe generator where users enter ingredients they have
-      on hand and the Claude AI API generates a custom recipe.`,
-    github: "https://github.com/EJ-365/ModernReact/tree/main/ChefClaude",
-    live: "https://chefclaude-project.netlify.app",
-    tools: ["react", "css", "claude ai api"],
+    title: "Houston Traffic Simulator",
+    desc: `A live 3D Houston driving and traffic simulator with downtowns and skylines for Houston and 57 other cities, moving traffic, and a large music library.`,
+    github: "https://github.com/EJ-365/ModernReact/tree/main/RealTimeHoustonTrafficSimulator",
+    live: "https://houstontrafficsim.netlify.app",
+    tools: ["JavaScript", "WebGL", "3D"],
   },
   {
-    title: "MovieFinder",
-    desc: `A Netflix-style movie and TV browser with trending content, genre
-      categories, dark mode, and a personal library for saving favorites.`,
-    github: "https://github.com/EJ-365/ModernReact/tree/main/MovieApp",
-    live: "https://moviefinder-ej.netlify.app",
-    tools: ["react", "css", "movie api"],
+    title: "Penwright",
+    desc: `A writing tool built for clean, focused drafting, live on the web with a simple interface.`,
+    github: "https://github.com/EJ-365/ModernReact/tree/main/penwright",
+    live: "https://penwright.netlify.app",
+    tools: ["React", "JavaScript", "CSS"],
   },
   {
-    title: "RecipeFinder",
-    desc: `A recipe discovery app with search, category filters, and detailed
-      recipe views for ingredients, cook time, servings, and instructions.`,
-    github: "https://github.com/EJ-365/ModernReact/tree/main/RecipeFinder",
-    live: "https://recipefinder365.netlify.app",
-    tools: ["react", "css", "mealdb api"],
+    title: "Liftoff",
+    desc: `A learn by doing frontend course platform with 28 courses and 100 hands on lessons and capstones.`,
+    github: "https://github.com/EJ-365/Liftoff",
+    live: "https://ejay-liftoff.netlify.app",
+    tools: ["React", "JavaScript", "Education"],
   },
   {
-    title: "FlashQuiz",
-    desc: `An interactive trivia app where users choose a category and question
-      count, answer flashcards, and track a mastery score.`,
-    github: "https://github.com/EJ-365/ModernReact/tree/main/FlashCard",
-    live: "https://flashquiz365.netlify.app",
-    tools: ["react", "css", "open trivia api"],
+    title: "StutterNoMore",
+    desc: `A free, open source speech practice app for people who stutter, with guided reading, role plays, and confidence tools.`,
+    github: "https://github.com/EJ-365/StutterNoMore",
+    live: "https://stutternomore.netlify.app",
+    tools: ["JavaScript", "Speech", "Accessibility"],
   },
 ];

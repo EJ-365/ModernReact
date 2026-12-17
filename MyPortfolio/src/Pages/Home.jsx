@@ -4,8 +4,8 @@ import FeaturedProject from "../Component/FeaturedProject";
 function Home() {
   // personal information object
   const information = {
-    fullName: "Ejay gabriel",
-    position: "Front-End Developer Intern",
+    fullName: "Ejay Gabriel",
+    position: "Frontend Developer | Lamar CS, May 2027",
   };
 
   const navigate = useNavigate();
@@ -34,8 +34,8 @@ function Home() {
       <div className="my-7 border-t border-b border-gray-300 p-6 dark:border-neutral-800 md:p-13">
         <p className="font-manrope text-xl font-bold my-12 md:my-20 md:text-2xl">
           {" "}
-          I build precise, performant user interfaces with a<br /> focus on
-          technical clarity and accessible design <br /> systems.
+          I build React apps people can actually use, from a Houston
+          traffic simulator to tools for learning and speech practice.
         </p>
       </div>
       {/* Featured project */}
@@ -44,7 +44,7 @@ function Home() {
       <div className="flex flex-col items-center py-60">
         <h3 className="font-semibold md:text-4xl text-3xl mb-10">Ready to start?</h3>
         <p className="my-0 md:w-140 text-center text-base text-gray-700 dark:text-white">
-          Currently looking for internship opportunities starting Summer 2027.
+          Open to frontend developer roles and internships.
           Let's discuss how I can contribute to your team.
         </p>
         <button onClick={handleNavigate} className="uppercase dark:bg-white bg-black dark:text-black cursor-pointer  text-white px-12 py-4.5 mt-20 tracking-[3px] text-xs font-mono hover:bg-black/95 dark:hover:bg-white/95">send an email</button>

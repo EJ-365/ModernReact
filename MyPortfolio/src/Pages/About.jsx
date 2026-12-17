@@ -5,17 +5,17 @@ function About() {
     {
       title: "Education",
       label: "Lamar University",
-      desc: "B.S. in Computer Science, expected December 2026.",
+      desc: "B.S. in Computer Science, expected May 2027. GPA 3.4.",
     },
     {
       title: "Frontend Internship",
-      label: "Deepiri",
-      desc: "Building responsive React interfaces, reusable UI components, and API-driven user experiences.",
+      label: "Deepiri, Dec 2025 to May 2026",
+      desc: "Built responsive React interfaces, reusable UI components, and API-driven user experiences.",
     },
     {
-      title: "Mentorship",
-      label: "Student Success Mentor",
-      desc: "Supporting freshman students with academic planning, technical growth, and computer science coursework.",
+      title: "Current Work",
+      label: "Houston Traffic Simulator, Penwright, Liftoff",
+      desc: "Shipping live frontend products, plus StutterNoMore and habla for speech and Spanish practice.",
     },
   ];
 
@@ -47,9 +47,9 @@ function About() {
             </p>
             <div className="h-0.5 w-16 bg-black dark:bg-white" />
           </div>
-          <h3 className="text-4xl font-semibold md:text-5xl">Front-End</h3>
+          <h3 className="text-4xl font-semibold md:text-5xl">Frontend</h3>
           <h3 className="text-3xl font-semibold text-gray-600 dark:text-white/80 md:text-4xl">
-            Developer Intern
+            Developer
           </h3>
           <p className="mt-4 mb-12 max-w-xl text-base text-gray-700 dark:text-neutral-300">
             I build responsive, accessible user interfaces with React,
@@ -79,9 +79,9 @@ function About() {
               More than a portfolio introduction.
             </h2>
             <p className="mt-6 text-base text-gray-700 dark:text-neutral-300 md:text-lg">
-              I am a computer science student building real frontend projects while
-              gaining experience through internship work, AI evaluation, and student
-              mentorship.
+              I am a Lamar computer science student in Sugar Land building real
+              frontend products, with internship experience at Deepiri and AI
+              evaluation work at Handshake AI.
             </p>
           </div>
 
