@@ -155,3 +155,14 @@ test('turning Houston mode off restores normal target speed on an open road',()=
     assert.ok(car.v<fast);
   }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old}
 });
+
+test('moving traffic search retains all local roads across cache boundaries',()=>{
+ const net=Array.from({length:1200},(_,i)=>{const x=(i%40-20)*100,z=(Math.floor(i/40)-15)*100;return way([x,z,x+90,z]);});
+ const T=createHoustonTraffic({net,k:1,offset:60,rand:seeded(7),budget:800,env:{cong:()=>({cong:.1,mph:null}),headway:()=>1.6},mkCar:()=>({type:{len:4.8},len:6.1})});
+ T.tick(.016,0,0,800);
+ assert.ok(T.nearby(0,0,200).length<T.active.size);
+ for(const x of [0,63,64,65,200,140,0]){
+  const inside=c=>c.x0<=x+200&&c.x1>=x-200&&c.z0<=200&&c.z1>=-200;
+  assert.deepEqual([...T.nearby(x,0,200)].filter(inside),[...T.active].filter(inside));
+ }
+});

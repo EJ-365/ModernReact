@@ -29,3 +29,25 @@ test('angle wrap and right-angle bends take the short turn without snapping',()=
  assert.ok(Math.abs(Math.sin(h)-1)<1e-5);
  assert.deepEqual(carDroneShot.slice(3,5),[0,0]);
 });
+
+import {followLane,droneFrame} from '../src/core/tour-steering.js';
+test('tour position stays on the same lane when median reference jumps',()=>{
+ const points=[0,100,100,200].map((z,i)=>({x:i<2?-3.6:0,z,nodeX:0,nodeZ:z,lx:1,lz:0,ln:i<2?3:2,lw:3.6}));
+ const route=followLane(points);
+ assert.deepEqual(route.map(p=>p.s),[0,100,200]);
+ assert.ok(route.every(p=>Math.abs(p.x-3.6)<1e-6));
+ assert.equal(points[0].x,-3.6);
+});
+test('moving and steady drone modes for cars and aircraft',()=>{
+ for(const car of [true,false]){
+  const a=droneFrame(0,false,car,35,0,{});
+  const b=droneFrame(9,false,car,35,0,{});
+  assert.ok(Math.abs(a.x-b.x)>3);
+  assert.deepEqual(droneFrame(0,true,car,35,0,{}),droneFrame(90,true,car,35,0,{}));
+  for(let i=1;i<7200;i++){
+    const c=droneFrame(i/60,false,car,35,0,{});
+    assert.ok(Math.hypot(c.x-a.x,c.z-a.z)<.2);
+    Object.assign(a,c);
+  }
+ }
+});

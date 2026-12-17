@@ -1,4 +1,4 @@
-import {tourHeading,laneMotion,laneHeading,carDroneShot} from './core/tour-steering.js';
+import {tourHeading,laneMotion,laneHeading,followLane,droneFrame} from './core/tour-steering.js';
 /**
  * Tour Houston — guided car / plane tours to a chosen place, plus free drive and free flight.
  * Car tour: shortest-time route over the live OSM carriageway graph (houston-traffic), driven in-lane at
@@ -57,13 +57,8 @@ const DEST_BLURB = {
   'Hobby Airport (HOU)': 'Southwest’s Houston home field.',
   'Bush Intercontinental (IAH)': 'United hub — five terminals of traffic.',
 };
-const VIEWS = { car: [['chase', 'Chase'], ['driver', 'Driver'], ['side', 'Side'], ['top', 'Top'], ['orbit', 'Free look'], ['drone', 'Drone follow']],
-  plane: [['chase', 'Chase'], ['cockpit', 'Cockpit'], ['window', 'Window'], ['wing', 'Wing'], ['top', 'Top'], ['orbit', 'Free look'], ['drone', 'Drone follow']] };
-/* Drone follow (experimental): [label, distance, height, angle off the tail, orbit rad/s, fov]; a new shot every 9 s, the drone glides between them */
-/* aircraft drone: shots scaled by airframe length (747 ≈ 70 m, Cessna ≈ 8 m) so every type fills the frame the same way */
-const PLANE_DRONE_SHOTS = [['Tail chase', 1.1, 0.28, 0, 0, 50], ['Wingtip', 0.75, 0.06, Math.PI / 2, 0, 50], ['Air-to-air orbit', 1.3, 0.3, 0, 0.18, 48],
-  ['Head-on pass', 1.6, 0.12, Math.PI, 0, 42], ['Belly view', 0.9, -0.45, 0.4, 0, 52], ['High above', 0.25, 2.4, 0, 0, 55], ['Wide air-to-air', 4, 0.9, 0.8, 0, 38],
-  ['Other wing', 0.75, 0.06, -Math.PI / 2, 0, 50]];
+const VIEWS = { car: [['chase', 'Chase'], ['driver', 'Driver'], ['side', 'Side'], ['top', 'Top'], ['orbit', 'Free look'], ['drone', 'Drone follow'], ['steady', 'Steady follow']],
+  plane: [['chase', 'Chase'], ['cockpit', 'Cockpit'], ['window', 'Window'], ['wing', 'Wing'], ['top', 'Top'], ['orbit', 'Free look'], ['drone', 'Drone follow'], ['steady', 'Steady follow']] };
 function droneLabel(n) {
   let el = document.getElementById('droneTag');
   if (!el && !n) return;
@@ -1109,7 +1104,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       S.soundOn = !S.soundOn; audio.setMuted(!S.soundOn); persistVeh(); renderHud(); e.preventDefault(); return;
     }
-    if (/^Digit[1-7]$/.test(e.code)) { const v = VIEWS[S.kind][+e.code.slice(5) - 1]; if (v) setView(v[0]); return; }
+    if (/^Digit[1-8]$/.test(e.code)) { const v = VIEWS[S.kind][+e.code.slice(5) - 1]; if (v) setView(v[0]); return; }
     if (S.mode === 'free' && FREE_KEYS.has(e.code)) { S.keys[e.code] = true; e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   addEventListener('keyup', (e) => { S.keys[e.code] = false; }, true);
@@ -1387,8 +1382,9 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     }
   }
   function setView(v) {
-    if (v === 'drone' && S.view === 'drone') v = 'chase'; /* Drone follow toggles */
-    if (v !== 'drone') { droneLabel(null); S.droneP = null; S.droneOff = null; S.droneT0 = 0; S.droneIdx = -1; }
+    if ((v === 'drone'||v==='steady') && S.view === v) v = 'chase'; /* Drone follow toggles */
+    S.droneAge=0;S.droneScale=null;
+    droneLabel(v==='drone'?'Drone follow':v==='steady'?'Steady follow':null);
     S.view = v; renderHud();
     window._followOff = { x: 0, z: 0 };
     const car = S.kind === 'car';
@@ -1478,7 +1474,15 @@ function icRealLeft(x, z, t) {
     return o;
   }
   /* sharpest heading change over the next ~60 m → max cornering speed (≈3 m/s² lateral) */
-  function curveLimit(P, i) {
+  let curveRoute=null,curveIndex=-1,curveBike=false,curveSpeed=0;
+  function curveLimit(P,i){
+    const bike=!!S.obj?.userData.moto;
+    if(P!==curveRoute||i!==curveIndex||bike!==curveBike){
+      curveRoute=P;curveIndex=i;curveBike=bike;curveSpeed=measureCurve(P,i);
+    }
+    return curveSpeed;
+  }
+  function measureCurve(P, i) {
     let j = i, h0 = Math.atan2(P[Math.min(i + 1, P.length - 1)].x - P[i].x, P[Math.min(i + 1, P.length - 1)].z - P[i].z), turn = 0, dist = 0;
     while (j < P.length - 2 && dist < 60) {
       const h = Math.atan2(P[j + 2].x - P[j + 1].x, P[j + 2].z - P[j + 1].z);
@@ -1675,6 +1679,8 @@ function icRealLeft(x, z, t) {
           note('No connected road route to ' + dest.n + ' yet — wait for roads to finish loading, then try again.');
           S.mode = null; clearObj(); return;
         }
+        S.useLaneOffsets=S.carStyle==='moto';
+        if(!opts.icRoute&&!S.useLaneOffsets)S.route=followLane(S.route);
         const p0 = S.route[0];
         S.p.set(p0.x, p0.y, p0.z);
         if (S.route.length > 1) S.hd = Math.atan2(S.route[1].x - p0.x, S.route[1].z - p0.z);
@@ -1923,7 +1929,7 @@ function icRealLeft(x, z, t) {
   function leaderAhead(T, px, pz, hd, maxD, latW = 1.7) {
     let gap = maxD, lv = 30;
     const fx = Math.sin(hd), fz = Math.cos(hd);
-    if (T && T.active) for (const c of T.active) {
+    if (T && T.active) for (const c of (T.nearby?.(px,pz,maxD)||T.active)) {
       if (px < c.x0 - maxD || px > c.x1 + maxD || pz < c.z0 - maxD || pz > c.z1 + maxD || !c.lanes) continue;
       for (const lane of c.lanes) for (const car of lane) {
         if (car._px == null) continue;
@@ -2074,7 +2080,7 @@ function icRealLeft(x, z, t) {
     if (end2.s > S.remain * 2 + 2500) { S._ffWhy = 'too-long ' + Math.round(end2.s); return; }
     S._ffWhy = 'ok';
     S.progBase = tourProgress(); /* re-route near the end keeps the bar where it was */
-    S.route = P2; S.s = 0; S._si = 0; S.tripLen = end2.s; S._eta = null; S._etaF = 0;
+    S.route = S.useLaneOffsets?P2:followLane(P2); S.s = 0; S._si = 0; S.tripLen = S.route.at(-1).s; S._eta = null; S._etaF = 0;
     note('Taking the exit for ' + (S.dest.n || 'your destination') + ' · parking on ' + (end2.name || 'a side street') + '.');
   }
   /* motorbike lane filtering (as real riders do): when the traffic ahead slows below ~20 mph on a multi-lane road, ride
@@ -2127,7 +2133,8 @@ function icRealLeft(x, z, t) {
       const ds = Math.min(S.v*dt,Math.max(0,barrier-.35)); if(ds<S.v*dt) S.v=Math.min(S.v,lv); S.s = Math.min(end, S.s + ds * (o.k || 1)); S.odo += ds; /* intercity: map metres per real metre */
       sampleAt(P, S.s, o);
       S.p.set(o.x, o.y, o.z);
-      laneStep(T, P, o, dt, v0, gap, lv);
+      if(S.icDrive||S.useLaneOffsets)laneStep(T, P, o, dt, v0, gap, lv);
+      else { S.latYaw=0; S._ln=o.ln; S.lane=0; }
       S.hd=tourHeading(P,o.i,S.s,S.v,S.hd,dt);
       S.info = o.ref || o.name || '';
       S.roadName = o.name || '';
@@ -2138,7 +2145,7 @@ function icRealLeft(x, z, t) {
       }
       if (S.phase === 'arrived' && !S.icDrive && (S.waitT += dt) > 6) {
         const P2 = T && findRoute(T, S.p.x, S.p.z, S.origin.x, S.origin.z, { local: true });
-        if (P2) { S.route = P2; S.s = 0; S._si = 0; S._eta = null; S._etaF = 0; S.leg = 'back'; S.progBase = 0; S.phase = 'drive'; S.tripLen = P2[P2.length - 1].s; note('Driving back to where you started.'); }
+        if (P2) { S.route = S.useLaneOffsets?P2:followLane(P2); S.s = 0; S._si = 0; S._eta = null; S._etaF = 0; S.leg = 'back'; S.progBase = 0; S.phase = 'drive'; S.tripLen = S.route.at(-1).s; note('Driving back to where you started.'); }
         else { S.phase = 'home'; note('No road route back from here — tour ended.'); }
       }
     } else {
@@ -2665,30 +2672,25 @@ function icRealLeft(x, z, t) {
       camera.up.set(0, 1, 0).applyQuaternion(ob.quaternion);
       fov = 55;
       near = 0.1;
-    } else if (S.view === 'drone') {
+    } else if (S.view === 'drone'||S.view==='steady') {
       if (ob) ob.visible = true;
-      let k = 1;
-      const shots = PLANE_DRONE_SHOTS, t = performance.now() / 1000;
-      if (!car) {
-        if (ob && !ob.userData.droneLen) { ob.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(ob); ob.userData.droneLen = Math.max(8, bb.max.x - bb.min.x, bb.max.z - bb.min.z); }
-        k = ob ? ob.userData.droneLen : 40;
+      if(!car&&!S.droneScale){
+        // Measure the airframe in local coordinates, independent of yaw and camera zoom.
+        const inv=new THREE.Matrix4().copy(ob.matrixWorld).invert();
+        const bounds=new THREE.Box3();
+        ob.traverse(child=>{
+          if(!child.isMesh||child.userData.lit||child.material?.transparent)return;
+          const geo=child.geometry;
+          if(!geo.boundingBox)geo.computeBoundingBox();
+          bounds.union(geo.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv,child.matrixWorld)));
+        });
+        S.droneScale=bounds.isEmpty()?28:Math.max(8,bounds.max.z-bounds.min.z,bounds.max.x-bounds.min.x);
       }
-      if (!S.droneT0) S.droneT0 = t;
-      const idx = car ? 0 : Math.floor((t - S.droneT0) / 9) % shots.length, sh = car ? carDroneShot : shots[idx];
-      if (idx !== S.droneIdx) { S.droneIdx = idx; droneLabel(sh[0]); }
-      const a = hdv + Math.PI + sh[3] + (sh[4] ? (t - S.droneT0) * sh[4] : 0);
-      const bob = car ? 0 : Math.sin(t * 0.7) * 0.02 * k;
-      const want = v3.set(S.p.x + Math.sin(a) * sh[1] * k, Math.max(car ? 0.8 : 3, S.p.y + sh[2] * k + bob), S.p.z + Math.cos(a) * sh[1] * k);
-      /* a plane covers 70–250 m/s: follow in the plane's frame (offset relative to it), not by chasing a world point, or the drone lags far behind */
-      if (!car) {
-        if (!S.droneOff || S.droneIdx2 !== idx) { S.droneOff = (S.droneOff || new THREE.Vector3()).copy(S.droneP || want).sub(S.p); S.droneIdx2 = idx; }
-        S.droneOff.lerp(v3.clone().sub(S.p), 1 - Math.exp(-Math.min(dt, 0.1) * 1.4));
-        S.droneP = (S.droneP || new THREE.Vector3()).copy(S.p).add(S.droneOff);
-      } else S.droneP = (S.droneP || new THREE.Vector3()).copy(want);
-      camera.position.copy(S.droneP);
-      if (car) look.set(S.p.x + fx * 4 * k, S.p.y + k, S.p.z + fz * 4 * k);
-      else look.set(S.p.x + fx * 0.15 * k, S.p.y, S.p.z + fz * 0.15 * k);
-      fov = sh[5]; near = 0.3;
+      S.droneAge=(S.droneAge||0)+Math.max(0,Math.min(dt,.1));
+      droneFrame(S.droneAge,S.view==='steady',car,S.droneScale,hdv,v3);
+      camera.position.copy(S.p).add(v3);
+      look.copy(S.p);if(car)look.y+=1;
+      fov=car?51:54;near=.3;
     } else if (S.view === 'side' || S.view === 'wing') {
       if (ob) ob.visible = true;
       const d = car ? 4.6 : ((ob && ob.userData.sideD) || 15);

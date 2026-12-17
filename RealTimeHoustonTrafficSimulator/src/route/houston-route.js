@@ -165,6 +165,7 @@ export function buildPath(seq, a, b) {
         ref: c.ref || '',
         name: c.name || '',
         h: c.h || '',
+        nodeX:f.pts[2*i], nodeZ:f.pts[2*i+1],
         ln: c.nl || 1, lw: c.laneW || 3.5,
         lx: f.nx[i] * f.m[i] * c.sign, lz: f.nz[i] * f.m[i] * c.sign,
       });

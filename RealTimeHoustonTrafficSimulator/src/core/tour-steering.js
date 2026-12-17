@@ -25,3 +25,41 @@ export function laneHeading(previous,delta,speed,dt){
 }
 // The car drone stays behind the car. Aircraft keep their cinematic cuts.
 export const carDroneShot=['Steady follow',13,9,0,0,51];
+
+// Route vertices start in the median lane. Resolve the actual travel lane
+// once before sampling so position and heading use the same world path.
+export function followLane(path){
+  const result=[];
+  for(const p of path){
+    const span=((p.ln||1)-1)*(p.lw||3.5);
+    const q={...p,x:p.x+(p.lx||0)*span,z:p.z+(p.lz||0)*span};
+    const a=result.at(-1);
+    // Separate OSM ways can end on different lane centers at the same node.
+    if(a && p.nodeX!=null && a.nodeX!=null &&
+       Math.hypot(p.nodeX-a.nodeX,p.nodeZ-a.nodeZ)<1.6 &&
+       (a.lx*p.lx+a.lz*p.lz)>.78){
+      q.x=(q.x+a.x)/2;q.z=(q.z+a.z)/2;
+      result.pop();
+    }
+    result.push(q);
+  }
+  if(result.length<2)return path;
+  let s=0;
+  for(let i=0;i<result.length;i++){
+    const p=result[i],a=result[i-1];
+    if(a)s+=Math.hypot(p.x-a.x,p.z-a.z);
+    p.s=s;
+  }
+  return result;
+}
+
+// Continuous camera motion in vehicle coordinates. No timed jumps between shots.
+export function droneFrame(t,steady,car,length,yaw,out){
+  const scale=car?1:Math.max(8,Math.min(80,length));
+  const angle=yaw+Math.PI+(steady?0:t*(car?.17:.115));
+  const radius=scale*(car?(steady?13:19+4*Math.sin(t*.33)):1.38);
+  out.x=Math.sin(angle)*radius;
+  out.z=Math.cos(angle)*radius;
+  out.y=scale*(car?(steady?9:10+4*Math.sin(t*.27)):(steady?.38:.42+.18*Math.sin(t*.23)));
+  return out;
+}

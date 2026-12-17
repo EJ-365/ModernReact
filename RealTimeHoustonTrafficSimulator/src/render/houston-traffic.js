@@ -52,6 +52,22 @@ function tangentAt(f, i0, i1) {
 export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offset = 60, baseY = 0, env, mkCar, rand = Math.random, budget = 5000 }) {
   const X = (x) => (x - offset) * k + offset;
   const active = new Set();
+  // Cache references, never vehicle positions or signal phases. Expand the
+  // window by 64 m so it remains complete while the camera travels within it.
+  let revision=0;
+  function localRoads(){
+    const list=[];
+    let last=-1,x0=0,z0=0,r0=0;
+    return (x,z,r)=>{
+      if(k!==1||r>400)return active;
+      if(last===revision&&r<=r0&&Math.abs(x-x0)<=64&&Math.abs(z-z0)<=64)return list;
+      last=revision;x0=x;z0=z;r0=r;list.length=0;
+      const d=r+64;
+      for(const c of active)if(c.x0<=x+d&&c.x1>=x-d&&c.z0<=z+d&&c.z1>=z-d)list.push(c);
+      return list;
+    };
+  }
+  const nearby=localRoads(),signalsInRange=localRoads(),probesInRange=localRoads();
   const stats = { carriageways: 0, active: 0, cars: 0, spawned: 0, removed: 0, waits: 0, laneChanges: 0, keepRight: 0 };
   const sig = { grid: new Map(), n: 0 };
   const C = [], byFrom = new Map(), byTo = new Map(), grid = new Map(), tagged = new Map();
@@ -240,7 +256,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
   }
   function drop(c) {
     for (const lane of c.lanes || []) { cnt(c, -lane.length); stats.removed += lane.length; }
-    c.lanes = null; c.active = false; active.delete(c);
+    c.lanes = null; c.active = false; active.delete(c);revision++;
   }
   function bboxDist(c, x, z) {
     const dx = Math.max(c.x0 - x, 0, x - c.x1), dz = Math.max(c.z0 - z, 0, z - c.z1);
@@ -258,7 +274,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
       for (const c of grid.get(gx + ',' + gz) || []) if (!c.active && !c._seen && bboxDist(c, mx, mz) < Math.min(R, c.rmax)) { c._seen = true; cand.push(c); }
     }
     for (const c of cand) c._seen = false;
-    for (const c of cand) { c.active = true; active.add(c); refreshCong(c); c.congT = simT + 2 + rand() * 3; }
+    for (const c of cand) { c.active = true; active.add(c);revision++; refreshCong(c); c.congT = simT + 2 + rand() * 3; }
     let wF = 0, wS = 0;
     for (const c of active) { const w = c.L * c.nl / c.sp; if (c.street) wS += w; else wF += w; }
     sWant = wS;
@@ -557,7 +573,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
   function speedNear(x, z, r) {
     let n = 0, sum = 0;
     const r2 = r * r;
-    for (const c of active) {
+    for (const c of probesInRange(x,z,r)) {
       const ff = c.ff * MPH;
       for (const lane of c.lanes) for (const car of lane) {
         if (car._px == null) continue;
@@ -571,7 +587,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
   /** stop lines of simulated carriageways near (x,z) in world units: cb(x, y, z, inX, inZ, travelX, travelZ, state, halfWidth) */
   function signalsNear(x, z, r, cb, includeStops=false) {
     const r2 = r * r;
-    for (const c of active) {
+    for (const c of signalsInRange(x,z,r)) {
       if (!c.stops) continue;
       const f = c.f, n = f.n;
       for (const st of c.stops) {
@@ -591,5 +607,5 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     }
   }
   addWays(net);
-  return { tick, forEach, stats, carriageways: C, active, speedNear, addTile, removeTile, setSignals, signalsNear, canLeaveStop, setEgo };
+  return { tick, nearby, forEach, stats, carriageways: C, active, speedNear, addTile, removeTile, setSignals, signalsNear, canLeaveStop, setEgo };
 }
