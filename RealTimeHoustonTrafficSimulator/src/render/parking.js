@@ -82,3 +82,10 @@ export function parkedCars(list){
  }
  root.name='Stationary parking';return root;
 }
+
+// Test the centre plus nose and tail against crossing streets and access roads.
+export function clearBay({x,z,r,y},paved){
+ if(!paved)return true;
+ const dx=Math.sin(r)*2.3,dz=Math.cos(r)*2.3;
+ return !paved(x,z,y)&&!paved(x+dx,z+dz,y)&&!paved(x-dx,z-dz,y);
+}

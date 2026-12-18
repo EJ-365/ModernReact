@@ -180,3 +180,40 @@ test('car stays full size at a nearby missing connection and continues when load
  for(let i=0;i<180;i++)T.tick(.05,490,0,100);
  assert.notEqual(car.c,c);
 });
+test('side street joins the middle of an unsplit road when the gap clears',()=>{
+ const {T,c,car}=streetRun();
+ car.u=473;car.v=6;
+ const road=way([500,-200,500,0,500,200],{h:'primary',l:1,w:5,o:'yes'});
+ T.addTile('cross',[road]);
+ for(let i=0;i<14;i++)T.tick(.05,490,0,100);
+ const target=T.carriageways.find(d=>d.w===road),lane=target.lanes[0];
+ const block=lane[0];assert.ok(block);lane.splice(1);block.u=200;block.v=0;
+ for(let i=0;i<160;i++){block.u=200;block.v=0;T.tick(.05,490,0,100)}
+ assert.equal(car.c,c);assert.ok(car.u<498);
+ lane.splice(0);
+ for(let i=0;i<180&&car.c===c;i++)T.tick(.05,490,0,100);
+ assert.equal(car.c,target);assert.ok(car.u>=200&&car.u<202);
+ assert.ok(lane.includes(car));assert.ok(lane.every((v,i)=>!i||v.u>lane[i-1].u));
+});
+test('grade separated crossing never becomes an exit',()=>{
+ const {T,c,car}=streetRun();
+ car.u=480;car.v=5;
+ const road=way([500,-200,500,0,500,200],{h:'primary',l:1,w:5,o:'yes'});
+ road.f.ys=[7,7,7];T.addTile('bridge',[road]);
+ for(let i=0;i<200;i++)T.tick(.05,490,0,100);
+ assert.equal(car.c,c);assert.equal(car.entry,null);
+});
+test('a stopped lead car reconsiders a blocked branch without disappearing',()=>{
+ const {T,c,car}=streetRun();
+ const branch=(x,z)=>way([500,0,x,z],{h:'primary',l:1,w:5,o:'yes'});
+ T.addTile('fork',[branch(700,0),branch(500,200),way([500,200,500,400]),way([700,0,900,0])]);
+ for(let i=0;i<14;i++)T.tick(.05,490,0,100);
+ const blocked=c.next.find(o=>o.c.t0[0]===1).c,open=c.next.find(o=>o.c.t0[1]===1).c;
+ const obstacle=blocked.lanes[0][0];blocked.lanes[0].splice(1);
+ car.u=493;car.v=0;car.nx=blocked;
+ for(let i=0;i<410&&car.c===c;i++){
+   obstacle.u=1;obstacle.v=0;open.lanes[0].length=0;
+   T.tick(.05,490,0,100);
+ }
+ assert.equal(car.c,open);assert.ok(open.lanes[0].includes(car));
+});

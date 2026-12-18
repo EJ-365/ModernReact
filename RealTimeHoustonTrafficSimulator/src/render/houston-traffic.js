@@ -203,12 +203,17 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     let sum = 0;
     const opts = [];
     const rail = car && car.rail;
+    // Prefer connected streets over a loaded dead end. Keep the sole exit
+    // available so cars can continue as soon as the adjacent tile arrives.
+    const rampOnly=c.next.length&&c.next.every(o=>o.c.link);
+    const through=!rail&&!car?.school&&c.next.some(o=>o.c.active&&o.c.next.length&&(!o.c.link||li===0||c.link||rampOnly));
     for (const o of c.next) {
       if (liveOnly && !o.c.active) continue;
+      if(through&&(!o.c.active||!o.c.next.length))continue;
       if (rail && !rail.test(o.c.name)) continue;
       if(car?.school&&(o.c.link||o.c.h==='motorway'))continue;
       let wgt;
-      if (o.c.link && !c.link) wgt = li === 0 ? (o.ang < 0.7 ? 1.4 : 0.6) : 0;
+      if (o.c.link && !c.link) wgt = li === 0 || rampOnly ? (o.ang < 0.7 ? 1.4 : 0.6) : 0;
       else if (o.same && o.ang < 0.7) wgt = 12;
       else wgt = o.ang < 0.45 ? 5 : o.ang < 1.0 ? 1.2 : 0.35;
       if (wgt > 0) { opts.push([o.c, wgt]); sum += wgt; }
@@ -241,6 +246,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
   }
   function seed(c) {
     c.lanes = [];
+    const isolated=c.street&&!c.next.length&&!interiorExit(c);
     for (let li = 0; li < c.nl; li++) {
       const lane = [];
       const dens = dOf(c);
@@ -251,6 +257,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
         if(prev)u=v.u=Math.max(u,prev.u+(prev.len+v.len)/2+IDM.s0);
         if(u>=c.L){cnt(c,-1);stats.spawned--;break}
         lane.push(v);
+        if(isolated)break;
         u += Math.max(lane[lane.length - 1].len + IDM.s0 + 2, c.sp * (0.7 + rand() * 0.6) / dens);
       }
       c.lanes.push(lane);
@@ -417,8 +424,71 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     if (car.nx && car.nx.link && tl !== 0) car.nx = pickNext(c, tl,car);
     return true;
   }
+  // Some OSM side roads terminate at a vertex inside an unsplit through
+  // road. Search the local grid only when an approach has no outgoing link.
+  // A crossing without a shared vertex is not a junction.
+  function interiorExit(c){
+    if(c.exitRevision===revision)return c.interior;
+    c.exitRevision=revision;c.interior=null;
+    const f=c.f,j=c.sign>0?f.n-1:0,x=f.pts[j*2],z=f.pts[j*2+1];
+    const height=c.y0+(f.ys?.[j]||0)*kv;
+    const cell=grid.get(Math.floor(x/CELL)+','+Math.floor(z/CELL));
+    let score=-Infinity;
+    for(const road of cell||[]){
+      if(!road.active||road.w===c.w||road.f.n<3||
+        x<road.x0||x>road.x1||z<road.z0||z>road.z1)continue;
+      const t=road.f;
+      for(let i=1;i<t.n-1;i++){
+        if(t.pts[2*i]!==x||t.pts[2*i+1]!==z)continue;
+        if(Math.abs(height-road.y0-(t.ys?.[i]||0)*kv)>1.5)continue;
+        const [dx,dz]=tangentAt(t,i,i+road.sign);
+        const dot=dx*c.t1[0]+dz*c.t1[1];
+        if(dot<-.35||(!c.link&&road.h==='motorway'&&c.h!=='motorway'))continue;
+        const u=road.sign>0?t.cum[i]:road.L-t.cum[i];
+        const rank=dot+.4*(c.t1[0]*dz-c.t1[1]*dx);
+        if(road.L-u>6&&rank>score){score=rank;c.interior={road,u}}
+      }
+    }
+    return c.interior;
+  }
+  function insertion(lane,u,car){
+    let i=0;
+    while(i<lane.length&&lane[i].u<u)i++;
+    const back=lane[i-1],front=lane[i];
+    if(back&&u-back.u<(car.len+back.len)/2+2+back.v*1.6)return -1;
+    if(front&&front.u-u<(car.len+front.len)/2+2+car.v*.7)return -1;
+    return i;
+  }
+  // A lead vehicle can choose a different connected exit after a sustained
+  // downstream queue. Signals and stop signs are still evaluated every step.
+  function reconsider(car,c,li){
+    if(car.v>.25||c.L-car.u>28||car.rail||car.school||car.approach){
+      car.waitFrom=null;return;
+    }
+    car.waitFrom??=simT;
+    if(simT-car.waitFrom<12||simT<(car.checkExit||0))return;
+    car.checkExit=simT+2;
+    for(const {c:to} of c.next){
+      if(to===car.nx||!to.active||!to.lanes||!to.next.length||
+         (to.link&&!c.link&&li!==0))continue;
+      const first=to.lanes[Math.min(li,to.nl-1)][0];
+      if(!first||first.u>(first.len+car.len)/2+8){
+        car.nx=to;car.waitFrom=null;break;
+      }
+    }
+  }
   function handover(c, lane, car) {
-    const nx = car.nx;
+    const entry=car.entry;
+    const nx = entry?.road||car.nx;
+    if(entry){
+      const u=entry.u+Math.max(0,car.u-c.L),target=nx.active&&nx.lanes?.[0];
+      const pos=target?insertion(target,u,car):-1;
+      if(pos<0){car.u=c.L-.01;car.v=0;return}
+      lane.pop();if(nx.street!==c.street){cnt(c,-1);cnt(nx,1)}
+      car.entry=null;car.retryAt=undefined;car.waitFrom=null;
+      car.c=nx;car.u=u;car.li=0;car.si=0;car.sk=0;car.lat=laneOff(nx,0);
+      car.nx=pickNext(nx,0,car);target.splice(pos,0,car);return;
+    }
     if (!nx || !nx.active || !nx.lanes) { lane.pop(); cnt(c, -1); stats.removed++; return; }
     const over = car.u - c.L, pref = Math.min(car.li, nx.nl - 1);
     for (const li of [pref, pref + 1, pref - 1]) {
@@ -427,7 +497,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
       if (first && first.u - over < (first.len + car.len) / 2 + 0.8) continue;
       lane.pop();
       if (nx.street !== c.street) { cnt(c, -1); cnt(nx, 1); }
-      car.retryAt=undefined; car.c = nx; car.li = li; car.u = over; car.si = 0; car.sk = 0; car.nx = pickNext(nx, li, car);
+      car.retryAt=undefined; car.waitFrom=null; car.c = nx; car.li = li; car.u = over; car.si = 0; car.sk = 0; car.nx = pickNext(nx, li, car);
       t.unshift(car);
       return;
     }
@@ -459,16 +529,23 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
           if (hd && !car.school && car.hs === undefined) houStyle(car, rand);
           const hx = hd && car.hs && !car.school;
           const lead=i===lane.length-1;
-          if(lead && !car.nx?.active && c.L-car.u<100 && car.retryAt!==revision){
-            car.retryAt=revision;
+          if(lead && !car.nx?.active && c.L-car.u<100 && (car.retryAt!==revision||car.retryLane!==li)){
+            car.retryAt=revision;car.retryLane=li;
             car.nx=pickNext(c,li,car,true);
           }
+          if(lead){
+            car.entry=(!car.nx?.active&&c.localEnd&&c.L-car.u<100&&!car.rail&&!car.school)?interiorExit(c):null;
+            if(car.nx?.active)reconsider(car,c,li);
+          }else car.entry=null;
           let [gap, lv] = leaderAhead(car, lane, i);
           if(lead && c.localEnd && !car.nx?.active){
-            gap=Math.min(gap,Math.max(0,c.L-car.u-1));lv=0;
+            const join=car.entry;
+            if(!join||insertion(join.road.lanes[0],join.u,car)<0){
+              gap=Math.min(gap,Math.max(0,c.L-car.u-(join?car.len*.5:0)-1));lv=0;
+            }
           }
           if (ego) { const eg = egoGap(car); if (eg < gap) { gap = eg; lv = ego.v; } }
-          const v0 = Math.max(0.5, hx ? c.v0 * car.hAg : Math.min(c.ff*MPH,c.v0*car.aggr));
+          const v0 = car.entry&&c.L-car.u<25?Math.min(5,c.v0):Math.max(0.5, hx ? c.v0 * car.hAg : Math.min(c.ff*MPH,c.v0*car.aggr));
           if (!car.approach && hx && !c.street && c.next.some(o=>o.c.link) && car.li > 0 && car._dv !== c && c.L - car.u < 160 && c.L - car.u > 25 && simT > car.cd) {
             car._dv = c; if (rand() < 0.35 && diveRight(c, lane, i, car)) continue;
           }
@@ -500,7 +577,8 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
         if (c.acc >= 1) {
           c.acc -= 1;
           const li = (rand() * c.nl) | 0, lane = c.lanes[li], first = lane[0];
-          if(c.localEnd && !c.next.length && lane.length>=Math.ceil(c.L/24))continue;
+          if(c.localEnd&&!c.next.some(o=>o.c.active)&&!interiorExit(c)&&
+             lane.length>=(c.street?1:Math.max(1,Math.ceil(c.L/24))))continue;
           if (!first || first.u > Math.max(first.len + IDM.s0 + 4, c.sp * 0.5)) {
             const fresh=makeCar(c,li,0,c.v0*.9);
             if(first && first.u<(first.len+fresh.len)/2+IDM.s0){cnt(c,-1);stats.spawned--;}

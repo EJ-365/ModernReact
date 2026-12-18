@@ -1,3 +1,4 @@
+import {clearBay} from './parking.js';
 import {surfaceBays,parkedCars} from './parking.js';
 import {communityPark} from './community-park.js';
 import {neighbourhoods} from './blocks.js';
@@ -509,7 +510,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
   const footDone = new Set(); /* register lot footprints once per tile, not on every LOD rebuild */
   async function buildDetail(key, t, lite = false) {
     const seed = key.split('_').reduce((a, v) => a * 131 + (+v + 997), 7), rnd = rng(seed), st = { t: performance.now() };
-    const trees = [], bushes = [], houses = [], roofs = [], flats = [], garages = [];
+    const trees = [], bushes = [], houses = [], roofs = [], flats = [], garages = [], drives=[];
     for (const [cls, poly] of t.treeAreas) {
       const area = Math.abs(ringArea(poly[0])), n = Math.min(cls === 'wood' ? 700 : 270, Math.floor(area * TREE_DENS[cls] * TREE_SCALE * (cls==='park'&&Math.hypot(...key.split('_').map(Number))*index.tile<12000?1.65:1)));
       const [x0, z0, x1, z1] = bbox(poly[0]);
@@ -608,6 +609,11 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
                 garages.push({ x: ax + ux * (acc + ga) + px * gd, z: az + uz * (acc + ga) + pz * gd, sx: 6, sy: 3.1, sz: 6.3, r: ang, c: houses[houses.length - 1].c });
               }
               const dd = r.w / 2 + dLen / 2;
+              // Reuse the same offset and frontage as the driveway mesh.
+              if(!lite&&dLen>=3.4&&acc+ga>4&&acc+ga<L-4){
+                const rx=ax+ux*(acc+ga),rz=az+uz*(acc+ga),depth=gFront-2.85;
+                drives.push({x:X(rx+px*depth),z:X(rz+pz*depth),rx:X(rx),rz:X(rz)});
+              }
               if (!lite) flats.push({ x: ax + ux * (acc + ga) + px * dd, z: az + uz * (acc + ga) + pz * dd, y: 0.1 * k, sx: dLen + 0.4, sy: 0.08, sz: 5, r: ang, c: 0xb9b6ae });
               const back = setback + w / 2 + 10;
               if (rnd() < 0.5 && !lite) flats.push({ x: ax + ux * acc + px * back, z: az + uz * acc + pz * back, y: 0, sx: 0.12, sy: 1.8, sz: step + 0.2, r: ang, c: 0x86705a });
@@ -622,7 +628,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
         }
       }
     }
-    const detail = new THREE.Group();
+    const detail = new THREE.Group();detail.userData.drives=drives;
     if(key==='-8_3'){const park=communityPark(k);detail.add(instanced(geos.body,mats.flat,park.boxes,false));trees.push(...park.trees);}
     /* pine belt: share of pines rises north of ~Aldine to ~75% in Spring / Kingwood / The Woodlands */
     const oaks = [], pines = [];
@@ -684,7 +690,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
       lot.bays??=surfaceBays(lot.poly,lot.angle,inRing,eco);
       for(const car of lot.bays){
         if(Math.abs(car.x-mx)>range||Math.abs(car.z-mz)>range)continue;
-        if(window.HTS_OSM_CITY?.occupied?.(car.x,car.z,1.9)||window.HTS_LIGHTS2?.onPave?.(car.x,car.z,1.2))continue;
+        if(window.HTS_OSM_CITY?.occupied?.(car.x,car.z,1.9)||!clearBay(car,window.HTS_LIGHTS2?.onPave))continue;
         cars.push(car);if(cars.length>=limit)break;
       }
       if(cars.length>=limit)break;
@@ -754,7 +760,15 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
   }
 
   const tileInfo = () => [...tiles].map(([key, t]) => [key, !!t.base, t.detail ? (t.detail.userData.lite ? 'lite' : 'full') : '-', t.detail ? t.detail.userData.houses : 0]);
-  return { root, ready, update, blocks, stats, tileInfo, materials: mats, landmarks: () => (index && index.landmarks) || [] };
+  function driveways(x,z){
+    const list=[];
+    for(const t of tiles.values())for(const p of t.detail?.userData.drives||[]){
+      const d=(p.x-x)**2+(p.z-z)**2;
+      if(d<=160**2)list.push({...p,d});
+    }
+    return list.sort((a,b)=>a.d-b.d).slice(0,18);
+  }
+  return { root, ready, update, blocks, stats, tileInfo, driveways, materials: mats, landmarks: () => (index && index.landmarks) || [] };
 }
 /* exported for the shader compile test harness */
 export { houseWallMaterial, houseRoofMaterial, makeTreeGeos as _makeHouseGeos };

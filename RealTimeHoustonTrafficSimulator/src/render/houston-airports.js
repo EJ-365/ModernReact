@@ -1,3 +1,4 @@
+import {fieldSpots,fieldCandidates} from '../route/airport-parking.js';
 import {roofFinish} from './roof-finish.js';
 /**
  * Houston airports from OpenStreetMap aeroway data (public/data/houston/airports.json):
@@ -140,6 +141,7 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
     tube.castShadow = true; root.add(tube, leg);
   }
   /** airliners at OSM stands near terminals; one instanced draw per livery part */
+  const occupied=[];let available=[];
   function parkPlanes(d) {
     if (!planeTemplate || !d.terminals.length) return 0;
     const spots = [];
@@ -156,6 +158,7 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
       /* real gates are rarely all occupied at once: keep roughly 3 in 5 */
       if (((Math.imul(Math.round(px) | 0, 2246822519) ^ Math.round(pz)) >>> 0) % 5 >= 3) continue;
       const f = fieldOf(d, px, pz);
+      occupied.push([px,pz]);
       spots.push([px, pz, Math.atan2(hx, hz), f ? f.iata || '' : '']);
     }
     if (!spots.length) return 0;
@@ -228,6 +231,7 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
         const h = ((Math.imul(Math.round(x) | 0, 2654435761) ^ Math.imul(Math.round(z) | 0, 40503)) >>> 0) / 4294967296;
         if (h > 0.42 || !inRing(ap.r, x, z) || nearRing(ap.r, x, z) < 9 || d.hangars.some((t) => inRing(t.r, x, z) || nearRing(t.r, x, z) < 10)) continue;
         if (d.taxiways.some((w) => segNear(w.p, x, z, w.w / 2 + 8))) continue;
+        occupied.push([x,z]);
         spots.push([x, z, hd + (h < 0.21 ? 0 : Math.PI)]); n++;
       }
     }
@@ -516,6 +520,7 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
     extrude(d.hangars, mats.hangarSide);
     jetBridges(d.bridges || []);
     const parked = parkPlanes(d);
+    available=fieldSpots(d,occupied);
     const towers = buildTowers(d);
     runwayLights(d.runways);
     taxiLights(d.taxiways);
@@ -623,14 +628,16 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
     return out;
   }
   /* try the closest few parking spots and keep the shortest real taxi route */
-  function taxiToPark(x, z, hd, maxD = 3500) {
-    const cand = spots.filter((q) => q.x !== undefined).map((q) => [Math.hypot(q.x - x, q.z - z), q]).filter((c) => c[0] < maxD).sort((a, b) => a[0] - b[0]).slice(0, 5);
+  function taxiToPark(x, z, hd, maxD = 3500, airport=null, jet=true) {
+    const cand = airport?fieldCandidates(available,x,z,airport,jet):spots.filter((q) => q.x !== undefined).map((q) => [Math.hypot(q.x - x, q.z - z), q]).filter((c) => c[0] < maxD).sort((a, b) => a[0] - b[0]).slice(0, 5);
     let best = null;
     for (const [, q] of cand) {
       const r = taxiRoute(x, z, hd, q); if (!r) continue;
       let len = 0; for (let i = 1; i < r.length; i++) len += Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z);
-      if (!best || len < best.len) best = { spot: q, route: r, len };
+      const cost=len+(airport&&q.stand!==jet?8000:0);
+      if (!best || cost < best.cost) best = { spot: q, route: r, len, cost };
     }
+    if(airport)return best;
     return best || (cand.length ? { spot: cand[0][1], route: null, len: cand[0][0] } : null);
   }
   /* follow-the-greens lane drawn over the taxiways for the route in use (one unlit mesh, glows at night) */

@@ -1,3 +1,4 @@
+import {photoAction} from './core/photo-keys.js';
 import {activeBulletin,alertSummary,drift,exposure,channelIndex,rainOutlook} from './core/hazard-weather.js';
 import channels from './core/houston-channels.json';
 import {hourlyRate,rainLevel,rainLabel,rainPreviews} from './core/rain-rate.js';
@@ -3190,6 +3191,7 @@ function blocked(x,z,extra){
     if(dx*dx+dz*dz<e.r*e.r)return true;}
   return nearRoad(x,z,extra);
 }
+window.HTS_DRIVE_WATER=inWater;
 function inWater(x,z){
   for(const e of EXCLUDES){
     if(!e.water)continue;
@@ -14938,7 +14940,7 @@ function frame(now){
     {const o=(inOSM?0:1)*0.45*clamp((1600*WS-cam.radius)/(700*WS),0,1)*(1-mapT);
      for(const sp of poiSprites)sp.material.opacity=o;}
     pinPanel.tick();
-    if(userWorld&&userPin.visible)userPin.scale.setScalar(clamp(cam.radius*.053,3,48));
+    if(userWorld&&userPin.visible)userPin.scale.setScalar(window.HTS_TOUR?.active?0.55:clamp(cam.radius*.038,.65,36));
     updateCrowds(dt,cam.radius,simH);
     updateRail(dt);
     for(let i=0;i<patrolBadges.length;i++){
@@ -15823,13 +15825,23 @@ function htsSaveSnapshot(){
 }
 (function photoMode(){
   const hint=document.createElement('div');hint.id='photoHint';
-  hint.innerHTML='<span>Photo mode</span><select id="stillSize" aria-label="PNG resolution"><option value="0">Screen</option><option value="3840">4K · 16:9</option><option value="7680">8K · slow</option></select><button type="button" id="photoSave">Save PNG</button><button type="button" id="photoExit">Exit</button><small>P exit · Shift+P save</small>';
+  hint.innerHTML='<span>Photo mode</span><select id="stillSize" aria-label="PNG resolution"><option value="0">Screen</option><option value="3840">4K · 16:9</option><option value="7680">8K · slow</option></select><button type="button" id="photoSave">Save PNG</button><button type="button" id="photoExit">Exit</button><small>P exit · Shift+P save · &lt; Previous · &gt; Next</small>';
   document.body.appendChild(hint);
   let fadeT=0;
   const wake=()=>{hint.classList.remove('dim');clearTimeout(fadeT);fadeT=setTimeout(()=>hint.classList.add('dim'),2600);};
   const set=(on)=>{document.body.classList.toggle('photo-mode',on);if(on)wake();window.dispatchEvent(new Event('resize'));};
   window.HTS_PHOTO={toggle:()=>set(!document.body.classList.contains('photo-mode')),snap:()=>{window._htsSnap=true;}};
   hint.addEventListener('mousemove',wake);
+  addEventListener('keydown',e=>{
+    const action=photoAction(e,document.body.classList.contains('photo-mode'));
+    if(!action)return;
+    const button=document.querySelector('#tourYt:not(.spot) [data-yt-'+action+']');
+    if(!button||button.disabled)return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    button.click();
+    wake();
+  },true);
   document.getElementById('photoSave').addEventListener('click',()=>{window._htsSnap=true;});
   document.getElementById('photoExit').addEventListener('click',()=>set(false));
   addEventListener('keydown',(e)=>{

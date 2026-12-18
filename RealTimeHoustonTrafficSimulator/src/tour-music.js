@@ -5,6 +5,8 @@
  */
 
 const TRACKS = [
+  /* Added Dec 18, 2026: Bank Alert, per Ejay */
+  { g: 'afrobeat', id: 'ZWSYCp-46h8', title: 'Bank Alert', a: 'P-Square' },
   /* Added Dec 13, 2026: 2 Noisemakers songs only, per Ejay */
   { g: 'pop', id: 'gKLePHt6_HQ', title: '5000 years (五千年的烟火)', a: '嘿人李逵Noisemakers' },
   { g: 'pop', id: 'EhJZlv2BKnM', title: '白月光与朱砂痣 - 中英文版', a: '嘿人李逵Noisemakers' },
@@ -2417,6 +2419,7 @@ export function createTourMusic() {
 
   window.addEventListener('resize', () => { if (driverMode) placeDashOverlay(); });
 
+  let tourPanel=false;
   function syncMount() {
     ensureUi();
     if (!wrap) return;
@@ -2440,7 +2443,7 @@ export function createTourMusic() {
     wrap.style.top = '';
     wrap.style.left = '';
     wrap.style.bottom = '';
-    if (on) {
+    if (on||tourPanel) {
       wrap.classList.add('on');
       if (pos.min) wrap.classList.add('min');
       applyPos();
@@ -2562,6 +2565,7 @@ export function createTourMusic() {
   }
 
   return {
+    showTourPanel(show){tourPanel=show;syncMount()},
     setOn, playRandom, playNext, playPrev, stop, setGenre, setDriverMode, setAutoNext,
     pinToDriverSlot, clearDriverPin, subscribe,
     get on() { return on; },

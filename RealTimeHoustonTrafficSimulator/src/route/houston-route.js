@@ -1,3 +1,4 @@
+import {nearbyStarts,trimStart} from './departure.js';
 /**
  * Shared OSM carriageway routing for Tour + Route Planner.
  * Shortest-time Dijkstra over node keys (from→to), not the angle-gated sim `next` links.
@@ -171,6 +172,7 @@ export function buildPath(seq, a, b) {
       });
     }
   });
+  trimStart(P,a);
   // Keep both sides of a junction, but never sample a zero-length heading.
   for(let i=P.length-1;i>0;i--){
     if(Math.hypot(P[i].x-P[i-1].x,P[i].z-P[i-1].z)<.05)P.splice(i-1,1);
@@ -190,15 +192,16 @@ export function findRouteDetailed(T, ox, oz, dx, dz, opts = {}) {
   const C = T.carriageways;
   if (!C || !C.length) return null;
   const byFrom = routeIndex(C);
-  const starts = nearestCwList(C, ox, oz, 22000, 14, true);
-  if (!starts.length) {
+  const starts = opts.local ? nearbyStarts(C,ox,oz,opts.recover?310:150) : nearestCwList(C, ox, oz, 22000, 14, true);
+  if (!starts.length && !opts.local) {
     const a = nearestCw(C, ox, oz, 32000, false);
     if (a) starts.push(a);
   }
   /* opts.local: finish on a street/arterial next to the place (never stop on a freeway mainline or ramp) */
   let ends = opts.local ? nearestCwList(C, dx, dz, 900, 40, false).filter((e) => !e.c.link && !/^(motorway|trunk)/.test(e.c.h || '')).sort((p, q) => p.d - q.d) : [];
   /* park on the street closest to the place: only curbs within ~120 m of the nearest one count as the destination */
-  if (ends.length) ends = ends.filter((e) => e.d <= ends[0].d + 120).slice(0, 12);
+  if (ends.length) ends = ends.filter((e) => e.d <= ends[0].d + (opts.recover?150:120)).slice(0, opts.recover?36:12);
+  if(opts.recover&&!ends.length)return null;
   if (!ends.length) ends = nearestCwList(C, dx, dz, 22000, 16, true);
   if (!ends.length) {
     const b = nearestCw(C, dx, dz, 36000, false);
@@ -212,12 +215,14 @@ export function findRouteDetailed(T, ox, oz, dx, dz, opts = {}) {
     const last = seq[seq.length - 1];
     const b = endByCw.get(last) || { c: last, i: Math.floor(last.f.n / 2) };
     const path = buildPath(seq, a, b);
+    if(path&&opts.acceptStart&&!opts.acceptStart(path[0]))return null;
     return path ? { path, seq, a, b } : null;
   };
   for (const a of starts) {
     const hit = tryBuild(dijkstra(a, goalSet, byFrom, opts), a);
     if (hit) return hit;
   }
+  if(opts.recover)return null;
   const hub = nearestCwList(C, 60, 60, 14000, 8, true);
   if (hub.length) {
     for (const a of starts) {

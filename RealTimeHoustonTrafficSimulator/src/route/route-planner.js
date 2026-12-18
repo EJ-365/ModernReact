@@ -151,13 +151,13 @@ export function createRoutePlanner({
     if (val === 'cam') return { x: cam.target.x, z: cam.target.z, n: 'Map centre' };
     if (val === 'me') {
       const g = getUserGeo && getUserGeo();
-      if (g && Number.isFinite(g.lat)) {
+      if (g && Number.isFinite(g.lat) && Date.now()-g.at<60000) {
         const w = geoToWorld(g.lat, g.lng);
         if (Math.hypot(w.x - 60, w.z - 60) < 90000) {
           return { x: w.x, z: w.z, n: 'Your location', lat: g.lat, lng: g.lng };
         }
       }
-      return { x: cam.target.x, z: cam.target.z, n: 'Map centre (no GPS)' };
+      return null;
     }
     const p = places.find((q) => q.id === val);
     return p ? { x: p.x, z: p.z, n: p.n } : null;
@@ -315,13 +315,13 @@ export function createRoutePlanner({
           let done = false;
           const fin = () => { if (!done) { done = true; res(); } };
           requestGeo(fin);
-          setTimeout(fin, 4500);
+          setTimeout(fin, 15500);
         });
       }
       if(ticket!==planVersion)return;
       let from = resolvePoint(fromSel && fromSel.value);
       let to = resolvePoint(toSel && toSel.value);
-      if (!from || !to) { setStatus('Pick a From and To place.'); return; }
+      if (!from || !to) { setStatus(!from && fromSel?.value==='me'?'Location unavailable. Enable location or choose a From point.':'Pick a From and To place.'); return; }
       if (Math.hypot(from.x - to.x, from.z - to.z) < 80) {
         setStatus('From and To are too close — pick different places.');
         return;
@@ -344,14 +344,14 @@ export function createRoutePlanner({
         T.tick(0.05, to.x, to.z, 4000);
         T.tick(0.05, (from.x + to.x) / 2, (from.z + to.z) / 2, 5000);
       }
-      from = snapToRoad(T, from, 'A');
+      // Route from the original pin. The driving graph projects onto local streets.
       to = snapToRoad(T, to, 'B');
       setStatus('Routing ' + from.n + ' → ' + to.n + '…');
       const pack = planRoutesWithAlt(T, from.x, from.z, to.x, to.z);
       if (!pack || !pack.primary) {
         clearLine();
         state.path = state.altPath = null;
-        setStatus('No driveable route found. Try places closer to freeways, or wait for more roads.');
+        setStatus('No driveable route found. Wait for local streets to load or choose a nearby starting point.');
         return;
       }
       state.from = from;

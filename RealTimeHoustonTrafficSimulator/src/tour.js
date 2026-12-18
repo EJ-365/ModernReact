@@ -1,3 +1,8 @@
+import {streetTour} from './route/street-tour.js';
+import {navigation,roadTitle} from './route/tour-gps.js';
+import {curbPath} from './route/houston-parking.js';
+const houstonTour=()=> (window.HTS_CITY?.id||'houston')==='houston';
+import {nearbyStarts,pullOut} from './route/departure.js';
 import {routeLevel,ceilingFt} from './core/flight-level.js';
 import {tourStep,wallSeconds,arrivalSeconds} from './core/tour-clock.js';
 import {tourHeading,laneMotion,laneHeading,followLane,droneFrame} from './core/tour-steering.js';
@@ -795,8 +800,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       + [704, 716, 728, 740].map((x) => '<rect class="led" x="' + x + '" y="318" width="8" height="4" rx="1.5" fill="#7a1f1f"/>').join('')
       + '<rect id="dNavScr" x="612" y="142" width="220" height="134" rx="14" fill="#050608" stroke="#2a3138" stroke-width="3"/>'
       + '<rect class="gl" x="632" y="160" width="180" height="98" rx="7" fill="#0d1620"/>'
-      + '<path d="M650,240 L690,204 L728,220 L756,186" fill="none" stroke="' + t.acc + '" stroke-opacity=".75" stroke-width="5" stroke-linecap="round"/>'
-      + '<circle cx="756" cy="186" r="6" fill="' + t.acc + '"/><text x="644" y="176" fill="#8a96a3" font-size="10">NAV</text>'
+      + '<svg x="632" y="160" width="180" height="98" viewBox="0 0 100 80" overflow="hidden"><path id="dashRoute" stroke="#57bafa" fill="none" stroke-width="5" stroke-linejoin="round"/><path fill="white" d="M50 60L44 74L50 71L56 74Z"/></svg>'
       + '<rect x="660" y="282" width="124" height="14" rx="4" fill="#15191e" stroke="#2a3138"/><polygon points="722,284 728,294 716,294" fill="#d2453b"/>';
     return g + '<rect x="10" y="156" width="44" height="56" rx="5" fill="#fff" stroke="#111" stroke-width="2"/>'
       + '<text x="32" y="168" fill="#111" font-size="7" font-weight="700" text-anchor="middle">SPEED</text>'
@@ -828,7 +832,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     + '<div class="carplay" id="dashCarplay">'
     + '<div class="cpEyebrow" title="Drag to move · grip to resize · Reset recenters">'
     + '<span>⠿ Now on</span><button type="button" class="cpReset" data-cp-reset="1" title="Reset position">Reset</button></div>'
-    + '<div class="cpStreet" id="cpStreet">—</div>'
+    + '<div style="display:flex;align-items:center;gap:5px"><div class="cpStreet" style="flex:1;min-width:0;font-size:clamp(11px,1.1vw,17px);white-space:normal;line-height:1.1" id="cpStreet">—</div><svg id="cpNav" width="46" height="36" style="flex:none;background:#0b1e30;border-radius:6px" viewBox="0 0 100 80"><path id="cpRoute" stroke="#59baff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path fill="white" d="M50 54L40 77L50 73L60 77Z"/></svg></div>'
     + '<div class="cpSub" id="cpSub">Looking for road…</div>'
     + '<div class="cpRow"><span id="cpHead">000°</span><span id="dGear">D</span><span id="dTrip">0.0 mi</span></div>'
     + '<div class="cpRow"><span id="cpDest">—</span><span id="dRem">— mi</span><span id="dEta">ETA —</span></div>'
@@ -880,6 +884,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   function refreshStreetInfo() {
     /* Free-drive: probe the carriageway under the car. Tour uses route sample in stepCar. */
     if (S.mode === 'tour') return;
+    S.info=S.roadName='';S.limit=null;
     try {
       const T = getTraffic && getTraffic();
       const C = T && T.carriageways;
@@ -1124,19 +1129,24 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       const steer = Math.abs(S.v) > 0.5 ? Math.atan(2.7 * S.yawRate / S.v) : 0;
       const wh = q('dWheel'); if (wh) wh.setAttribute('transform', 'translate(255,318) scale(.7) rotate(' + Math.max(-540, Math.min(540, -steer * 15 * 180 / Math.PI)).toFixed(1) + ')');
       const now = performance.now();
-      if (now - _streetT > 280) {
+      if (now - _streetT > 120 || dash._lastRoad!==S.info) {
+        dash._lastRoad=S.info;
         _streetT = now;
         refreshStreetInfo();
-        const street = liveRoadLabel(S.info, S.roadName);
+        const nav=S.mode==='tour'?navigation(S.route,S._si,S.s,S.p,S.hd,S.v):null;
+        const street=nav?.title||liveRoadLabel(S.info,S.roadName);
+        for(const id of ['cpRoute','dashRoute'])q(id)?.setAttribute('d',nav?.line||'');
+        if(q('cpNav'))q('cpNav').style.display=nav?'':'none';
         const cs = q('cpStreet'); if (cs) cs.textContent = street || '—';
         const sub = q('cpSub');
         if (sub) {
-          if (S.dest && S.phase !== 'arrived' && S.phase !== 'home') sub.textContent = '→ ' + S.dest.n;
+          if(nav?.next&&S.phase!=='arrived')sub.textContent=nav.next;
+          else if (S.dest && S.phase !== 'arrived' && S.phase !== 'home') sub.textContent = '→ ' + S.dest.n;
           else if (S.mode === 'free') sub.textContent = street ? 'Free drive' : 'Find a road…';
           else if (S.phase === 'arrived') sub.textContent = 'Arrived · ' + (S.dest ? S.dest.n : '');
           else sub.textContent = street ? (S.limit ? S.limit + ' mph zone' : 'On route') : 'Looking for road…';
         }
-        const ch = q('cpHead'); if (ch) ch.textContent = String(Math.round(hdgDeg())).padStart(3, '0') + '°';
+        const ch = q('cpHead'); if (ch) ch.textContent = String(Math.round(hdgDeg())%360).padStart(3, '0') + '°';
         const cd = q('cpDest');
         if (cd) cd.textContent = S.dest ? S.dest.n.slice(0, 28) : '—';
       }
@@ -1236,6 +1246,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     if (S.obj) { disposeGroup(S.obj); S.obj = null; }
     if (S.kind === 'car') {
       S.obj = makeTourCar(S.carColor, S.carStyle, true, S.wheelColor); S.acClass = 'car';
+      if(!S.obj.userData.moto)S.obj.scale.multiplyScalar(1.12);
     } else {
       const jet = S.planeStyle === 'jet' && typeof makeJet === 'function';
       const heli = S.planeStyle === 'heli' && typeof makeHeli === 'function';
@@ -1520,7 +1531,7 @@ function icRealLeft(x, z, t) {
   }
   function sampleAt(P, s, o) {
     let i = Math.min(P.length-2,S._si || 0);
-    while (i < P.length - 2 && P[i + 1].s < s) i++;
+    while (i < P.length - 2 && P[i + 1].s <= s) i++;
     while (i > 0 && P[i].s > s) i--;
     S._si = i;
     const a = P[i], b = P[i + 1], t = Math.min(1, Math.max(0, (s - a.s) / ((b.s - a.s) || 1)));
@@ -1598,7 +1609,7 @@ function icRealLeft(x, z, t) {
   function sampleRoute(P, s, out, esc) {
     /* Independent of S._si; reuse per-escort index to avoid O(n) scans */
     let i = (esc && esc.si) || 0;
-    while (i < P.length - 2 && P[i + 1].s < s) i++;
+    while (i < P.length - 2 && P[i + 1].s <= s) i++;
     while (i > 0 && P[i].s > s) i--;
     if (esc) esc.si = i;
     const a = P[i], b = P[Math.min(i + 1, P.length - 1)];
@@ -1641,20 +1652,20 @@ function icRealLeft(x, z, t) {
   /* Prefer already-known GPS; otherwise a short browser ask; never block the tour for long. */
   function locate() {
     const g = getUserGeo && getUserGeo();
-    if (g && Number.isFinite(g.lat)) return Promise.resolve(g);
+    if (g && Number.isFinite(g.lat) && Number.isFinite(g.lng) && Date.now()-g.at<60000) return Promise.resolve(g);
     if (!navigator.geolocation) return Promise.resolve(null);
     return new Promise((res) => {
-      const t = setTimeout(() => res(null), 2500);
+      const t = setTimeout(() => res(null), 12500);
       navigator.geolocation.getCurrentPosition(
         (p) => { clearTimeout(t); res({ lat: p.coords.latitude, lng: p.coords.longitude }); },
         () => { clearTimeout(t); res(null); },
-        { enableHighAccuracy: false, timeout: 2200, maximumAge: 120000 },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
       );
     });
   }
   async function waitTraffic(ms) {
     const t0 = performance.now();
-    while (performance.now() - t0 < (ms || 8000)) {
+    while (S.mode&&performance.now() - t0 < (ms || 8000)) {
       const T = getTraffic && getTraffic();
       if (T && T.carriageways && T.carriageways.length > 20) return T;
       note('Loading Houston roads for the tour…');
@@ -1667,7 +1678,16 @@ function icRealLeft(x, z, t) {
     S.icDrive = false; S.icTitle = null;
     if (S._starting) return;
     S._starting = true;
+    const localStart=kind==='car'&&mode==='tour'&&houstonTour()&&!opts.icRoute;
     try {
+      if(localStart){
+        stopFollow?.();clearObj();
+        Object.assign(S,{kind,mode,dest,route:null,view:'chase',phase:'loading',info:'Finding the nearest driveway',remain:null,hudHid:false,loadingDrive:true});
+        renderHud();hud.classList.add('on');hud.classList.remove('hid');hudPeek.classList.remove('on');applyHudPos();
+        const title=hud.querySelector('#tourTitle');
+        if(title)title.textContent='Preparing drive to '+dest.n;
+        music.showTourPanel(true);
+      }
       note(kind === 'car' && mode === 'tour' ? 'Starting car tour…' : 'Starting…');
       /* Route planner "Drive it": its From point and planned route win over GPS */
       if (opts.origin && Number.isFinite(opts.origin.x)) {
@@ -1676,16 +1696,25 @@ function icRealLeft(x, z, t) {
         return;
       }
       const g = await locate();
+      if(localStart&&!S.mode)return;
       let origin = null, fromUser = false;
       if (g) {
         const w = geoToWorld(g.lat, g.lng);
         if (Math.hypot(w.x, w.z) < 90000) { origin = w; fromUser = true; }
       }
       /* Map centre is the reliable default — GPS is a bonus when inside the metro. */
-      if (!origin) origin = { x: cam.target.x, z: cam.target.z };
+      if (!origin) {
+        if(kind==='car')note('Location unavailable or outside the map. Starting at map centre.');
+        origin = { x: cam.target.x, z: cam.target.z };
+      }
       S.fromTxt = fromUser ? 'your location' : (g ? 'map centre (outside Houston metro GPS)' : 'map centre');
       await begin(kind, mode, dest, origin, opts);
+    } catch(error){
+      if(!localStart)throw error;
+      console.warn('Houston tour start',error);
+      stop();note('Could not load the tour. Please retry Start Tour.');
     } finally {
+      getRoads?.()?.update?.setTourPins?.([]);
       S._starting = false;
     }
   }
@@ -1694,53 +1723,109 @@ function icRealLeft(x, z, t) {
     clearObj();
     window._followOff = { x: 0, z: 0 };
     S.kind = kind; S.mode = mode; S.dest = dest; S.destTz = (dest && dest.tz) || null; S.view = 'chase'; S.v = 0; S.pitch = 0; S.roll = 0; S.s = 0; S._si = 0; S.progBase = 0; S.route = null; S._eta = null; S._etaF = 0; S._cm = null; S.phase = ''; S.odo = 0; S.vy = 0; S.taxi = null; S.pull = null;
-    S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
+    S.taxiChecked=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
     const cx = origin.x, cz = origin.z;
     S.origin = { x: cx, z: cz }; S.leg = 'out'; S.waitT = 0; S.orbT = 0;
     if (kind === 'car') {
+      const localDrive=houstonTour()&&!opts.icRoute;
+      if(localDrive){
+        S.p.set(cx,.28,cz);S.hd=cam.theta+Math.PI;
+        S.loadingDrive=true;S.info='Loading local streets';S.remain=null;
+        camGoal.target.copy(S.p);
+        if(mode==='tour'){
+          cam.target.copy(S.p);
+          camGoal.radius=120;
+        }else spawnVehicle();
+      }
+      const manualFallback=(msg)=>{
+        if(!localDrive){S.mode=null;clearObj();note(msg);return}
+        S.mode='free';S.loadingDrive=false;S.phase='free';S.route=null;
+        S.info='Free drive';S.hudHid=false;
+        renderHud();hud.classList.add('on');hud.classList.remove('hid');applyHudPos();
+        pad.classList.toggle('on',matchMedia('(pointer:coarse)').matches);
+        note(msg+' Free Drive is ready at '+S.fromTxt+'.');
+      };
       /* stream road tiles around the start even when the camera is zoomed out to the metro view */
       try { const R0 = getRoads && getRoads(); if (R0 && R0.update) R0.update(cx, cz, 0); } catch (e) { /* ignore */ }
-      const T = mode === 'tour' ? await waitTraffic(180000) : (getTraffic && getTraffic());
+      const guided=localDrive&&mode==='tour';
+      const refresh=getRoads?.()?.update;
+      const points=guided?Array.from({length:5},(_,i)=>[cx+(dest.x-cx)*i/4,cz+(dest.z-cz)*i/4]):[];
+      if(guided)refresh?.setTourPins?.(points);
+      let T = mode === 'tour' ? await waitTraffic(localDrive?10000:180000) : (getTraffic && getTraffic());
+      if(guided&&S.mode&&!T?.carriageways?.length){
+        note('Waiting for local streets · destination saved · Esc to stop');
+        await new Promise(r=>setTimeout(r,800));T=getTraffic?.();
+      }
+      if(!S.mode)return;
       if (!T || !T.carriageways || !T.carriageways.length) {
-        note('Houston road network is still loading — wait a few seconds, then tap Start tour again.');
-        S.mode = null; clearObj(); return;
+        if(guided){stop();note('Road map unavailable. Retry Start Tour.');return}manualFallback('Roads are still loading.');return;
       }
-      /* start on the street the user is actually on: preferring major roads first snapped every trip within 18 km
-         onto the nearest FM road / freeway (e.g. FM 1464 from a west-side home) */
-      let a = nearestCw(T.carriageways, cx, cz, 450, false)
-        || nearestCw(T.carriageways, cx, cz, 18000, true)
-        || nearestCw(T.carriageways, cx, cz, 25000, false)
-        || nearestCw(T.carriageways, 60, 60, 30000, true);
-      if (!a) {
-        note('No driveable road nearby yet — pan over a freeway or street, then Start tour again.');
-        S.mode = null; clearObj(); return;
-      }
-      const f = a.c.f, i = a.i, j = Math.min(f.n - 1, i + 1), i0 = j === i ? Math.max(0, i - 1) : i;
-      S.p.set(f.pts[2 * i], a.c.y0 + 0.02, f.pts[2 * i + 1]);
-      S.hd = Math.atan2(f.pts[2 * j] - f.pts[2 * i0], f.pts[2 * j + 1] - f.pts[2 * i0 + 1]) + (a.c.sign > 0 ? 0 : Math.PI);
-      if (mode === 'tour') {
-        try {
-          const R = getRoads && getRoads();
-          if (R && R.update && !opts.icRoute) R.update(dest.x, dest.z, 0);
-        } catch (e) { /* ignore */ }
-        /* streets around the destination stream in as tiles — wait briefly so the route can end at the curb, not on the freeway */
-        for (let k = 0; !opts.icRoute && k < 60 && !localNear(T, dest); k++) { if (!k) note('Loading streets around ' + (dest.n || 'your destination') + '…'); await new Promise((r) => setTimeout(r, 150)); }
-        const tries = [
-          () => (opts.icRoute ? (opts.icRev ? icJoinRev(T, opts.icRoute) : icJoin(T, opts.icRoute, a)) : null),
-          () => (Array.isArray(opts.route) && opts.route.length > 1 ? opts.route.map((p) => ({ ...p })) : null),
-          () => findRoute(T, a.c.f.pts[2 * a.i], a.c.f.pts[2 * a.i + 1], dest.x, dest.z, { local: true }),
-          () => findRoute(T, cx, cz, dest.x, dest.z, { local: true }),
-          () => findRoute(T, a.c.f.pts[2 * a.i], a.c.f.pts[2 * a.i + 1], dest.x, dest.z),
-          () => findRoute(T, 60, 60, dest.x, dest.z),
-        ];
-        S._rdbg = { loc: localNear(T, dest), n: T.carriageways.length, via: -1 };
-        for (let k = 0; k < tries.length && !S.route; k++) { S.route = tries[k](); if (S.route) S._rdbg.via = k; }
-        if (!S.route) {
-          note('No connected road route to ' + dest.n + ' yet — wait for roads to finish loading, then try again.');
-          S.mode = null; clearObj(); return;
+      let a;
+      if(opts.icRoute){
+        a=nearestCw(T.carriageways,cx,cz,25000,false)||nearestCw(T.carriageways,60,60,30000,true);
+      }else if(!guided){
+        const roads=getRoads?.();
+        for(let k=0;k<=24;k++){
+          a=nearbyStarts(T.carriageways,cx,cz)[0];
+          if(!roads?.update||a&&a.score<40||k===24)break;
+          if(!k)note('Loading streets around '+S.fromTxt+'…');
+          if(k%4===0)Promise.resolve(roads.update(cx,cz,0)).catch(()=>{});
+          await new Promise(resolve=>setTimeout(resolve,180));
         }
+      }
+      if(!S.mode)return;
+      if(mode==='free'){
+        S.p.set(cx,(a?.c.y0||0)+.02,cz);
+        S.hd=a?(a.d>4?Math.atan2(a.px-cx,a.pz-cz):a.hd):cam.theta+Math.PI;
+      }else if(!a&&!guided){
+        manualFallback('No nearby local street loaded.');return;
+      }
+      if (mode === 'tour') {
+        const homeFoot=window.footHitsBldg?.(cx,cz);
         S.useLaneOffsets=S.carStyle==='moto';
-        if(!opts.icRoute&&!S.useLaneOffsets)S.route=followLane(S.route);
+        if(guided){
+          const planned=opts.route?.length>1;
+          if(planned)S.route=followLane(opts.route.map(p=>({...p})));
+          else{
+            const land=window.HTS_LAND2;
+            const warmLand=()=>Promise.resolve(land?.update?.(cx,cz,120)).catch(()=>{});
+            warmLand();
+            const blocked=(x,z)=>window.HTS_DRIVE_WATER?.(x,z)||window.HTS_OSM_CITY?.occupied?.(x,z,1.2)||window.footHitsBldg?.(x,z);
+            const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+            for(let pass=0;pass<3&&!S.route;pass++){
+              // Keep both ends streamed. Do not point the camera at the destination.
+              for(const idx of (pass===0?[0,4]:[0,1,3,2,4])){
+                if(!S.mode||!S.loadingDrive)return;
+                if(idx===4)warmLand();
+                if(refresh)await Promise.race([Promise.resolve(refresh(...points[idx],0)).catch(()=>{}),pause(650)]);
+                await pause(40);
+              }
+              if(!S.mode||!S.loadingDrive)return;
+              const drives=land?.driveways?.(cx,cz)||[];
+              if(!localNear(T,dest)&&pass<2)continue;
+              if(!drives.length&&land?.driveways&&pass===0&&refresh)continue;
+              S.route=streetTour(T.carriageways,origin,dest,drives,blocked,pass===2);
+              if(!S.route)note('Connecting neighborhood streets to '+dest.n+'…');
+            }
+          }
+          if(!S.route){
+            stop();note('No connected street found near this trip. Pick another start or destination.');return;
+          }
+          S.fromTxt=S.route[0].departure?'a nearby driveway':'the nearest connected street';
+          S.origin={x:S.route[0].x,z:S.route[0].z};
+          camGoal.radius=14;
+        }else{
+          S.route=opts.icRoute?(opts.icRev?icJoinRev(T,opts.icRoute):icJoin(T,opts.icRoute,a)):
+            opts.route?.length>1?opts.route.map(p=>({...p})):findRoute(T,cx,cz,dest.x,dest.z,{local:true});
+          if(!S.route){manualFallback('No connected route yet.');return}
+          if(!opts.icRoute&&!S.useLaneOffsets)S.route=followLane(S.route);
+          if(!opts.icRoute)S.route=pullOut(S.route,origin);
+        }
+        if(localDrive){
+          const orig=S.route;
+          S.route=curbPath(orig,obstructedCurb);
+          S.parkingReady=S.route!==orig;
+        }
         const p0 = S.route[0];
         S.p.set(p0.x, p0.y, p0.z);
         if (S.route.length > 1) S.hd = Math.atan2(S.route[1].x - p0.x, S.route[1].z - p0.z);
@@ -1749,7 +1834,10 @@ function icRealLeft(x, z, t) {
           note('Driving to ' + dest.n + ' · ' + Math.round(S.route[0].rr / 1609.344) + ' mi on real highways · ×2 ×4 ×10 speed it up.'); }
         S.phase = 'drive'; S.tripLen = S.route[S.route.length - 1].s; S.lane = null; S.filter = false; S.latCur = 0; S.latYaw = 0; S.yawRate = 0; S._lcw = null; S._ffT = 0; S._ffTry = 0;
       }
-      spawnVehicle();
+      if(S.loadingDrive){
+        S.loadingDrive=false;if(!S.obj)spawnVehicle();S.obj.position.copy(S.p);S.obj.rotation.set(0,S.hd,0);
+        S.info='';
+      }else spawnVehicle();
       if (mode === 'tour') spawnEscorts();
     } else {
       if (mode === 'tour') {
@@ -1817,7 +1905,7 @@ function icRealLeft(x, z, t) {
       note(S.planeStyle === 'heli' ? acName() + ' lifting off from your location → ' + dest.n + '. ' + destBlurb(dest)
         : acName() + ' departing ' + S.apt + ' → ' + dest.n + ' · land at ' + S.landApt + (S._why || '') + '. ' + destBlurb(dest));
     } else if (mode === 'tour') {
-      note('Driving to ' + dest.n + ' · ' + destBlurb(dest));
+      note('Driving from '+S.fromTxt+' to ' + dest.n + ' · ' + destBlurb(dest));
     } else {
       note((kind === 'car' ? 'Free drive (W/S, A/D)' : 'Free flight (W/S pitch, A/D bank)') + ' · starting from ' + S.fromTxt + '.');
     }
@@ -1970,6 +2058,7 @@ function icRealLeft(x, z, t) {
     } else clearGround();
   }
   function stop() {
+    S.loadingDrive=false;
     if (crashSim) crashSim.clear();
     S.mode = null; S.hudHid = false; clearObj(); clearGround();
     droneLabel(null); S.droneP = null; S.droneOff = null; S.droneT0 = 0; S.droneIdx = -1;
@@ -1977,7 +2066,7 @@ function icRealLeft(x, z, t) {
     { const AP3 = window.HTS_AIRPORTS2; if (AP3 && AP3.clearTaxiLane) AP3.clearTaxiLane(); }
     audio.stop();
     try { music.clearDriverPin(); } catch (e) { /* ignore */ }
-    music.stop();
+    music.showTourPanel(false);music.stop();
     hud.classList.remove('on', 'hid'); hudPeek.classList.remove('on');
     pad.classList.remove('on'); dash.classList.remove('on', 'carOn'); window._followOff = { x: 0, z: 0 }; 
     if (camera.fov !== 55) { camera.fov = 55; camera.updateProjectionMatrix(); }
@@ -2127,6 +2216,10 @@ function icRealLeft(x, z, t) {
   }
   /* the route was planned before the destination's streets had loaded and ends on a freeway: once close, re-plan the last
      stretch so the car takes the exit and parks at the curb on a street next to the place */
+  function obstructedCurb(x,z){
+    return window.footHitsBldg?.(x,z)||window.HTS_OSM_CITY?.occupied?.(x,z,1)||
+      window.HTS_LIGHTS2?.onPave?.(x,z,.3);
+  }
   function fixFinalLeg(T) {
     const P = S.route, e = P[P.length - 1];
     if (S.leg !== 'out' || !S.dest || !isFwy(e.h) || S._ffTry > 8) return;
@@ -2141,7 +2234,9 @@ function icRealLeft(x, z, t) {
     if (end2.s > S.remain * 2 + 2500) { S._ffWhy = 'too-long ' + Math.round(end2.s); return; }
     S._ffWhy = 'ok';
     S.progBase = tourProgress(); /* re-route near the end keeps the bar where it was */
-    S.route = S.useLaneOffsets?P2:followLane(P2); S.s = 0; S._si = 0; S.tripLen = S.route.at(-1).s; S._eta = null; S._etaF = 0;
+    S.route = S.useLaneOffsets?P2:followLane(P2);
+    if(houstonTour()){const prior=S.route;S.route=curbPath(prior,obstructedCurb);S.parkingReady=prior!==S.route}
+    S.s = 0; S._si = 0; S.tripLen = S.route.at(-1).s; S._eta = null; S._etaF = 0;
     note('Taking the exit for ' + (S.dest.n || 'your destination') + ' · parking on ' + (end2.name || 'a side street') + '.');
   }
   /* motorbike lane filtering (as real riders do): when the traffic ahead slows below ~20 mph on a multi-lane road, ride
@@ -2164,7 +2259,8 @@ function icRealLeft(x, z, t) {
   }
   function stepCar(dt) {
     const T = getTraffic && getTraffic();
-    if (T && T.setEgo) T.setEgo(S.p.x, S.p.z, Math.abs(S.v));
+    if (T && T.setEgo) T.setEgo(S.phase==='arrived'&&S.parkingReady?null:S.p.x, S.p.z, Math.abs(S.v));
+    if(S.phase==='arrived'&&houstonTour()&&!S.icDrive)return;
     const h0 = S.hd;
     if (S.mode === 'tour' && S.pull) {
       /* address trips: leave the curb lane and roll up the driveway to the house, then stay parked */
@@ -2184,11 +2280,12 @@ function icRealLeft(x, z, t) {
       S.limit = o.ff;
       /* live-traffic speed target refreshed twice a second, not every frame */
       if (!S._cm || (S._cmT -= dt) <= 0 || S._cm.ff !== o.ff || S._cm.cr !== S.cruise) { S._cm = { v: cruiseMps(o.ff, o.x, o.z), ff: o.ff, cr: S.cruise }; S._cmT = 0.5; }
-      const v0 = Math.min(S._cm.v, curveLimit(P, o.i));
+      const v0 = Math.min(S._cm.v, curveLimit(P, o.i),P[o.i].parking?2.2:P[o.i].departure?3.5:Infinity);
       let [gap, lv] = leaderAhead(T, S.p.x, S.p.z, S.hd, 200);
       const barrier=gap; const moto = !!(S.obj && S.obj.userData.moto); let vCap = 1e9;
       if (moto) { const f = motoFilter(T, P, o, gap, lv); if (f) { gap = f[0]; lv = f[1]; vCap = Math.min(22, f[2] + 4.5); } } else S.filter = false;
-      if (end - S.s - 2 < gap) { gap = Math.max(0.1, end - S.s - 2); lv = 0; }
+      // IDM holds 3 m behind a virtual obstacle. Put it beyond the parking target.
+      const stopGap=houstonTour()&&!S.icDrive?-3:2; if (end - S.s - stopGap < gap) { gap = Math.max(0.1, end - S.s - stopGap); lv = 0; }
       const acc = Math.max(-7, idm(S.v, Math.min(v0, vCap), gap, lv, moto ? 3.4 : 2.2));
       S.v = Math.max(0, S.v + acc * dt);
       const ds = Math.min(S.v*dt,Math.max(0,barrier-.35)); if(ds<S.v*dt) S.v=Math.min(S.v,lv); S.s = Math.min(end, S.s + ds * (o.k || 1)); S.odo += ds; /* intercity: map metres per real metre */
@@ -2197,14 +2294,18 @@ function icRealLeft(x, z, t) {
       if(S.icDrive||S.useLaneOffsets)laneStep(T, P, o, dt, v0, gap, lv);
       else { S.latYaw=0; S._ln=o.ln; S.lane=0; }
       S.hd=tourHeading(P,o.i,S.s,S.v,S.hd,dt);
-      S.info = o.ref || o.name || '';
+      if(S._gpsSegment!==P[o.i]){S._gpsSegment=P[o.i];S.info=roadTitle(S._gpsSegment)} S.limit=P[o.i].departure||P[o.i].parking?null:o.ff;
       S.roadName = o.name || '';
       S.remain = o.rr != null ? Math.max(0, o.rr) : end - S.s;
-      if (S.remain < 3 && S.v < 0.5 && S.phase === 'drive') {
-        if (S.leg === 'out') { S.phase = 'arrived'; S.waitT = 0; const dm = S.dest && S.dest.x != null ? Math.round(Math.hypot(S.dest.x - S.p.x, S.dest.z - S.p.z)) : null; note('Arrived · parked at the curb' + (S.roadName ? ' on ' + S.roadName : '') + (dm != null ? ', about ' + dm + ' m from ' : ' by ') + S.dest.n + ' — ' + destBlurb(S.dest) + ' Heading back in a few seconds.'); }
+      if (S.remain < (S.parkingReady?1:3) && S.v < 0.5 && S.phase === 'drive') {
+        if(houstonTour()&&!S.icDrive){
+          S.v=0;S.phase='arrived';S.remain=0;
+          S.info=S.parkingReady?'Parked at curb':'Stopped · no clear pull-off';
+          note(S.info+' · '+Math.round(Math.hypot(S.p.x-S.dest.x,S.p.z-S.dest.z))+' m from '+S.dest.n+'.');
+        }else if (S.leg === 'out') { S.phase = 'arrived'; S.waitT = 0; const dm = S.dest && S.dest.x != null ? Math.round(Math.hypot(S.dest.x - S.p.x, S.dest.z - S.p.z)) : null; note('Arrived · parked at the curb' + (S.roadName ? ' on ' + S.roadName : '') + (dm != null ? ', about ' + dm + ' m from ' : ' by ') + S.dest.n + ' — ' + destBlurb(S.dest) + ' Heading back in a few seconds.'); }
         else { S.phase = 'home'; note('Back where you started. Surprise me for another Houston run — or tap Music.'); }
       }
-      if (S.phase === 'arrived' && !S.icDrive && (S.waitT += dt) > 6) {
+      if (S.phase === 'arrived' && !houstonTour() && !S.icDrive && (S.waitT += dt) > 6) {
         const P2 = T && findRoute(T, S.p.x, S.p.z, S.origin.x, S.origin.z, { local: true });
         if (P2) { S.route = S.useLaneOffsets?P2:followLane(P2); S.s = 0; S._si = 0; S._eta = null; S._etaF = 0; S.leg = 'back'; S.progBase = 0; S.phase = 'drive'; S.tripLen = S.route.at(-1).s; note('Driving back to where you started.'); }
         else { S.phase = 'home'; note('No road route back from here — tour ended.'); }
@@ -2389,10 +2490,15 @@ function icRealLeft(x, z, t) {
         S.p.y += (1.4 - S.p.y) * Math.min(1, dt * 4); S.vy = 0;
         S.pitch += (0 - S.pitch) * Math.min(1, dt * 3); S.roll += (0 - S.roll) * Math.min(1, dt * 3);
         S.remain = rem;
-        if ((T2.i >= P.length - 1 && td < 5) || (T2.t = (T2.t || 0) + dt) > 600) {
+        if(T2.local&&T2.i===P.length-1&&td<12){
+          S.v=Math.min(S.v,Math.max(.35,td*.55));
+          S.hd+=wrapA(Math.atan2(tdx,tdz)-S.hd)*Math.min(1,dt*5);
+        }
+        if ((T2.i >= P.length - 1 && td < (T2.local?1:5)) || (!T2.local&&(T2.t = (T2.t || 0) + dt) > 600)) {
+          if(T2.local){S.p.x=T2.x;S.p.z=T2.z;S.vy=0;S.pitch=0;S.roll=0;}
           S.phase = 'parked'; S.v = 0; S.remain = 0;
           const AP3 = window.HTS_AIRPORTS2; if (AP3 && AP3.clearTaxiLane) AP3.clearTaxiLane();
-          note('Parked at the gate on the ' + (S.rw ? S.rw.code : S.landApt) + ' apron (near ' + (S.dest ? S.dest.n : 'destination') + ') — engines off, tug connected. Pick another place to fly.');
+          if(T2.local)note('Parked at '+(T2.stand?'a mapped stand':'an apron spot')+' · '+T2.code+'.');else note('Parked at the gate on the ' + (S.rw ? S.rw.code : S.landApt) + ' apron (near ' + (S.dest ? S.dest.n : 'destination') + ') — engines off, tug connected. Pick another place to fly.');
         }
       } else if (S.phase === 'parked' && S.taxi) {
         /* parked at the stand after taxiing — hold there (the runway roll-out logic would drag it back to the centreline) */
@@ -2427,16 +2533,27 @@ function icRealLeft(x, z, t) {
           const rt = S.rollT || 0, base = rt < 2 ? 0.8 : jet ? (S.v > 20 ? 2.1 : 1.5) : 1.3;
           S.v = Math.max(0, S.v - Math.max(base, S.rw && S.phase === 'rollout' ? (S._needDecel || 0) * 1.15 : 0) * dt);
         }
-        const AP2 = window.HTS_AIRPORTS2, spot = S.phase === 'rollout' && S.v < 9 && S.taxiPark !== false && (S.planeStyle === 'jet' || S.planeStyle === 'c130' || S.planeStyle === 'b2') && AP2 && AP2.nearestSpot ? AP2.nearestSpot(S.p.x, S.p.z, 3500) : null;
+        const AP2=window.HTS_AIRPORTS2,local=houstonTour()&&AP2?.inAerodrome?.(S.p.x,S.p.z);
+        const code=S.rw?.code||S.landApt||'Houston';
+        const ready=S.phase==='rollout'&&S.v<9&&S.taxiPark!==false&&AP2&&!S.taxiChecked;
+        let tp=null,spot=null;
+        if(ready&&local){
+          S.taxiChecked=true;
+          tp=AP2.taxiToPark(S.p.x,S.p.z,S.hd,6500,code,S.planeStyle==='jet');
+          spot=tp?.spot;
+        }else if(ready&&!local&&/^(jet|c130|b2)$/.test(S.planeStyle)){
+          spot=AP2.nearestSpot?.(S.p.x,S.p.z,3500);
+          if(spot)tp=AP2.taxiToPark?.(S.p.x,S.p.z,S.hd,3500);
+        }
         if (spot) {
-          const tp = AP2.taxiToPark ? AP2.taxiToPark(S.p.x, S.p.z, S.hd, 3500) : null, pk = (tp && tp.spot) || spot, route = tp && tp.route;
-          S.phase = 'taxi'; S.taxi = { x: pk.x, z: pk.z, t: 0, i: route ? 1 : 0, path: route || [{ x: pk.x, z: pk.z }] };
+          const pk=tp?.spot||spot,route=tp?.route;
+          S.phase = 'taxi'; S.taxi = { local,code,stand:pk.stand,x: pk.x, z: pk.z, t: 0, i: route ? 1 : 0, path: route || [{ x: pk.x, z: pk.z }] };
           if (route && AP2.showTaxiLane) AP2.showTaxiLane(route);
           clearGround(); if (route && route.length > 2) { buildGround(); const st = alongPath(route, 1, S.p.x, S.p.z, 90); ground.car.position.set(st.x, 0.2, st.z); ground.car.rotation.y = st.h; }
           note('Landed ' + (S.rw ? S.rw.code + ' runway ' + S.rw.name : S.landApt) + ' — vacating the runway, taxiing to parking.');
         } else if (S.phase === 'rollout' && S.v < 0.45) {
           S.phase = 'parked'; S.v = 0; S.vy = 0; S.pitch = 0; S.roll = 0;
-          note('Landed at ' + (S.rw ? S.rw.code : S.landApt) + ' (near ' + (S.dest ? S.dest.n : 'destination') + ')'
+          if(S.taxiChecked)note('Stopped after landing · no connected parking route available.');else note('Landed at ' + (S.rw ? S.rw.code : S.landApt) + ' (near ' + (S.dest ? S.dest.n : 'destination') + ')'
             + (S.rw ? ', runway ' + S.rw.name : '') + '. Pick another place to fly.');
         }
       } else if (/^heli(Lift|Cruise|Land|Down|Parked)$/.test(S.phase)) {
@@ -2818,6 +2935,7 @@ function icRealLeft(x, z, t) {
   }
   function update(dt) {
     if (!S.mode || !S.obj) return;
+    if(S.loadingDrive)return;
     if (isFollowing && isFollowing()) { stop(); return; }
     const {seconds:sdt,steps:baseSteps}=tourStep(dt,S.speedX);
     const n=S.mode==='crash'?Math.max(baseSteps,Math.min(72,Math.ceil(sdt*60))):baseSteps;

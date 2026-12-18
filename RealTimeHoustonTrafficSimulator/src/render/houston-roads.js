@@ -1,3 +1,4 @@
+import {clearBay} from './parking.js';
 import {curbBays,parkedCars} from './parking.js';
 import {uptown,streetOaks} from './uptown.js';
 import {roadPaint,applyRoadPaint} from './road-paint.js';
@@ -451,8 +452,9 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     }
   }
   /* pinned world points (route corridor): tiles near them are never evicted by camera moves */
-  let pins = [];
-  update.setPins = (p) => { pins = p || []; };
+  let planPins=[],tourPins=[],pins=[];
+  update.setTourPins=p=>{tourPins=p||[];pins=planPins.concat(tourPins)};
+  update.setPins = (p) => { planPins=p||[];pins=planPins.concat(tourPins); };
   async function update(camX, camZ, camDist = 0) {
     lod(camX, camZ, camDist);
     if (!index || busy) return;
@@ -485,7 +487,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
             };
             if(key==='-3_0')addDetail(uptown(d.roads));
             addDetail(uptown(d.roads,false,eco));
-            const curb=curbBays(d.roads).filter(({x,z})=>!window.HTS_OSM_CITY?.occupied?.(x,z,2.7));
+            const curb=curbBays(d.roads).filter(car=>clearBay(car,window.HTS_LIGHTS2?.onPave)).filter(({x,z})=>!window.HTS_OSM_CITY?.occupied?.(x,z,2.7));
             const parked=parkedCars(curb.slice(0,eco?48:120));
             if(parked)g.add(parked);
           }

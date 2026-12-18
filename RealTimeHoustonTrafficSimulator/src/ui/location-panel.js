@@ -13,7 +13,7 @@ export function locationPanel({scene,cam,camGoal,inside,stop,retry}){
   ctx.beginPath();ctx.arc(64,50,44,Math.PI*.8,Math.PI*2.2);ctx.lineTo(64,125);ctx.closePath();ctx.fill();ctx.stroke();
   ctx.fillStyle='#172033';ctx.fill(new Path2D('M34 49 L64 23 L94 49 H86 V72 H70 V54 H58 V72 H42 V49Z'));
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
-  const marker=new T.Sprite(new T.SpriteMaterial({map,depthTest:false,depthWrite:false,fog:false,toneMapped:false}));
+  const marker=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthTest:false,depthWrite:false,fog:false,toneMapped:false}));
   marker.name='Saved home pin';marker.visible=false;marker.center.set(.5,0);marker.scale.setScalar(10);marker.renderOrder=24;scene.add(marker);
   let saved=null,editing=false,msg='',gps=null;
   function set(point){
@@ -64,6 +64,11 @@ export function locationPanel({scene,cam,camGoal,inside,stop,retry}){
   const label=()=>gps?'GPS ±'+Math.ceil(gps.acc)+' m · Blue ring shows estimated accuracy.':'GPS accuracy unavailable.';
   return {show,update,located:()=>show(label()),tick(){
     circle.visible=!!gps&&!editing&&!box.hidden&&gps.acc<5000&&cam.radius<15000;
-    if(marker.visible)marker.scale.setScalar(Math.min(50,Math.max(3,cam.radius*.053)));
+    if(marker.visible){
+      const car=window.HTS_TOUR?.active&&window.HTS_TOUR.state?.kind==='car'?window.HTS_TOUR.state.p:null;
+      const d=car?Math.hypot(car.x-marker.position.x,car.z-marker.position.z):cam.radius;
+      marker.scale.setScalar(car?Math.min(8,Math.max(.42,d*.021)):Math.min(32,Math.max(.65,cam.radius*.034)));
+      marker.material.opacity=car&&d<9?0:1;
+    }
   }};
 }
