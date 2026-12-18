@@ -1,3 +1,5 @@
+import {curbBays,parkedCars} from './parking.js';
+import {uptown,streetOaks} from './uptown.js';
 import {roadPaint,applyRoadPaint} from './road-paint.js';
 /**
  * Houston road network at true scale from OpenStreetMap (public/data/houston).
@@ -37,14 +39,10 @@ function makeMaterials() {
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const asphalt = canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#b8b8b8'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 9000; i++) { const v = 150 + rnd() * 80 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
-    for(const u of [.125,.375,.625,.875]){
-      const a=g.createLinearGradient(w*u-11,0,w*u+11,0);
-      a.addColorStop(0,'rgba(20,18,15,0)');a.addColorStop(.5,'rgba(20,18,15,.12)');a.addColorStop(1,'rgba(20,18,15,0)');
-      g.fillStyle=a;g.fillRect(w*u-11,0,22,h);
-    }
-    g.globalAlpha = 0.13; g.strokeStyle = '#555';
-    for (let i = 0; i < 14; i++) { g.beginPath(); g.moveTo(rnd() * w, rnd() * h); g.lineTo(rnd() * w, rnd() * h); g.stroke(); }
+    for (let i = 0; i < 4800; i++) { const v = 164 + rnd() * 46 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
+    // Subtle aggregate and sealed seams, without random crossing scratches.
+    g.fillStyle='rgba(36,39,42,.09)';
+    g.fillRect(0,0,w,2);g.fillRect(0,0,2,h);
   });
   /* Soft concrete — low-contrast grit (bright speckles caused night “glitter” under city fill) */
   const concrete = canvasTex(128, 128, (g, w, h) => {
@@ -461,7 +459,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     busy = true;
     try {
       const mx = (camX - offset) / k + offset, mz = (camZ - offset) / k + offset, T = index.tile;
-      for (const layer of ['local', 'minor']) {
+      for (const layer of (mx<-7000&&mx>-11000&&mz>0&&mz<4000?['minor','local']:['local','minor'])) {
         const R = RADIUS[layer], r = Math.ceil(R / T);
         const tx0 = Math.floor(mx / T), tz0 = Math.floor(mz / T);
         const want = [];
@@ -478,6 +476,19 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
           const d = await fetch(base + 'tiles/' + layer + '/' + key + '.json').then((x) => x.json()).catch(() => null);
           const tnet = [];
           if(!d){tiles.delete(layer+key);root.remove(g);continue;}
+          if(layer==='minor'&&/^(?:-3|-2|-1|0|1)_(?:-2|-1|0|1)$/.test(key)&&Math.abs(k-1)<.01){
+            const addDetail=mesh=>{
+              if(!mesh)return;
+              g.add(mesh);
+              if(mesh.userData.oakLocations)g.add(streetOaks(mesh.userData.oakLocations));
+              if(!mesh.userData.sharedOak)mesh.geometry.addEventListener('dispose',()=>mesh.material.dispose());
+            };
+            if(key==='-3_0')addDetail(uptown(d.roads));
+            addDetail(uptown(d.roads,false,eco));
+            const curb=curbBays(d.roads).filter(({x,z})=>!window.HTS_OSM_CITY?.occupied?.(x,z,2.7));
+            const parked=parkedCars(curb.slice(0,eco?48:120));
+            if(parked)g.add(parked);
+          }
           const heights=d.roads.some(r=>r.b||r.y>0)?solveHeights(d.roads):null;
           await build(d.roads, heights, g, tnet);
           if (tiles.has(layer + key)) { tileNets.set(layer + key, tnet); for (const fn of tileListeners) fn('add', layer + key, tnet); }
@@ -488,7 +499,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
           const [ax, az] = t.key.split('_').map(Number);
           if (Math.hypot((ax + 0.5) * T - mx, (az + 0.5) * T - mz) > R + T*1.04
             && !pins.some(([px, pz]) => Math.hypot((ax + 0.5) * T - ((px - offset) / k + offset), (az + 0.5) * T - ((pz - offset) / k + offset)) < R + T*.85)) {
-            t.g.traverse((o) => { paint.delete(o); if(o.isInstancedMesh)o.dispose(); if (o.geometry && o.geometry !== pierGeo) o.geometry.dispose(); });
+            t.g.traverse((o) => { paint.delete(o); if(o.isInstancedMesh)o.dispose();if(o.userData.parked){o.material.dispose();return;} if (o.geometry && o.geometry !== pierGeo && !o.userData.sharedOak) o.geometry.dispose(); });
             root.remove(t.g); tiles.delete(id);
             if (tileNets.delete(id)) for (const fn of tileListeners) fn('drop', id);
           }

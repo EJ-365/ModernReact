@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Houston Traffic Simulator · 3D Live · Ejay Gabriel</title>
-<meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard predictions. Created by Ejay Gabriel.">
+<meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard scenarios. Created by Ejay Gabriel.">
 <link rel="preload" href="/data/roads-boot.js" as="script">
 <link rel="preload" href="/data/roads-corridors.js" as="script">
 <meta name="author" content="Ejay Gabriel">
@@ -884,7 +884,7 @@
     #mChrome .mFab{font-size:9px}
   }
   /* rich-UI polish: everything eases, nothing snaps */
-  #leftCol>#sign,#leftCol>#legend,#leftCol>#incidentPanel{animation:rise .5s ease both}
+  #cityScroll>#sign,#cityScroll>#legend,#cityScroll>#incidentPanel{animation:rise .5s ease both}
   #bottomDock,#compass,#whereami{animation:riseCenter .5s ease both}
   #locBtn,#osmBtn{animation:rise .5s ease both}
   #panel{animation:riseFade .5s ease both;animation-delay:.08s}
@@ -1002,6 +1002,85 @@ body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
 #homeAim{position:fixed;z-index:129;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;border:3px solid #ffc16e;width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 2px #132332,inset 0 0 0 2px #132332}
 #homeAim:after{content:"";position:absolute;inset:38%;background:#14202d;border-radius:50%;outline:2px solid white}
 .hts-world #fixPanel,.hts-world #homeAim{display:none}
+</style><style>
+#citySections,#mTabs{gap:4px;background:#141a20;border:1px solid #ffffff17;padding:4px;border-radius:14px;flex-shrink:0}
+#citySections{display:flex;pointer-events:auto}
+#citySections button,#mTabs button{font-family:inherit;font-size:12px;font-weight:700;flex:1;background:none;border:none;color:#bbc5d0;min-height:36px;border-radius:10px;cursor:pointer}
+#citySections button:hover,#mTabs button:hover{background:#26323b;color:white}
+#citySections button[aria-pressed=true],#mTabs button.on{background:#f1b461;color:#21180e}
+#citySections button:focus-visible,#mTabs button:focus-visible{outline:2px solid white}
+@media(min-width:681px){
+ #citySections,#mTabs{display:flex;position:sticky;top:0;z-index:4}
+ #panel{padding:14px;scroll-padding-top:65px;overscroll-behavior:contain}
+ #panel .grp{margin:18px 0;padding-bottom:16px;border-bottom:1px solid #ffffff12}
+ #panel .grp label{letter-spacing:.08em;font-size:11px}
+ #panel .sublabel{line-height:1.5;font-size:12px;color:#bdb5aa}
+ #leftCol{gap:10px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ #leftCol:not([data-section=weather]) #wxCard,#leftCol:not([data-section=news]) #localNews,
+ #leftCol:not([data-section=roads]) :is(#legend,#incidentPanel,.shields){display:none!important}
+ #sign h1,#sign .sub{display:none}
+ #sign #clockRow{margin-top:0}
+ #panel #flights{max-height:52vh}
+}
+body.m-tab-go #controlScroll>.grp:not(:is(#tourLocGrp,#addrGrp,#tourRouteGrp,#tourRideGrp,#houFacts)),
+body.m-tab-live #controlScroll>.grp:not(:is(#tourFlightGrp,#tourBoardGrp)),
+body.m-tab-more #controlScroll>:is(#tourLocGrp,#addrGrp,#tourRouteGrp,#tourRideGrp,#houFacts,#tourFlightGrp,#tourBoardGrp){display:none!important}
+body.m-tab-more #panel :is(#seasonGrp,#houDriveGrp),body.m-tab-go #panel :is(#tourRideGrp,#houFacts){display:block}
+#flights .routeNote{font-size:12px;color:#b8cbdb;margin:6px 0 12px}#flights .fcard{background:linear-gradient(130deg,#192631,#10161e);border:1px solid #334350;border-radius:16px;padding:14px;content-visibility:auto;contain-intrinsic-size:auto 215px}
+#flights .fcard.selected{border-color:#edb464;box-shadow:none}
+#flights .fcard .city{color:#e1eaf0;font-size:13px;white-space:normal;line-height:1.35}
+#flights .fcard .aname{color:#b7c5cf;white-space:normal;line-height:1.4}
+#flights .fcard .fmeta{gap:4px;grid-template-columns:1fr 1fr}
+#flights .fcard .fchip{background:none;padding:4px 0;border:none}
+#flights .fcard .fchip .k{color:#b6c5d3}
+#flights .fcard .fchip:nth-child(4){grid-column:1/-1}
+#flights .fcard:not(.selected) :is(.aname,.fbar,.fstats,.fverify,.fchip:nth-child(3)){display:none}
+#flights .fcard.selected .fchip:nth-child(4){grid-column:auto}
+#flights .fcard .ffind{min-height:34px;color:#c4e6ff;background:#203c54;border:0}
+#tourDash .instrumentLine{display:flex;align-items:center;gap:14px;position:fixed;left:50%;transform:translateX(-50%);top:clamp(104px,16vh,168px);background:#08131ce8;border:1px solid #a3d9ef40;padding:8px 15px;border-radius:10px;color:#d2e9f7;font:600 clamp(11px,1vw,15px) monospace;white-space:nowrap;box-shadow:0 3px 12px #0003}
+#tourDash .instrumentLine span{border-inline:1px solid #ffffff35;padding:0 14px}
+#tourDash .instrumentLine b{color:#8fe8ff}#tourDash .instrumentLine small{font-size:10px;color:#ccd8e2}@media(max-width:720px){#tourDash .instrumentLine small{display:none}}
+#tourDash[data-vehicle=car] .instrumentLine{top:auto;bottom:calc(11vh + 24px)}
+#tourDash .instrumentLine.over b{color:#ff936b}
+#tourDash:is([data-vehicle=fighter],[data-vehicle=b2],[data-vehicle=c130]) .instrumentLine{border-color:#87ed9777;background:#051b15cf;color:#acffbe}
+#tourDash:is([data-vehicle=fighter],[data-vehicle=b2],[data-vehicle=c130]) .instrumentLine b{color:inherit}
+@media(max-height:480px){#tourDash .instrumentLine{display:none}}
+</style><style>#flights .fapt small{display:block;color:#a8bcca;margin-bottom:4px;font-size:10px;text-transform:uppercase;letter-spacing:.1em}#flights .fapt.to{text-align:right}</style><style id="holidayStyles">
+#panel #mTabs{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#panel #mTabs button{min-width:0;padding:6px 2px;font-size:13px}
+#panel #mTabs button.on{color:#151515;background:#ffc16e}
+body:not(.m-tab-celebrate) #panel #celebGrp,body.m-tab-celebrate #controlScroll>.grp:not(#celebGrp){display:none!important}
+body.m-tab-celebrate #panel #celebGrp{display:block!important}
+#celebGrp{color:#fbf1df;font:14px/1.4 system-ui,sans-serif;text-align:left}
+#celebGrp h2{font-size:21px;letter-spacing:-.04em;margin:8px 0 12px}
+#celebGrp h3,#celebGrp label{font:700 11px system-ui;text-transform:uppercase;letter-spacing:.1em;color:#e5bc88;margin:17px 0 8px;display:block}
+#celebModes{display:flex;gap:5px;padding:4px;border-radius:13px;background:#090e14}
+#celebGrp button{border:1px solid #ffffff20;cursor:pointer;background:#1a2027;border-radius:10px;min-height:40px;font:600 13px system-ui;color:#f0f4fa;padding:8px;flex:1}
+#celebGrp button:hover{border-color:#efb870}
+#celebGrp button[aria-pressed=true]{background:#ffbf68;color:#20170f}
+#celebGrp .showPick{display:flex;text-align:left;align-items:center;justify-content:space-between;width:100%;margin:6px 0;padding:10px 13px;font-size:15px}
+#celebGrp .showPick[aria-pressed=true]{background:#342617;border-color:#ffbf68;color:#fff}
+#celebGrp small{display:block;color:#bec9d6;font:12px system-ui;margin-top:2px}
+#celebGrp b{color:#ffc77c;font-size:12px}
+#celebGrp p,#celebGrp details{font-size:13px;color:#d6dce3;margin:10px 0;line-height:1.5}
+#celebGrp summary{cursor:pointer}
+#showSample{width:100%;border-radius:12px;background:#081021}
+#showSample[hidden]{display:none}
+#celebMsg{box-sizing:border-box;width:100%;font-size:15px;border:1px solid #535560;background:#10151b;color:white;padding:11px;border-radius:9px}
+#celebGrp .soundLine{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:14px;color:white}
+#celebSound{width:18px;height:18px;accent-color:#ffbf68}
+</style><style>
+#panel{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#leftCol{overflow:hidden;min-height:0}
+#panel #mTabs,#leftCol #citySections,#panelHead{position:static;flex:none;margin:0}
+.railScroll{min-height:0;min-width:0;flex:1 1 auto;overflow:auto hidden;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-padding-block:12px;padding:2px 5px 16px 2px;scrollbar-width:thin;scrollbar-color:#936b42 transparent}
+.railScroll:focus-visible{outline:1px solid #edba70;outline-offset:-1px}
+#cityScroll{display:flex;flex-direction:column;gap:12px;pointer-events:auto}
+#cityScroll>*{flex:none}
+#panel #flights,#panel #aptBoard,#cityScroll :is(#alerts,#newsList,#incidentPanel,#localNews){max-height:none;overflow:visible;min-height:0}
+#controlScroll{margin-top:8px}
+@media(max-height:600px){#panel #mTabs button{min-height:30px;padding:3px;font-size:12px}#panel{padding-block:8px}}
+@media(max-width:680px) and (max-height:520px){#panel #mTabs{grid-template-columns:repeat(4,minmax(0,1fr))}#panel{max-height:75dvh}}
 </style></head>
 <body>
 <canvas id="scene"></canvas>
@@ -1009,7 +1088,9 @@ body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
 
 <div id="compass"><div id="rose"><span class="cn" style="--a:0deg">N</span><span class="ci" style="--a:45deg">NE</span><span class="ce" style="--a:90deg">E</span><span class="ci" style="--a:135deg">SE</span><span class="cs" style="--a:180deg">S</span><span class="ci" style="--a:225deg">SW</span><span class="cw" style="--a:270deg">W</span><span class="ci" style="--a:315deg">NW</span></div><div id="lubber"></div><div id="planeNeedle" hidden></div><div id="hdgRead" aria-live="off">0° N</div></div>
 
-<div id="leftCol">
+<div id="leftCol" data-section="roads">
+<nav id="citySections" aria-label="Houston updates"><button type="button" data-page="roads" aria-pressed="true">Traffic</button><button type="button" data-page="weather" aria-pressed="false">Weather</button><button type="button" data-page="news" aria-pressed="false">News</button></nav>
+<div class="railScroll" id="cityScroll" tabindex="0" role="region" aria-label="Houston updates">
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions <span id="vtag">v10.143.4</span></div>
@@ -1099,6 +1180,7 @@ body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
   </div>
 </div>
 </div>
+</div>
 
 <button type="button" class="railToggle" id="leftRailToggle" aria-label="Hide left panel" title="Hide left panel" aria-expanded="true" aria-controls="leftCol">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6 9 12l6 6"/></svg>
@@ -1117,10 +1199,12 @@ body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
     </button>
   </div>
   <div id="mTabs" role="tablist" aria-label="Control sections">
-    <button type="button" class="on" data-tab="go" role="tab">Go</button>
-    <button type="button" data-tab="live" role="tab">Live</button>
-    <button type="button" data-tab="more" role="tab">More</button>
+    <button type="button" class="on" data-tab="go" role="tab">Explore</button>
+    <button type="button" data-tab="live" role="tab">Flights</button>
+    <button type="button" id="celebrationTab" data-tab="celebrate" role="tab" aria-controls="celebGrp">Celebrations</button>
+    <button type="button" data-tab="more" role="tab">Settings</button>
   </div>
+<div class="railScroll" id="controlScroll" tabindex="0" role="region" aria-label="Simulator controls">
   <div class="grp" id="tourLocGrp">
     <label>Fly to district</label>
     <input type="search" id="locSearch" placeholder="Search districts and places…" autocomplete="off" aria-label="Search districts" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(224,122,46,.28);background:#1a1410;color:#f3ebe0;font:inherit">
@@ -1316,7 +1400,7 @@ body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
       <button type="button" class="btn" id="tourSurprise" title="Random Houston landmark">Surprise me</button>
       <button type="button" class="btn" id="tourFree">Free drive</button>
     </div>
-    <div class="sublabel" style="margin-top:10px"><b>Crash simulator</b> · real accident scenarios to learn from, no people shown</div>
+    <div class="sublabel" style="margin-top:10px"><b>Crash simulator</b> · Simplified physics · fictional outcomes · not flight training</div>
     <select id="crashScn" style="margin-top:4px" aria-label="Crash scenario"></select>
     <select id="crashApt" style="margin-top:4px" aria-label="Crash test airport"><option value="">Loading airports…</option></select>
     <div class="btnrow" style="margin-top:6px"><button type="button" class="btn" id="crashGo">Start crash sim</button><button type="button" class="btn" id="crashWrong" aria-pressed="false" title="Fly it the way the crew in the real accident did">Response: textbook</button></div>
@@ -1372,9 +1456,14 @@ body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
       <option value="partly">Partly cloudy</option>
       <option value="overcast">Overcast</option>
       <option value="fog">Fog</option>
-      <option value="rain">Rain</option>
+      <option value="drizzle">Drizzle</option>
+      <option value="lightRain">Light rain</option>
+      <option value="rain">Moderate rain</option>
+      <option value="heavyRain">Heavy rain</option>
+      <option value="downpour">Downpour</option>
       <option value="storm">Thunderstorm</option>
     </select>
+    <div id="rainStatus" class="sublabel" style="margin-top:8px" role="status"></div>
   </div>
   <div class="grp" id="seasonGrp">
     <label>Season <span class="mini" style="opacity:.7">experimental</span></label>
@@ -1392,21 +1481,30 @@ body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
     <label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="houDrive"> Houston driving style <span class="mini" style="opacity:.7">experimental</span></label>
     <div class="sublabel">Off uses normal driving. On gives about 1 in 4 simulated drivers faster target speeds, shorter gaps and more frequent lane changes. Both modes respect red lights and stop signs.</div>
   </div>
-  <div class="grp" id="celebGrp">
-    <label>Celebrations</label>
-    <div class="sublabel">Christmas lights, a greeting and fireworks (with sound) across the night sky on Jan 1 (New Year) and Dec 25 (Christmas). Type your own greeting (e.g. a birthday) and set On to show it any night.</div>
-    <select id="celebMode">
-      <option value="auto" selected>Auto: on those dates after dark</option>
-      <option value="on">On: show it now</option>
-      <option value="off">Off</option>
-    </select>
-    <input type="text" id="celebMsg" maxlength="60" placeholder="Your greeting, e.g. Happy New Year from the City of Houston" style="width:100%;margin-top:6px;box-sizing:border-box">
-    <label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:400"><input type="checkbox" id="celebSound" checked> Firework sound</label>
-    <div class="hint" id="celebStatus"></div>
-  </div>
+  <section class="grp" id="celebGrp" role="tabpanel" aria-labelledby="celebrationTab">
+    <h2>Celebrations</h2>
+    <div id="celebModes" role="group" aria-label="Celebration mode">
+      <button type="button" data-mode="auto">Auto</button>
+      <button type="button" data-mode="preview">Preview</button>
+      <button type="button" data-mode="off">Off</button>
+    </div>
+    <p id="celebStatus" role="status"></p>
+    <canvas id="showSample" width="580" height="260" hidden aria-label="Holiday light preview"></canvas>
+    <h3>Preview anytime</h3>
+    <button class="showPick" type="button" data-show="christmas"><span>Christmas<small>Tree of lights</small></span><b>Play</b></button>
+    <button class="showPick" type="button" data-show="newyear"><span>New Year<small>10 second countdown</small></span><b>Play</b></button>
+    <button class="showPick" type="button" data-show="fireworks" id="fwBtn"><span>Fireworks<small>75 second local show</small></span><b>Play</b></button>
+    <label for="celebMsg">Your greeting</label>
+    <input type="text" id="celebMsg" maxlength="60" placeholder="Merry Christmas, Houston!">
+    <label class="soundLine"><input type="checkbox" id="celebSound" checked> Firework sound</label>
+    <details><summary>Automatic schedule · Houston time</summary><p>Christmas lights after dark December 20–26. New Year starts at 10 PM December 31, counts down at midnight and returns after dark January 1. July 4 fireworks start after dark.</p></details>
+  </section>
   <div class="grp" id="tourHazGrp">
-    <label>Hazard predictions</label>
-    <div class="sublabel">Educational what-if overlays — nuclear uses strategic targeting model + live wind. Not NWS/emergency alerts.</div>
+    <label>Weather &amp; hazard outlook</label>
+    <div style="padding:12px;background:#101923;border:1px solid #354451;border-radius:10px;font-size:12px;line-height:1.6;white-space:pre-line"><div id="hazConditions">Checking metro weather…</div><div id="hazAdvisory" role="status" style="margin:8px 0;color:#f0ca8d">Checking NWS feed…</div><a href="https://www.weather.gov/" target="_blank" rel="noopener" style="color:#a6d6ff">Official NWS alerts ↗</a></div>
+    <label for="hazStrength" style="margin-top:16px">What-if scenarios</label>
+    <div class="sublabel">Fictional map overlays and traffic effects. Do not use for emergency decisions.</div>
+    <select id="hazStrength" style="margin-bottom:8px"><option value=".65">Localized</option><option value="1" selected>Regional</option><option value="1.35">Widespread</option></select>
     <div class="btnrow" id="hazBtns">
       <button type="button" class="btn" data-haz="hurricane">Hurricane</button>
       <button type="button" class="btn" data-haz="wildfire">Wildfire</button>
@@ -1434,8 +1532,8 @@ body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
       <button type="button" class="btn" id="hazNukeMapBtn">Click map to place burst</button>
       <ul id="hazTargetList" aria-label="Top likely targets"></ul>
     </div>
-    <button type="button" class="btn" id="hazClear" style="width:100%;margin-top:6px">Clear prediction</button>
-    <div id="hazStatus">No active hazard prediction. Pick a scenario to preview impacts on traffic &amp; the map.</div>
+    <button type="button" class="btn" id="hazClear" style="width:100%;margin-top:6px">Clear simulation</button>
+    <div id="hazStatus">Pick a scenario to simulate traffic impacts.</div>
   </div>
   <div class="grp" id="tourCityGrp" hidden>
     <label>Metro</label>
@@ -1479,6 +1577,7 @@ body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
     <div id="aptBoard"></div>
     <div id="boardEmpty" style="display:none;font-size:10.5px;color:var(--dim);line-height:1.5;padding:6px 2px">Loading airport board…</div>
   </div>
+</div>
 </div>
 
 <div id="tip"></div>
@@ -1711,7 +1810,7 @@ body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
     let l=false,r=false;
     try{l=localStorage.getItem(KEY_L)==='1';r=localStorage.getItem(KEY_R)==='1';}catch(e){}
     apply('left',l);
-    apply('right',r);
+    apply('right',new URLSearchParams(location.search).has('celebrations')?false:r);
   }
   function onRailClick(e){
     const t=e.target.closest('#leftRailToggle,#rightRailToggle,#panelCollapseBtn');

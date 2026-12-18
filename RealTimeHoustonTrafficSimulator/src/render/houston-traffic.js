@@ -199,11 +199,12 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
   let sWant = 0;
 
   function laneOff(c, li) { return c.hw - 0.6 - (li + 0.5) * c.laneW; }
-  function pickNext(c, li, car) {
+  function pickNext(c, li, car, liveOnly=false) {
     let sum = 0;
     const opts = [];
     const rail = car && car.rail;
     for (const o of c.next) {
+      if (liveOnly && !o.c.active) continue;
       if (rail && !rail.test(o.c.name)) continue;
       if(car?.school&&(o.c.link||o.c.h==='motorway'))continue;
       let wgt;
@@ -223,6 +224,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     const q = env && !c.street ? env.cong(X(f.pts[2 * mi]), X(f.pts[2 * mi + 1]), c.t0[0] * c.sign, c.t0[1] * c.sign, c) : null;
     const cong = q ? q.cong || 0 : 0;
     let mph = q && q.mph != null ? Math.min(q.mph, c.ff * 1.08) : c.ff * (1 - 0.86 * cong) * (env && env.wx ? env.wx() : 1);
+    if(env?.scenario)mph*=1-.8*env.scenario(X(f.pts[2*mi]),X(f.pts[2*mi+1]));
     if (c.link) mph = Math.min(mph, c.ff);
     c.cong = cong;
     c.v0 = Math.max(2.5, mph) * MPH;
@@ -287,7 +289,11 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     for (const c of active) c.near = bboxDist(c, mx, mz) < nearR;
     for (const c of cand) seed(c);
     for (const c of active) c.feed = !c.prev.some((p) => p.active);
-    for (const c of active) c.drive = c.street && !c.feed;
+    for (const c of active) {
+      c.drive = c.street && !c.feed;
+      const end=c.sign>0?2*(c.f.n-1):0;
+      c.localEnd=Math.hypot(c.f.pts[end]-mx,c.f.pts[end+1]-mz)<nearR;
+    }
     stats.active = active.size; stats.densF = densF; stats.densS = densS;
   }
 
@@ -421,7 +427,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
       if (first && first.u - over < (first.len + car.len) / 2 + 0.8) continue;
       lane.pop();
       if (nx.street !== c.street) { cnt(c, -1); cnt(nx, 1); }
-      car.c = nx; car.li = li; car.u = over; car.si = 0; car.sk = 0; car.nx = pickNext(nx, li, car);
+      car.retryAt=undefined; car.c = nx; car.li = li; car.u = over; car.si = 0; car.sk = 0; car.nx = pickNext(nx, li, car);
       t.unshift(car);
       return;
     }
@@ -452,7 +458,15 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
           car._st = step;
           if (hd && !car.school && car.hs === undefined) houStyle(car, rand);
           const hx = hd && car.hs && !car.school;
+          const lead=i===lane.length-1;
+          if(lead && !car.nx?.active && c.L-car.u<100 && car.retryAt!==revision){
+            car.retryAt=revision;
+            car.nx=pickNext(c,li,car,true);
+          }
           let [gap, lv] = leaderAhead(car, lane, i);
+          if(lead && c.localEnd && !car.nx?.active){
+            gap=Math.min(gap,Math.max(0,c.L-car.u-1));lv=0;
+          }
           if (ego) { const eg = egoGap(car); if (eg < gap) { gap = eg; lv = ego.v; } }
           const v0 = Math.max(0.5, hx ? c.v0 * car.hAg : Math.min(c.ff*MPH,c.v0*car.aggr));
           if (!car.approach && hx && !c.street && c.next.some(o=>o.c.link) && car.li > 0 && car._dv !== c && c.L - car.u < 160 && c.L - car.u > 25 && simT > car.cd) {
@@ -486,6 +500,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
         if (c.acc >= 1) {
           c.acc -= 1;
           const li = (rand() * c.nl) | 0, lane = c.lanes[li], first = lane[0];
+          if(c.localEnd && !c.next.length && lane.length>=Math.ceil(c.L/24))continue;
           if (!first || first.u > Math.max(first.len + IDM.s0 + 4, c.sp * 0.5)) {
             const fresh=makeCar(c,li,0,c.v0*.9);
             if(first && first.u<(first.len+fresh.len)/2+IDM.s0){cnt(c,-1);stats.spawned--;}
@@ -528,10 +543,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     if (car._hd == null) car._hd = hd;
     else { let d = hd - car._hd; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; car._hd += d * Math.min(1, dt * 9); }
     car._fx = Math.sin(car._hd); car._fz = Math.cos(car._hd);
-    const deadEnd = !car.nx || !car.nx.active;
-    car._sc = deadEnd ? Math.max(0, Math.min(1, (c.L - car.u) / 14)) : 1;
-    if (c.feed && car.u < 14 && car._grow == null) car._grow = 0;
-    if (car._grow != null) { car._grow = Math.min(1, car._grow + dt / 1.2); car._sc = Math.min(car._sc, car._grow); if (car._grow >= 1) car._grow = null; }
+    car._sc = 1;
   }
 
   function tick(dt, camX, camZ, camR) {

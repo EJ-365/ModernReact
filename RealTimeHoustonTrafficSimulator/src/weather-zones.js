@@ -138,13 +138,8 @@ export function rainIntensityAt(zones, x, z) {
   if (hit.dist > homeR * 1.35) return 0;
   const wx = zn.wx;
   if (!wx) return 0;
-  const codeRain = wx.rainAmt != null ? wx.rainAmt : 0;
-  /* Soft precip hint only — don’t turn a light drizzle code into a downpour */
-  const precipBoost = wx.precip != null ? Math.min(0.85, wx.precip * 3.5) : 0;
-  if (codeRain <= 0 && precipBoost <= 0) return 0;
-  if (codeRain <= 0) return Math.max(0, Math.min(1, precipBoost));
-  /* Prefer the weather-code intensity; only lift toward precip when precip is clearly wetter */
-  return Math.max(0, Math.min(1, Math.max(codeRain, Math.min(codeRain + 0.12, precipBoost))));
+  // The parser already combined the interval rate and condition code.
+  return Math.max(0,Math.min(1,wx.rainAmt??((wx.precip||0)*3.5)));
 }
 
 /**
@@ -190,7 +185,7 @@ export function sampleZoneWeather(zones, x, z) {
     temp: wx.temp,
     wind: wx.wind,
     windDir: wx.windDir,
-    precip: wx.precip || 0,
+    precip: wx.precip ?? null,
     label: wx.label,
     preset: wx.preset || (rainAmt > 0.55 ? 'storm' : rainAmt > 0.15 ? 'rain' : wx.preset),
     inside,

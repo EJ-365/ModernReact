@@ -1,3 +1,4 @@
+import {runwayPoint,touchdownFraction,brakingDistance} from './core/runway-contact.js';
 /* Aircraft emergency / crash simulator for the plane tour (no people are drawn).
    Point-mass flight model: speed, flight-path angle, bank; lift limited by stall speed; drag polar from the
    type's best glide ratio; thrust from engines that can fail. Scenarios follow real accident reports. */
@@ -190,6 +191,7 @@ export function createCrashSim({ scene, S, note }) {
     const ux = Math.sin(rw.hd), uz = Math.cos(rw.hd);
     cr = { scn: ac.id, wrong: !!cfg.wrong, t: 0, rw, ux, uz, eng: new Array(A.eng).fill(1), fire: new Array(A.eng).fill(0), thr: 0.5,
       gamma: 0, mode: 'approach', gear: true, brake: 0, ground: false, crashed: false, done: false, out: '', log: [], ev: {}, shake: 0, wind: 0, wDown: 0, slide: 0, dirty: true };
+    S.odo=0;cr.wet=ac.id==='overrun'?1:Math.min(1,Math.max(0,cfg.wetness||0));
     S.cr = cr; S._ownMove = true; S.roll = 0; S.vy = 0;
     const put = (along, alt, v, hd = rw.hd) => { S.p.set(rw.tx + ux * along, Math.max(1.4, alt), rw.tz + uz * along); S.hd = hd; S.v = v; };
     const gs = 3 * DEG;
@@ -205,7 +207,7 @@ export function createCrashSim({ scene, S, note }) {
     else if (ac.id === 'depress') { put(-110000, 37000 * FT, 450 * KT); cr.mode = 'cruise'; cr.gear = false; cr.thr = 0.8; cr.targetY = 37000 * FT; cr.vT = 450 * KT; }
     else if (ac.id === 'fuel') { put(-17000, 4300 * FT, A.vmd); cr.mode = 'glide'; cr.gear = false; cr.eng.fill(0); cr.thr = 0; }
     if (!cr.ground) cr.gamma = cr.mode === 'approach' ? -gs : cr.gamma;
-    S.pitch = cr.gamma; S.phase = 'crash';
+    cr.onRw=cr.ground&&runwayPoint(S.p,rw).on;S.pitch = cr.gamma; S.phase = 'crash';
     S.info = ac.n;
     log(ac.real + ' · ' + (cfg.wrong ? 'delayed / wrong response' : 'textbook response'));
     if (ac.id === 'fuel') { say('Both engines flamed out'); chime(); }
@@ -286,7 +288,7 @@ export function createCrashSim({ scene, S, note }) {
   }
 
   /* ---------- scripted events per scenario ---------- */
-  function script() {
+  function script(dt) {
     const t = cr.t, W = cr.wrong, agl = cr.agl;
     if (ac.id === 'dual') {
       if (t > 4 && event('birds', () => { cr.eng.fill(0); noise(0.4, 0.9, 1400); log('Bird strike! Both engines rolling back.'); say('Birds'); })) { cr.fire.fill(0.3); }
@@ -337,7 +339,7 @@ export function createCrashSim({ scene, S, note }) {
     }
     if (ac.id === 'lj60') {
       if (t > 4 && event('turb', () => { log('Turbulence, altitude swings of 700 ft, icing, -47 °C.'); say("I've got turbulence, I've got ice"); })) cr.iceT = t;
-      if (cr.iceT != null) { cr.ice = cr.antiIce ? Math.max(0, (cr.ice || 0) - 0.01) : Math.min(1, (t - cr.iceT) / 22); cr.wDown = cr.ground ? 0 : Math.sin(t * 1.3) * 3 + Math.sin(t * 3.1) * 1.5; }
+      if (cr.iceT != null) { cr.ice = cr.antiIce ? Math.max(0, (cr.ice || 0) - 0.6*dt) : Math.min(1, (t - cr.iceT) / 22); cr.wDown = cr.ground ? 0 : Math.sin(t * 1.3) * 3 + Math.sin(t * 3.1) * 1.5; }
       if (t > 10 && event('climb', () => { cr.targetY = 37000 * FT; log('ATC: climb and maintain flight level 370.'); })) { /* */ }
       if (S.v < A.vsC * (1 + 1.9 * (cr.ice || 0)) * 1.1 && event('shake', () => { shaker(); say('Stall, stall'); log('Stick shaker at ' + Math.round(S.p.y / FT).toLocaleString() + ' ft!'); cr.mode = W ? 'pullup' : 'recover'; if (W) { cr.spiral = true; cr.wrongThr = 0.9; log('The iced wing stalls and drops; the jet rolls into a steep spiral dive.'); } if (!W) { cr.antiIce = true; log('Unload, wings level, anti-ice on.'); } })) { /* */ }
     }
@@ -349,7 +351,7 @@ export function createCrashSim({ scene, S, note }) {
     if (!cr) return;
     cr.t += dt;
     if (!cr.crashed && (!cr.done || /^(goaround|climb|circuit|cruise)$/.test(cr.mode))) crew(dt);
-    script();
+    const oldX=S.p.x,oldZ=S.p.z;script(dt);
     const alive = cr.eng.reduce((a, b) => a + b, 0) / A.eng;
     cr.pwr = cr.spool ? (cr.pwr ?? 0) + (cr.thr * alive - (cr.pwr ?? 0)) * Math.min(1, dt / cr.spool) : cr.thr * alive;
     if (cr.ground) groundRoll(dt, alive);
@@ -373,29 +375,33 @@ export function createCrashSim({ scene, S, note }) {
       S.pitch += (cr.gamma + alpha - S.pitch) * Math.min(1, dt * 3);
       const hv = S.v * Math.cos(cr.gamma);
       S.vy = S.v * Math.sin(cr.gamma) - cr.wDown;
-      S.p.x += Math.sin(S.hd) * hv * dt; S.p.z += Math.cos(S.hd) * hv * dt; S.p.y += S.vy * dt;
-      if (S.p.y <= 1.4) touchdown();
+      const flight=touchdownFraction(S.p.y,S.vy,dt);
+      S.p.x += Math.sin(S.hd)*hv*flight; S.p.z += Math.cos(S.hd)*hv*flight; S.p.y += S.vy*flight;
+      if(flight<dt||S.p.y<=1.4){
+        touchdown();
+        if(dt>flight)groundRoll(dt-flight,alive);
+      }
     }
-    S.odo = (S.odo || 0) + S.v * dt;
+    S.odo=(S.odo||0)+Math.hypot(S.p.x-oldX,S.p.z-oldZ);
     effects(dt);
     stepParticles(dt);
     annunciate(dt);
     S.info = cr.crashed ? 'Crashed · ' + ac.n : cr.done ? 'Stopped · ' + ac.n : ac.n + (cr.stall ? ' · STALL' : '');
   }
   function touchdown() {
-    const sink = -S.vy, rw = cr.rw, along = (S.p.x - rw.tx) * cr.ux + (S.p.z - rw.tz) * cr.uz, xt = Math.abs((S.p.x - rw.tx) * cr.uz - (S.p.z - rw.tz) * cr.ux);
-    S.p.y = 1.4; cr.ground = true; cr.onRw = along > 0 && along < rw.len && xt < 30; cr.tdAlong = along;
+    const sink=-S.vy,rw=cr.rw,{along,on}=runwayPoint(S.p,rw);
+    S.p.y=1.4;cr.ground=true;cr.onRw=on;cr.tdAlong=along;cr.tdSink=sink;cr.tdSpeed=S.v;
     const lim = cr.gear ? 3.6 : 2.6;
     if (sink > lim * 2.2 || Math.abs(S.roll) > 0.45 || cr.gamma < -14 * DEG) impact(sink);
     else if (!cr.gear) { cr.slide = 1; noise(1.6, 0.9, 500); log('Belly touchdown at ' + Math.round(sink * 197) + ' fpm — sliding on the fuselage.'); if (sink > lim) { cr.fire[0] = 1; bell(); log('Hard contact: an engine nacelle is on fire.'); } }
-    else { noise(0.3, 0.5, 300); log('Touchdown ' + Math.round(sink * 197) + ' fpm ' + (cr.onRw ? 'on the runway' : 'off the airport') + (sink > lim ? ' — very hard, gear damaged' : '') + '.'); if (sink > lim) cr.collapse = 1; }
+    else { noise(0.3, 0.5, 300); log('Touchdown ' + Math.round(sink * 197) + ' fpm ' + (cr.onRw ? 'on the runway' : 'off the runway') + (sink > lim ? ' — very hard, gear damaged' : '') + '.'); if (sink > lim) cr.collapse = 1; }
     cr.gamma = 0; S.vy = 0; S.roll *= 0.3;
   }
   function impact(sink) {
     cr.crashed = true; cr.slide = 1; cr.fire.fill(1); cr.eng.fill(0); cr.gear = false;
     noise(2.5, 1.2, 380); setTimeout(() => noise(1.5, 0.6, 200), 300);
-    log('Impact at ' + Math.round(sink * 197) + ' fpm and ' + Math.round(S.v / KT) + ' kt. Aircraft destroyed.');
-    cr.out = 'Crashed. ' + (cr.wrong ? ac.late : 'The impact was beyond what the airframe can take.');
+    log('Impact at ' + Math.round(sink * 197) + ' fpm and ' + Math.round(S.v / KT) + ' kt. Simulated crash.');
+    cr.out='Simulated impact · '+Math.round(sink*197)+' fpm descent at '+Math.round(S.v/KT)+' kt.';
     cr.dbg = { sink: +sink.toFixed(1), roll: +S.roll.toFixed(2), gam: +(cr.gamma / DEG).toFixed(1), mode: cr.mode, along: Math.round(cr.along || 0) };
     emit('ball', S.p.x, 4, S.p.z, 40, 14);
     const gm = new THREE.BoxGeometry(1, 1, 1), mat = new THREE.MeshLambertMaterial({ color: 0x3a3c40 });
@@ -408,24 +414,30 @@ export function createCrashSim({ scene, S, note }) {
     S.pitch = -0.12; S.roll = S.roll > 0 ? 0.5 : -0.5;
   }
   function groundRoll(dt, alive) {
-    const rw = cr.rw, along = (S.p.x - rw.tx) * cr.ux + (S.p.z - rw.tz) * cr.uz, onRw = along > -10 && along < rw.len + 10;
+    const rw=cr.rw,oldSpeed=S.v,start=runwayPoint(S.p,rw),onRw=start.on;
     let dec = 0;
     if (cr.mode === 'takeoff') S.v += G * (A.tw * cr.pwr - 0.02) * dt;
     else {
-      const wet = ac.id === 'overrun', mu = cr.crashed ? 0.55 : cr.slide ? 0.35 : !onRw ? 0.3 : (wet ? 0.09 : 0.32) + (S.v > 30 ? 0.04 : 0);
+      const mu = cr.crashed ? 0.55 : cr.slide ? 0.35 : !onRw ? 0.3 : (0.32-0.23*cr.wet) + (S.v > 30 ? 0.04 : 0);
       dec = G * mu + (alive && !cr.slide && cr.mode === 'rto' ? 1.2 : 0) + (cr.survived && alive && !cr.slide ? 1.0 : 0);
       if (cr.mode !== 'rto' && !cr.crashed && !cr.slide && cr.t > 0) cr.thr = 0;
       S.v = Math.max(0, S.v - dec * dt);
     }
-    if (cr.onRw && !onRw && along > rw.len && !cr.offEnd) { cr.offEnd = 1; log('Off the end of the runway at ' + Math.round(S.v / KT) + ' kt, into the grass.'); if (S.v > 30 * KT) { cr.collapse = 1; cr.gear = false; cr.fire[0] = 1; bell(); log('Nose gear collapses; fuel line ruptured, fire.'); } }
-    S.p.x += Math.sin(S.hd) * S.v * dt; S.p.z += Math.cos(S.hd) * S.v * dt; S.p.y = 1.4 - (cr.slide ? 1.6 : 0) - (cr.collapse ? 0.8 : 0);
+    const dist=cr.mode==='takeoff'?(oldSpeed+S.v)*dt/2:brakingDistance(oldSpeed,dec,dt);
+    S.p.x+=Math.sin(S.hd)*dist;S.p.z+=Math.cos(S.hd)*dist;
+    S.p.y=Math.max(.2,1.4-(cr.slide?1.6:0)-(cr.collapse?.8:0));
+    const end=runwayPoint(S.p,rw);cr.onRw=end.on;
+    if(onRw&&!end.on&&end.remaining<0&&!cr.offEnd){
+      cr.offEnd=1;log('Simulated runway overrun at '+Math.round(S.v/KT)+' kt.');
+    }else if(onRw&&!end.on&&!cr.departed){cr.departed=true;log('Left the runway surface.')}
     S.pitch += ((cr.collapse ? -0.07 : cr.slide ? 0 : 0) - S.pitch) * Math.min(1, dt * 2);
     S.roll *= 1 - Math.min(1, dt); S.vy = 0;
     if (!onRw || cr.slide) S.pitch += (Math.random() - 0.5) * 0.01 * Math.min(1, S.v / 30);
     if (S.v < 0.3 && cr.mode !== 'takeoff' && !cr.stopped) {
       cr.stopped = true; cr.done = true;
-      if (!cr.out) cr.out = !cr.onRw && cr.tdAlong < 0 && cr.tdAlong > -8000 ? 'Landed ' + Math.round(-cr.tdAlong) + ' m short of the runway. ' + (cr.wrong ? ac.late : '') : cr.offEnd ? 'Overran the runway. ' + (cr.wrong ? ac.late : '') : cr.slide ? 'Stopped on the belly ' + (cr.onRw ? 'on the runway' : 'off the airport') + ': survivable.' : cr.onRw || ac.id === 'efire' ? 'Stopped on the runway: survivable.' : 'Forced landing done: survivable.';
-      if (cr.survived && !cr.crashed && !cr.offEnd && !cr.slide && cr.onRw) cr.out = 'Survived and landed: emergency handled, circuit flown and the aircraft stopped safely on runway ' + (cr.rw.name || '') + '.';
+      S.v=0;
+      if(!cr.out)cr.out=Math.abs(end.lateral)>rw.width/2?'Stopped off the runway.':(cr.tdAlong<0?'Contact '+Math.round(-cr.tdAlong)+' m short. ':'')+
+        (end.on?'Stopped with '+Math.round(end.remaining)+' m remaining.':end.remaining<0?'Stopped '+Math.round(-end.remaining)+' m past the runway end.':'Stopped off the runway.');
       log(cr.out); if (!cr.crashed) say(cr.fire.some((f) => f > 0) ? 'Evacuate, evacuate' : 'Aircraft stopped');
     }
   }
@@ -458,15 +470,19 @@ export function createCrashSim({ scene, S, note }) {
   function flightData(hud) {
     /* live instrument strip: altitude, speed, vertical speed, thrust, stall margin (+ wing ice on the Learjet) */
     const el = hud.querySelector('#crashData'); if (!el || cr.t - (cr.fdT || -1) < 0.25) return; cr.fdT = cr.t;
-    const ice = cr.ice || 0, vsI = (cr.gear ? A.vs : A.vsC) * (1 + 1.9 * ice), marg = (S.v - vsI) / KT;
+    const ice = cr.ice || 0, vsI = (cr.gear ? A.vs : A.vsC) * (1 + 1.9 * ice), air=Math.max(0,S.v+cr.wind), marg = (air - vsI) / KT;
     const c = (v, bad, warn) => '<span style="color:' + (bad ? '#ff6b5a' : warn ? '#ffd27a' : '#9fe0a8') + '">' + v + '</span>';
     const vs = S.vy / FT * 60, alt = Math.max(0, S.p.y / FT);
     el.innerHTML = '<span>ALT ' + c(Math.round(alt).toLocaleString() + ' ft', alt < 500 && vs < -1500, false) + '</span>'
-      + '<span>IAS ' + c(Math.round(S.v / KT) + ' kt', marg < 5, marg < 20) + '</span>'
+      + '<span>Air est. ' + c(Math.round(air / KT) + ' kt', marg < 5, marg < 20) + '</span>'
       + '<span>V/S ' + c((vs > 0 ? '+' : '') + Math.round(vs / 50) * 50 + ' fpm', vs < -6000 || (alt < 1000 && vs < -1500), vs < -3000) + '</span>'
       + '<span>THR ' + c(Math.round((cr.pwr || 0) * 100) + '%', false, (cr.pwr || 0) < 0.2 && !cr.ground) + '</span>'
       + '<span>STALL ' + c((marg >= 0 ? '+' : '') + Math.round(marg) + ' kt', marg < 5, marg < 20) + '</span>'
       + (ac.id === 'lj60' ? '<span>ICE ' + c(Math.round(ice * 100) + '%' + (cr.antiIce ? ' A/I' : ''), ice > 0.5, ice > 0.15) + '</span>' : '<span>GEAR ' + c(cr.gear ? 'DOWN' : 'UP', false, false) + '</span>');
+    const rp=runwayPoint(S.p,cr.rw);
+    el.innerHTML+='<span>Sim '+(cr.wet>.6?'wet':cr.wet>.05?'damp':'dry')+'</span><span style="grid-column:span 2">'+
+      (rp.on?Math.round(rp.remaining)+' m remaining':cr.ground?'Off runway':'Approach reference · '+Math.round(cr.rw.len)+' m')+'</span>'+
+      (cr.tdSink!=null?'<span style="grid-column:1/-1">Contact · '+Math.round(cr.tdSpeed/KT)+' kt · '+Math.round(cr.tdSink*197)+' fpm</span>':'');
     const tl = hud.querySelector('#crashTl');
     if (tl && tl.childElementCount !== cr.log.length) tl.innerHTML = cr.log.slice(0, 12).map((m) => '<li>' + String(m).replace(/</g, '&lt;') + '</li>').join('');
   }

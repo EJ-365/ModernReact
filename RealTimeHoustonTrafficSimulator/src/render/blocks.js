@@ -1,3 +1,5 @@
+import {residentialStyle} from './houston-neighborhoods.js';
+import {roofOverview} from './roof-overview.js';
 import {palmCrown} from './royal-palm.js';
 import {liveOak} from './live-oak.js';
 import * as T from 'three';
@@ -54,13 +56,14 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
     s.fragmentShader='varying vec2 padUV;\n'+s.fragmentShader.replace('#include <opaque_fragment>',
       'diffuseColor.a*=1.-smoothstep(.48,1.,max(padUV.x,padUV.y));\n#include <opaque_fragment>');
   };
-  const yard=new T.MeshLambertMaterial({map:mats.land.map});
+  const yard=new T.MeshLambertMaterial({map:mats.land.map,polygonOffset:true,polygonOffsetFactor:-.4,polygonOffsetUnits:-1});
   const walls=[0xf3e4ce,0xc0c9c6,0xa57966,0xf5efe4,0xbca080,0xb4b3ab,0x9c7159,0x889496];
   const roofs=[0x443d36,0x524841,0x423c3a,0x6f635a,0x3b4145,0x625951,0x87513b];
   const leaves=[0x5a7139,0x36582d,0x75824c,0x3f5230,0x526d37,0x637849];
   const turf=[0x728548,0x59723e,0x74844e,0x849453,0x617b45];
   const stats={loaded:0,drawn:0};
-  async function get(i,j){
+  const overview=roofOverview(root,eco);
+  async function get(i,j,raw=false){
     const x=Math.floor(i/4),z=Math.floor(j/4),key=x+'_'+z;
     if(!available(key))return [];
     if(!source.has(key)){
@@ -76,9 +79,12 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
         }
         source.set(key,{a,rows});
         if(source.size>22)source.delete(source.keys().next().value);
-      }catch(e){failed.add(key);return []}
+      }catch(e){failed.add(key);
+        setTimeout(()=>{failed.delete(key);settled=null},30000);
+        return []}
     }
     const {a,rows}=source.get(key);
+    if(raw)return a;
     return rows[(i-4*x)+4*(j-4*z)].map(p=>[x*4000+a[p]*.1,z*4000+a[p+1]*.1,a[p+2]*.1,a[p+3]*.1,
       a[p+4]/20000,a[p+5]*.1,(a[p+6]<<16>>16)/10000,(a[p+7]&8191)*.01,a[p+7]>>>13]);
   }
@@ -96,12 +102,14 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
       const r=angle+Math.round((road-angle)/(Math.PI/2))*Math.PI/2;
       const sideways=Math.abs(Math.sin(r-angle))>.5;
       const w=(sideways?depth:width)*.94,d=(sideways?width:depth)*.94;
-      const district=homeDistrict(x,z,w,d,height);
-      const royal=district==='royale',estate=!!district, classic=royal||district==='river'||district==='boulevard';
-      const small=estate||(w*d<490&&depth<33&&height<12), shed=w*d<60;
-      const h=royal?Math.max(7.35,height):estate?(height>0?Math.max(3.5,height):classic?7:6.6):small?(shed?2.7:height>6.2?6.25:height>0?3.25:rand()<.28?6.4:3.45):
+      const style=residentialStyle(x,z,w,d,height);
+      const post=style==='tanglewood'||style==='broad',bungalow=style==='heights'||style==='montrose';
+      const district=post?style:homeDistrict(x,z,w,d,height);
+      const royal=district==='royale',estate=!!district, classic=post||royal||district==='river'||district==='boulevard';
+      const small=estate||(style!=='garden'&&w*d<490&&depth<33&&height<12), shed=w*d<60;
+      const h=style==='garden'?Math.max(6.15,height):post?Math.max(height,6.65):royal?Math.max(7.35,height):estate?(height>0?Math.max(3.5,height):classic?7:6.6):small?(shed?2.7:height>6.2?6.25:height>0?3.25:rand()<.28?6.4:3.45):
         Math.max(4,Math.min(104,height||((w*d>2300?8:5)+Math.floor(rand()*3)*3)));
-      const wall=royal?pick([0xeadbc1,0xd5ba99,0xffefd6,0xe1d6c9]):estate?pick(classic?[0xbc8269,0xefe1c5,0xe2d1b5,0xab6851]:[0xe9e4d9,0xbaa18b,0xcac2b7]):small?pick(walls):pick([0xaaa298,0xb9b6ac,0xaba192,0xc1c0be,0xb09b89]);
+      const wall=bungalow?pick([0xe5e1d4,0xa7b8ab,0xb6c7ca,0xd7be9c,0xd4cec3]):style==='garden'?pick([0xc1a48d,0xe1d2ba,0xb88264,0xb7b5a9]):royal?pick([0xeadbc1,0xd5ba99,0xffefd6,0xe1d6c9]):estate?pick(classic?[0xbc8269,0xefe1c5,0xe2d1b5,0xab6851]:[0xe9e4d9,0xbaa18b,0xcac2b7]):small?pick(walls):pick([0xaaa298,0xb9b6ac,0xaba192,0xc1c0be,0xb09b89]);
       const roof=royal?pick([0x814832,0x60362a,0x945035,0x404148]):estate?pick(classic?[0x433c39,0x414447,0x744336]:[0x32383c,0x464747]):small?pick(roofs):pick([0x85827b,0x737778,0x938f83,0x575956]);
       const co=Math.cos(r),si=Math.sin(r);
       const L=yardDepth(dist,d,road,r),front=L>0;
@@ -113,10 +121,15 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
         if(close&&(arr===trees||arr===trunks||arr===plants)&&paved(u,v))return;
         arr.push({x:x+u*co+v*si,z:z-u*si+v*co,y,sx,sy,sz,r:rot,c});
       }
+      const rise=Math.min(bungalow?2.25:estate?4.8:4,w*(classic?.255:estate?.22:.195)+rand()*.48);
+      if(level===-1){put(far,0,0,0,w,h+(small?1.25:0),d,roof);continue}
       if(!mid){
-        put(far,0,0,0,w,h+(small?1.25:0),d,roof);
+        // Keep roof and siding separate at street-view distances, even across a tile edge.
+        put(home,0,0,0,w,h,d,wall);
+        if(small)put(top,0,0,h,w*.96,rise/.42,d*.96,roof);
+        else put(far,0,0,h,w+.22,.36,d+.22,roof);
         if(small&&!shed&&(!eco||((seed>>>1)%3===0))){
-          rand(); // same roof, side and yard sampling as nearby lots
+          // Keep the first street tree in place across detail transitions.
           const length=L;
           const side=rand()<.5?-1:1;
           pick(turf);
@@ -129,6 +142,17 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
       put(pads,0,0,.19,w+5,1,d+5,0xffffff);
       if(!small){
         put(solid,0,0,h,w+.32,.35,d+.32,roof);
+        if(style==='garden'&&front&&L>3){
+          const floors=Math.max(2,Math.round(h/3.2));
+          for(let j=1;j<floors;j++){
+            put(solid,0,d/2+.59,j*h/floors,w,.19,1.27,0xe0dbcb);
+            put(solid,0,d/2+1.17,j*h/floors+.83,w,.12,.09,0x454846);
+          }
+          if(close)for(let k=-w*.45;k<=w*.45;k+=5)
+            put(solid,k,d/2+1.12,.2,.18,h-.2,.18,0x635e54);
+          put(solid,0,d/2+1.5,.17,w,.08,2.8,0xbeb6a6);
+          if(L>7)for(const sign of [-1,1])put(trees,w*.39*sign,d/2+4.8,0,3.2,4,3.1,0x54723d,sign);
+        }
         if(close){
           for(const side of [-1,1]){
             put(solid,side*w/2,0,h+.3,.26,.6,d,0xaaa79f);
@@ -142,7 +166,6 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
         }
         continue;
       }
-      const rise=Math.min(estate?4.8:4,w*(classic ? .255 : estate ? .145 : .22)+rand()*.48);
       put(top,0,0,h,w*.96,rise/.42,d*.96,roof);
       if(shed)continue;
       const length=L;
@@ -169,6 +192,23 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
         if(front&&L>20)garden(-side*w*.32,d*.5+L-4.1,9+w*.13,0x446331,1.78);
         if(front&&L>12&&w>16)garden(side*w*.465,d*.5+L*.54,10+d*.11,0x536d39,.64);
         if(!front&&estate&&w>17)garden(side*w*.57,d*.27,11.5,0x40592c,.73);
+      }
+      if(bungalow&&front&&L>3.4){
+        const y=Math.min(h-.1,3.1),span=w*.78;
+        put(solid,0,d/2+.94,.22,span,.32,2.1,0xc8bfaa);
+        put(top,0,d/2+.88,y,span,2.6,2.45,roof);
+        put(solid,0,d/2+1.94,y-.2,span,.24,.29,0xf6efe0);
+        for(const j of [-1,0,1])put(solid,j*span*.46,d/2+1.77,.45,.25,y-.45,.25,0xf6efe0);
+      }
+      if(post&&front&&L>8){
+        // Two inset side wings and a porte-cochere facing the road.
+        for(const j of [-1,1]){
+          const at=j*w*.355;
+          put(home,at,d/2+1.22,0,w*.24,h*.94,2.6,wall);
+          put(top,at,d/2+.98,h*.94,w*.255,4.65,3.3,roof);
+          put(solid,at,d/2+2.59,h*.48,w*.26,.19,.28,0xe6d9c4);
+          if(close)for(let k=0;k<3;k++)put(plants,at+(k-1)*.95,d/2+3.35,.15,.81,.56,.72,0x46673e);
+        }
       }
       if(royal&&front&&L>6){
         for(const sign of [-1,1]){
@@ -328,6 +368,7 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
     add(geometry,porch,lit);
     add(geos.body,porchBulb,bulbs);
     add(tyres,mats.flat,wheels);
+    if(!close)for(const t of trees)trunks.push({x:t.x,z:t.z,y:0,sx:t.sx*.64,sz:t.sx*.64,sy:t.sy*1.63,c:0x655242,r:t.r});
     if(close)add(oak.geo,oak.mat,trees,!eco);
     else add(geos.crownLo,mats.crown,trees,false);
     add(geos.crownLo,mats.crown,plants);
@@ -343,7 +384,7 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
   async function update(x,z,r){
     if(document.hidden||running||!files)return;
     if(settled&&Math.abs(settled.x-x)<8&&Math.abs(settled.z-z)<8&&Math.abs(settled.r-r)<4&&
-      [1850,2050,5900,6300,17000].every(limit=>(settled.r<limit)===(r<limit)))return;
+      [1000,1850,2050,5900,6300,6500,17000,35000].every(limit=>(settled.r<limit)===(r<limit)))return;
     settled=null;
     running=true;
     try{
@@ -352,9 +393,9 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
       if(r<17000)for(let i=Math.floor(x/1000)-5;i<=Math.floor(x/1000)+5;i++)
       for(let j=Math.floor(z/1000)-5;j<=Math.floor(z/1000)+5;j++){
         const dd=Math.hypot(x-i*1000-500,z-j*1000-500),id=i+'_'+j;
-        const old=active.get(id)?.userData.level??-1;
+        const old=active.get(id)?.userData.level??-2;
         if(dd>radius+(old>=0?160:0)||!available(Math.floor(i/4)+'_'+Math.floor(j/4)))continue;
-        const level=dd<(eco?710:920)+(old===2?145:0)&&r<1850+(old===2?200:0)?2:dd<(eco?1300:1800)+(old>=1?190:0)&&r<5900+(old>=1?400:0)?1:0;
+        const level=r>=6500?-1:dd<(eco?710:920)+(old===2?145:0)&&r<1850+(old===2?200:0)?2:dd<(eco?1300:1800)+(old>=1?190:0)&&r<5900+(old>=1?400:0)?1:0;
         keep.add(id);
         if(active.get(id)?.userData.level!==level)work.push({dd,i,j,id,level});
       }
@@ -362,10 +403,12 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
       const t=performance.now();
       for(const {i,j,id,level} of work.sort((a,b)=>a.dd-b.dd).slice(0,6)){
         const rows=await get(i,j);
+        if(!available(Math.floor(i/4)+'_'+Math.floor(j/4)))continue;
         const group=build(rows,level);remove(id);active.set(id,group);root.add(group);
         if(performance.now()-t>16)break;
       }
-      if(!work.length)settled={x,z,r};
+      const more=await overview(x,z,r,available,(i,j)=>get(i*4,j*4,true),active);
+      if(!more&&!work.length&&!failed.size)settled={x,z,r};
       stats.loaded=active.size;stats.drawn=[...active.values()].reduce((a,g)=>a+g.userData.n,0);
     }finally{running=false}
   }

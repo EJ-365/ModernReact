@@ -1,3 +1,4 @@
+import {surfaceBays,parkedCars} from './parking.js';
 import {communityPark} from './community-park.js';
 import {neighbourhoods} from './blocks.js';
 /**
@@ -11,10 +12,10 @@ import {neighbourhoods} from './blocks.js';
 import * as THREE from 'three';
 
 const LAND = {
-  residential: { c: 0x93a676, y: 0.05 }, commercial: { c: 0xa9a59c, y: 0.05 }, industrial: { c: 0x9d988c, y: 0.05 },
+  residential: { c: 0x879d68, y: 0.05 }, commercial: { c: 0xa9a59c, y: 0.05 }, industrial: { c: 0x9d988c, y: 0.05 },
   farm: { c: 0xa3ae72, y: 0.04 }, cemetery: { c: 0x7f9a62, y: 0.06 }, grass: { c: 0x73894f, y: 0.07 },
-  pitch: { c: 0x638a45, y: 0.08 }, golf: { c: 0x628f47, y: 0.07 }, park: { c: 0x587c3f, y: 0.08 },
-  scrub: { c: 0x76804e, y: 0.07 }, wood: { c: 0x34512a, y: 0.09 }, wetland: { c: 0x5f7a58, y: 0.08 },
+  pitch: { c: 0x638a45, y: 0.08 }, golf: { c: 0x628f47, y: 0.07 }, park: { c: 0x507744, y: 0.08 },
+  scrub: { c: 0x76804e, y: 0.07 }, wood: { c: 0x314f35, y: 0.09 }, wetland: { c: 0x4d705b, y: 0.08 },
   parking: { c: 0x8a8b8c, y: 0.11 }, water: { c: 0x3e5d58, y: 0.12 },
 };
 const ORDER = ['farm', 'residential', 'commercial', 'industrial', 'cemetery', 'grass', 'golf', 'pitch', 'park', 'scrub', 'wetland', 'wood', 'parking', 'water'];
@@ -24,7 +25,7 @@ const NO_HOUSE = { commercial: 1, industrial: 1, parking: 1, park: 1, wood: 1, w
 const HOUSE_COLS = [0xcfc4ad, 0xbfae90, 0xd8d0c0, 0xa9aeb0, 0xb48c70, 0xc9bfa6, 0xe0d8c8, 0x9c8f80];
 const ROOF_COLS = [0x55504a, 0x6a5848, 0x4c5056, 0x6f655a, 0x3f4245];
 /* Houston canopy: dark glossy live oak, loblolly pine, yaupon/wax myrtle, crepe myrtle (lighter), water oak */
-const TREE_COLS = [0x4c6a37, 0x58763f, 0x445f32, 0x5f7d46, 0x6a884d, 0x4f6e3c];
+const TREE_COLS = [0x476f45, 0x638349, 0x396347, 0x597c45, 0x72914f, 0x4c7544];
 const PINE_COLS = [0x3d5830, 0x456138, 0x37502c, 0x4b673c];
 
 /* airfields (houston-airports.js) stay clear of trees and houses */
@@ -115,7 +116,7 @@ function houseWallMaterial() {
   { /* each window of each house is on or off on its own, at its own brightness */
     vec2 cell = floor(vEmissiveMapUv);
     float h = fract(sin(dot(cell + vHSeed * 37.0, vec2(27.17, 91.73))) * 43758.5453);
-    totalEmissiveRadiance *= step(0.66, h) * (0.5 + 1.4 * fract(h * 7.31));
+    totalEmissiveRadiance *= step(0.735, h) * (0.36 + 0.56 * fract(h * 7.31));
   }
 #endif`);
   };
@@ -201,10 +202,11 @@ function foliage(parts, cx, cy, cz, y0, y1, uvRep = 1.6) {
         N.push(nx / nl, ny / nl, nz / nl); }
       const x = a[i], y = a[i + 1], z = a[i + 2];
       P.push(x, y, z);
-      UV.push((Math.atan2(z - cz, x - cx) / 6.2832 + 0.5) * uvRep * 2, (y - y0) / (y1 - y0) * uvRep);
+      // Continuous oblique projection avoids a stretched longitude seam.
+      UV.push((x-cx+.41*(y-cy))*uvRep/rad,(z-cz-.68*(y-cy))*uvRep/rad);
       const up = Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
       const out = Math.min(1, Math.hypot(x - cx, (y - cy) * 1.4, z - cz) / rad);
-      const k = (0.58 + 0.42 * up) * (0.7 + 0.34 * out) * tone;
+      const k = (0.51 + 0.57 * up) * (0.7 + 0.34 * out) * tone;
       C.push(k, k, k * 0.97);
     }
     g.dispose();
@@ -262,8 +264,14 @@ function makeTreeGeos() {
     for (let i = 0; i < a.length; i += 3) { const kk = 0.55 + 0.45 * Math.min(1, Math.max(0, (a[i + 1] - y0) / (y1 - y0))); col[i] = col[i + 1] = col[i + 2] = kk; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; };
   void shadeY;
-  const cl = new THREE.IcosahedronGeometry(1.12, 1); cl.scale(1.19, .9, 1.16); cl.translate(0, 1.6, 0);
-  const crownLo = foliage([jitter(cl, .36, 5)], 0, 1.6, 0, 0.6, 2.6, 0.8);
+  // Three interlocking, asymmetric boughs cost 60 triangles versus 80 for the sphere.
+  const boughs=[[-.54,1.53,.04,1.08,.73,1.05],[.52,1.49,-.24,1.02,.69,1.04],[.15,1.91,.33,.94,.73,.96]];
+  const crownLo=foliage(boughs.map(([x,y,z,w,h,d],i)=>{
+    const g=new THREE.IcosahedronGeometry(1,0);
+    g.scale(w,h,d);g.rotateY(i*2.4);g.translate(x,y,z);
+    return jitter(g,.16,5+i);
+  }),0,1.6,0,.68,2.7,1.35);
+  crownLo.setAttribute('aEver',new THREE.Float32BufferAttribute(new Float32Array(crownLo.attributes.position.count).fill(1),1));
   const pl = new THREE.ConeGeometry(0.95, 2.9, 5, 1).toNonIndexed(); pl.translate(0, 2.75, 0);
   const pineLo = foliage([pl], 0, 2.75, 0, 1.3, 4.2, 0.8);
   pineLo.setAttribute('aEver', new THREE.Float32BufferAttribute(new Float32Array(pineLo.attributes.position.count).fill(1), 1));
@@ -294,8 +302,8 @@ export function createHoustonLand({ parent, eco=false, k = 1, base = '/data/hous
   parkingMap.anisotropy=4;parkingMap.colorSpace=THREE.SRGBColorSpace;
   const mats = {
     parking:new THREE.MeshLambertMaterial({map:parkingMap}),
-    land: new THREE.MeshLambertMaterial({ vertexColors: true, map: lawnTexture(), depthWrite: false }),
-    water: new THREE.MeshPhongMaterial({ color: 0x395f64, specular:0x111e20, shininess:7, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    land: new THREE.MeshLambertMaterial({ vertexColors: true, map: lawnTexture(), depthWrite: false, polygonOffset:true, polygonOffsetFactor:-.65, polygonOffsetUnits:-2 }),
+    water: new THREE.MeshPhongMaterial({ color: 0x395f64, specular:0x081212, shininess:5, polygonOffset: true, polygonOffsetFactor: -.45, polygonOffsetUnits: -1 }),
     crown: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: leafTexture() }),
     trunk: new THREE.MeshLambertMaterial({ color: 0x5a4632 }),
     body: houseWallMaterial(),
@@ -422,7 +430,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
     const d = await fetch(base + 'tiles/land/' + key + '.json').then((r) => r.json()).catch(() => null);
     if (!d) return null;
     const g = new THREE.Group();
-    const parkP=[],parkI=[],parkUV=[];
+    const parkP=[],parkI=[],parkUV=[],lots=[];
     const P = [], C = [], I = [], WP = [], WI = [], RP = [], RI = [];
     const col = new THREE.Color(), st = { t: performance.now() };
     const resid = new PolyGrid(250), block = new PolyGrid(250), water = new PolyGrid(250), treeAreas = [];
@@ -438,6 +446,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
             const dx=f[i]-f[i-2],dz=f[i+1]-f[i-1],len=dx*dx+dz*dz;
             if(len>mx){mx=len;angle=Math.atan2(dz,dx)}
           }
+          lots.push({poly,angle,bounds:bbox(f)});
           polyTris(poly,.136*k,col,parkP,[],parkI);
           const c=Math.cos(angle),s=Math.sin(angle);
           for(let i=first;i<parkP.length;i+=3){
@@ -469,13 +478,23 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
         }
         if (inEast) w = Math.min(w, 28);
       }
+      if(!p||p.length<4)continue;
+      // Grassy easements follow channel widths. Paint before roads and water.
+      if(w>=5){
+        const start=P.length;
+        ribbon(p,w+Math.min(16,w*.72),.096*k,P,I);
+        for(let j=start;j<P.length;j+=3){
+          const edge=hash((P[j]*.06|0)+127*(P[j+2]*.06|0));
+          C.push(.095+edge*.035,.183+edge*.057,.069+edge*.021);
+        }
+      }
       ribbon(p, w, LAND.water.y * k + 0.01 * k, WP, WI);
     }
     for (const rl of d.rail || []) ribbon(rl.p, 3.4, 0.13 * k, RP, RI);
     const lot=mesh(parkP,parkI,mats.parking);
     if(lot){lot.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(parkUV,2));g.add(lot)}
     for (const m of [mesh(P, I, mats.land, C), mesh(WP, WI, mats.water), mesh(RP, RI, mats.rail)]) if (m) g.add(m);
-    return { g, resid, block, water, treeAreas };
+    return { g, resid, block, water, treeAreas, lots };
   }
 
   /** Detail layer (trees, bushes, houses): built lazily only for tiles near the camera. */
@@ -580,8 +599,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
               /* so tour helis / traffic can avoid landing inside residential footprints */
               if (regFoot) window.registerBldgFoot(X(x), X(z), X(w), X(dep), key);
               const rh = 3 + rnd() * 1.5, rc = ROOF_COLS[(rnd() * ROOF_COLS.length) | 0];
-              /* aerial (lite) tile: one 8-triangle gable block per house, ground to ridge, in its roof colour */
-              roofs.push(lite ? { x, z, y: 0, sx: w * 1.06, sy: (h + rh * 0.42) / 0.42, sz: dep * 1.06, r: ang, c: rc } : { x, z, y: h * k, sx: w * 1.06, sy: rh, sz: dep * 1.06, r: ang, c: rc });
+              roofs.push({ x,z,y:h*k,sx:w*1.06,sy:rh,sz:dep*1.06,r:ang,c:rc });
               /* front garage + driveway to the kerb, backyard fence, sometimes a pool (common in Houston) */
               const px = -uz * sd, pz = ux * sd, gs = rnd() < 0.5 ? -1 : 1, ga = gs * (dep / 2 - 3.2);
               const gFront = setback - w / 2 - 6, dLen = Math.max(1.5, gFront - r.w / 2);
@@ -624,11 +642,13 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
         oaks.push(o);
       }
     }
-    /* lite = aerial form of the same tile (same seed, same lots): low-poly crowns, no bushes / trunks / garages /
-       driveways / fences, roof-coloured house blocks only, no shadow casting */
+    /* Aerial form uses simpler crowns and keeps the trunks. No bushes / garages /
+       driveways / fences or shadow casting */
     const parts = lite ? [
       instanced(geos.crownLo, mats.crown, oaks, false),
       instanced(geos.pineLo, mats.crown, pines, false),
+      instanced(geos.trunk,mats.trunk,oaks.map(o=>({...o,sy:o.sy*1.65})).concat(pines.map(o=>({...o,sy:o.sy*2.4}))),false),
+      instanced(geos.body,mats.body,houses,false),
       instanced(geos.roof, mats.roof, roofs, false),
     ] : [
       instanced(geos.crown, mats.crown, oaks, true),
@@ -646,7 +666,33 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
     return detail;
   }
 
-  const disposeGroup = (g) => g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !Object.values(geos).includes(o.geometry)) o.geometry.dispose(); });
+  let px=Infinity,pz=Infinity,loaded=-1,parking=null,parkingReady=false;
+  function refreshParking(mx,mz,alt){
+    if(alt>1750){if(parking)parking.visible=false;return}
+    if(parking)parking.visible=true;
+    const ready=!!window.HTS_OSM_CITY;
+    if(loaded===tiles.size&&parkingReady===ready&&Math.abs(px-mx)<160&&Math.abs(pz-mz)<160)return;
+    loaded=tiles.size;px=mx;pz=mz;parkingReady=ready;
+    const range=eco?460:800,limit=eco?220:640,near=[];
+    for(const tile of tiles.values())for(const lot of tile.base?.lots||[]){
+      const [x0,z0,x1,z1]=lot.bounds;
+      const dist=Math.max(0,x0-mx,mx-x1,z0-mz,mz-z1);
+      if(dist<range)near.push({lot,dist});
+    }
+    const cars=[];
+    for(const {lot} of near.sort((a,b)=>a.dist-b.dist)){
+      lot.bays??=surfaceBays(lot.poly,lot.angle,inRing,eco);
+      for(const car of lot.bays){
+        if(Math.abs(car.x-mx)>range||Math.abs(car.z-mz)>range)continue;
+        if(window.HTS_OSM_CITY?.occupied?.(car.x,car.z,1.9)||window.HTS_LIGHTS2?.onPave?.(car.x,car.z,1.2))continue;
+        cars.push(car);if(cars.length>=limit)break;
+      }
+      if(cars.length>=limit)break;
+    }
+    if(parking){root.remove(parking);disposeGroup(parking)}
+    parking=parkedCars(cars);if(parking)root.add(parking);
+  }
+  const disposeGroup = (g) => g.traverse((o) => { if (o.isInstancedMesh){ o.dispose();if(o.userData.parked)o.material.dispose(); } else if (o.geometry && !Object.values(geos).includes(o.geometry)) o.geometry.dispose(); });
 
   let lastCam = null;
   async function update(camX, camZ, camDist = 0) {
@@ -658,6 +704,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
       lastCam = [camX, camZ];
       const moving = moved > 120 * k;
       const mx = (camX - offset) / k + offset, mz = (camZ - offset) / k + offset, T = index.tile;
+      if(!moving&&Math.abs(k-1)<.01)refreshParking(mx,mz,camDist);
       const showDetail = camDist < 26000 * k; /* houses + trees stay on up to tour / aerial altitude */
       const dist = (key) => { const [ax, az] = key.split('_').map(Number); return Math.hypot((ax + 0.5) * T - mx, (az + 0.5) * T - mz); };
       /* detail: show/hide, drop far ones, build at most one nearby per tick */

@@ -57,10 +57,14 @@ export function photoLayer(worldToGeo,eco){
         vec2 edge=min(uvH,1.-uvH);
         vec4 texH=texture2D(houTex${i},uvH);
         float fade=smoothstep(.001,.055,min(edge.x,edge.y))*texH.a;
-        vec3 baseH=texH.rgb*.91;
+        vec3 baseH=texH.rgb*1.16;
+        float lumH=dot(baseH,vec3(.213,.715,.072));
+        baseH=max(vec3(.009),mix(vec3(lumH),baseH,1.23));
+        float leafH=smoothstep(.004,.065,baseH.g-max(baseH.r*.91,baseH.b));
+        baseH*=mix(vec3(1.),vec3(.89,1.08,.92),leafH);
         float brightH=smoothstep(.17,.55,min(baseH.r,min(baseH.g,baseH.b)));
-        baseH=mix(baseH,vec3(.21,.22,.19),brightH*.94);
-        diffuseColor.rgb=mix(diffuseColor.rgb,baseH,fade*photoMix*mix(.12,.96,smoothstep(180.,950.,distance(cameraPosition.xz,houXZ)+abs(cameraPosition.y))));
+        baseH=mix(baseH,vec3(.21,.22,.19),brightH*.63);
+        diffuseColor.rgb=mix(diffuseColor.rgb,baseH,fade*photoMix*mix(.18,.99,smoothstep(140.,830.,distance(cameraPosition.xz,houXZ)+abs(cameraPosition.y))));
       }`).join('\n');
       s.fragmentShader='varying vec2 houXZ; uniform float photoMix;\n'+declarations+'\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+blend);
     };

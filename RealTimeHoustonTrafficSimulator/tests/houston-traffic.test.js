@@ -166,3 +166,17 @@ test('moving traffic search retains all local roads across cache boundaries',()=
   assert.deepEqual([...T.nearby(x,0,200)].filter(inside),[...T.active].filter(inside));
  }
 });
+
+test('car stays full size at a nearby missing connection and continues when loaded',()=>{
+ const T=createHoustonTraffic({net:[way([0,0,500,0])],k:1,offset:60,rand:seeded(7),budget:100,
+ env:{cong:()=>({cong:.1,mph:null}),headway:()=>1.6},mkCar:()=>({type:{len:4.8},len:6.1})});
+ T.tick(.016,490,0,100);
+ const c=[...T.active][0],lane=c.lanes.find(l=>l.length),car=lane.at(-1);
+ car.u=491;car.v=5;
+ for(let i=0;i<100;i++)T.tick(.05,490,0,100);
+ T.forEach(()=>{});
+ assert.ok(lane.includes(car));assert.equal(car._sc,1);
+ T.addTile('east',[way([500,0,1000,0])]);
+ for(let i=0;i<180;i++)T.tick(.05,490,0,100);
+ assert.notEqual(car.c,c);
+});

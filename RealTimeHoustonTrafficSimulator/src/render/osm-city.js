@@ -1,3 +1,7 @@
+import {tcSection,graniteMaterial,gables} from './tc-energy.js';
+import {williamsPlan} from './williams.js';
+import {urbanStyle} from './houston-neighborhoods.js';
+import {frontStyle,drawFronts} from './houston-fronts.js';
 import {roofFinish} from './roof-finish.js';
 /**
  * Real-world 3D city fabric from OpenStreetMap (Simple 3D Buildings).
@@ -16,10 +20,11 @@ const ROOF = ['#73767b', '#86888b', '#64686e', '#93948f', '#7a746c', '#5b5f63'];
 
 function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return (n >>> 0) / 4294967296; }
 
-function facadeCanvas(kind, night, bays, floors) {
+function facadeCanvas(kind, night, bays, floors,houston) {
   const S = 512, c = document.createElement('canvas');
   c.width = c.height = S;
   const x = c.getContext('2d');
+  if(houston && kind!=='glass'){drawFronts(x,kind,night,hash);return c;}
   const bw = S / bays, fh = S / floors;
   if (night) {
     /* Soft slate wash — Google-Maps night massing, not pure black voids */
@@ -91,18 +96,31 @@ function tex(canvas, aniso) {
   return t;
 }
 
-function makeMaterials(aniso) {
+function makeMaterials(aniso,houston) {
   const spec = { glass: [8, 8], stone: [8, 8], low: [8, 8] };
   const out = {};
   for (const k of Object.keys(spec)) {
     const [bays, floors] = spec[k];
-    const map = tex(facadeCanvas(k, false, bays, floors), aniso);
-    const em = tex(facadeCanvas(k, true, bays, floors), aniso);
+    const map = tex(facadeCanvas(k, false, bays, floors,houston), aniso);
+    const em = tex(facadeCanvas(k, true, bays, floors,houston), aniso);
     out[k] = new THREE.MeshLambertMaterial({
       map, emissiveMap: em, emissive: new THREE.Color(k === 'glass' ? 0xe8c898 : 0xe0b878),
       emissiveIntensity: 0, vertexColors: true,
     });
     out[k].userData._shin = 0;
+    if(houston&&k!=='glass')out[k].userData.nightStrength=.52;
+  }
+  if(houston){
+    const sheet=document.createElement('canvas');sheet.width=sheet.height=256;
+    const ctx=sheet.getContext('2d');
+    ctx.fillStyle='#35404a';ctx.fillRect(0,0,256,256);
+    for(let i=0;i<8;i++){
+      ctx.fillStyle='#212b31';ctx.fillRect(0,i*32,256,6);
+      ctx.fillStyle='#bdbab0';ctx.fillRect(i*32,0,4,256);
+      ctx.fillStyle='#e5e1d4';ctx.fillRect(0,i*32+20,256,12);
+      ctx.fillStyle='#858886';ctx.fillRect(0,i*32+17,256,2);
+    }
+    out.garage=new THREE.MeshLambertMaterial({map:tex(sheet,aniso)});
   }
   // Integrate structural details into the facade pass. No offset strips or
   // coplanar faces. Fade to mean area coverage before the grid undersamples.
@@ -121,14 +139,14 @@ function makeMaterials(aniso) {
     `+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       float ribMask=towerCoverage(vTowerTrim.x,abs(vTowerTrim.z));
-      float bandMask=towerCoverage(vTowerTrim.y,vTowerTrim.w);
+      float bandMask=towerCoverage(vTowerTrim.y,max(0.,vTowerTrim.w));
       float trimMask=max(ribMask,bandMask);
       vec3 ribColor=vTowerTrim.z<0.?vec3(.205,.198,.182):vec3(.096,.119,.136);
       diffuseColor.rgb=mix(diffuseColor.rgb,ribColor,ribMask);
       diffuseColor.rgb*=1.-.39*bandMask;
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
-      totalEmissiveRadiance*=1.-.92*trimMask;
+      totalEmissiveRadiance*=vTowerTrim.w<0.?0.:1.-.92*trimMask;
     `);
   };
   out.roof = new THREE.MeshLambertMaterial({ vertexColors: true, map:roofFinish() });
@@ -176,7 +194,9 @@ export async function loadOsmCity(o) {
   const chunkSz = (o.unitsPerMetre || 0.13) > 0.5 ? CHUNK * 4 : CHUNK;
   const floorW = 3.5 * hs; /* one storey in world units */
   const bayW = Math.max(floorW * 0.85, 3.2 * (o.unitsPerMetre || 0.13)); /* keep windows near real proportion */
-  const mats = makeMaterials(o.aniso);
+  const houston=o.cityId==='houston';
+  const mats = makeMaterials(o.aniso,houston);
+  const cool=new THREE.Color('#c6d1d6'),limestone=new THREE.Color('#eadac4');
   const buckets = new Map();
   const picks = [];
   /* footprint grid of every built building (AABB) — tour helicopters / props must never land inside one */
@@ -206,7 +226,7 @@ export async function loadOsmCity(o) {
   }
   function area(pts) { let s = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += a.x * b.y - b.x * a.y; } return s / 2; }
 
-  function walls(B, pts, outwardSign, y0, y1, rgb, uOff, trim=null) {
+  function walls(B, pts, outwardSign, y0, y1, rgb, uOff, trim=null, style=null, top=null) {
     let acc = uOff;
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i], b = pts[(i + 1) % pts.length];
@@ -214,15 +234,33 @@ export async function loadOsmCity(o) {
       if (len < 1e-3) continue;
       let nx = dz / len * outwardSign, nz = -dx / len * outwardSign;
       const v = B.v;
-      B.p.push(a.x, y0, a.y, b.x, y0, b.y, b.x, y1, b.y, a.x, y1, a.y);
-      for (let k = 0; k < 4; k++) { B.n.push(nx, 0, nz); B.c.push(rgb[0], rgb[1], rgb[2]); }
-      const u0 = acc / (bayW * 8), u1 = (acc + len) / (bayW * 8), v0 = y0 / (floorW * 8), v1 = y1 / (floorW * 8);
+      const t=top?top[i]:a,u=top?top[(i+1)%pts.length]:b;
+      let ny=0;
+      if(top){
+        ny=((a.x-t.x)*nx+(a.y-t.y)*nz)/(y1-y0);
+        const length=Math.hypot(1,ny);nx/=length;ny/=length;nz/=length;
+      }
+      B.p.push(a.x,y0,a.y,b.x,y0,b.y,u.x,y1,u.y,t.x,y1,t.y);
+      const shade=trim?.williams?(len<1.97*hs?.135:len<2.15*hs?.46:1):1;
+      for (let k = 0; k < 4; k++) { B.n.push(nx, ny, nz); B.c.push(rgb[0]*shade,rgb[1]*shade,rgb[2]*shade); }
+      let u0 = acc / (bayW * 8), u1 = (acc + len) / (bayW * 8), v0 = y0 / (floorW * 8), v1 = y1 / (floorW * 8);
+      if(trim?.williams){
+        u0=0;u1=Math.max(1,Math.round(len/(2.24*hs)))/8;
+        v0=y0/(4.18*hs*8);v1=y1/(4.18*hs*8);
+      }
+      if(style!==null){
+        const low=B.cls==='low', rows=low?4:13, total=low?16:26;
+        const levels=Math.max(1,Math.min(rows,Math.round((y1-y0)/floorW)));
+        v0=(style*rows+.01)/total;v1=(style*rows+levels-.01)/total;
+        u0=Math.round(u0*8)/8;
+        u1=u0+Math.max(1,Math.round(len/bayW))/8;
+      }
       B.u.push(u0, v0, u1, v0, u1, v1, u0, v1);
       if(B.cls==='glass'){
         const count=trim&&len>=6*hs?Math.max(1,Math.round(len/trim.pitch)):0;
         const fraction=count?Math.min(.14,trim.width*count/len)*(trim.chase?-1:1):0;
         const levels=trim?(y1-y0)/trim.interval:0;
-        const band=trim?trim.band/trim.interval:0;
+        const band=trim?.williams&&shade<.2?-1:trim?trim.band/trim.interval:0;
         B.trim.push(0,.5,fraction,band,count,.5,fraction,band,
                     count,.5+levels,fraction,band,0,.5+levels,fraction,band);
       }
@@ -256,15 +294,19 @@ export async function loadOsmCity(o) {
     for (const b of a) if (cx >= b.minX && cx <= b.maxX && cz >= b.minZ && cz <= b.maxZ && b.y1 >= y0 - 3 * hs) return true;
     return false;
   };
+  const tiers=new Map([[38,0],[197,38],[226,197],[233,226],[250,233],[261,250],[274,261]]);
+  let crown=null,entry=null;
   let built = 0, sliceT = performance.now();
   const rej = { ring: 0, tiny: 0, skip: 0, blocked: 0, area: 0, floating: 0 };
   for (let bi = 0; bi < list.length; bi++) {
-    if (performance.now() - sliceT > 22) { await new Promise((res) => setTimeout(res, 0)); sliceT = performance.now(); }
+    if (performance.now() - sliceT > 10) { await new Promise((res) => setTimeout(res, 0)); sliceT = performance.now(); }
     const [hM, mhM, col, roofCol, osmName, ringArr, holesArr] = list[bi];
     if(o.customVenues && (osmName==="Daikin Park"||osmName==="Toyota Center")){rej.skip++;continue;}
-    const williams = o.cityId==='houston' && hM>=245 && Math.abs(ringArr[0]+2310)<65 && Math.abs(ringArr[1]+9150)<70;
-    const name = osmName || (williams?'Williams Tower':'');
-    const outer = ringWorld(ringArr);
+    const complex=houston&&col==='#7792ad'&&Math.abs(ringArr[0]+2310)<65&&Math.abs(ringArr[1]+9150)<70;
+    const williams=complex&&tiers.has(hM);
+    const tc=houston&&tcSection(hM,ringArr,col);
+    const name = tc?'TC Energy Center':osmName || (williams?'Williams Tower':'');
+    const outer = williams?williamsPlan(o.geoToWorld(29.737265,-95.46133),hM,hs):ringWorld(ringArr);
     if (!outer) { rej.ring++; continue; }
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const p of outer) { if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x; if (p.y < minZ) minZ = p.y; if (p.y > maxZ) maxZ = p.y; }
@@ -277,38 +319,77 @@ export async function loadOsmCity(o) {
     const holes = (holesArr || []).map(ringWorld).filter(Boolean);
     const sa = area(outer);
     if (Math.abs(sa) < 0.08) { rej.area++; continue; }
-    const y0 = mhM * hs + 0.03, y1 = Math.max(y0 + 0.6, hM * hs);
+    const y0 = williams?Math.max(.03,tiers.get(hM)*hs):mhM * hs + 0.03, y1 = Math.max(y0 + 0.6, hM * hs);
     if (mhM > 2 && !supported(cx, cz, y0)) { rej.floating++; continue; }
     if (mhM <= 2) { for (let gx = Math.floor(minX / BG); gx <= Math.floor(maxX / BG); gx++) for (let gz = Math.floor(minZ / BG); gz <= Math.floor(maxZ / BG); gz++) { const kk = gx + ',' + gz; let a = baseGrid.get(kk); if (!a) baseGrid.set(kk, (a = [])); a.push({ minX, maxX, minZ, maxZ, y1 }); } }
     const seed = (ringArr[0] * 7919 + ringArr[1] * 104729) | 0;
     const rv = hash(seed);
-    const cls = hM >= 45 ? 'glass' : hM >= 13 ? 'stone' : 'low';
+    if(tc&&!mats.granite)mats.granite=graniteMaterial(tex,o.aniso);
+    const cls = tc?'granite':complex?'glass':houston&&/garage|parking/i.test(name)?'garage':hM >= 45 ? 'glass' : hM >= 13 ? 'stone' : 'low';
     const pal = cls === 'glass' ? GLASS : cls === 'stone' ? STONE : LOW;
     _c.set(col || pal[Math.floor(rv * pal.length)]);
     if (col) _c.lerp(new THREE.Color(pal[Math.floor(rv * pal.length)]), 0.25);
     _c.offsetHSL((hash(seed + 5) - 0.5) * 0.04, (hash(seed + 6) - 0.5) * 0.12, (hash(seed + 7) - 0.5) * 0.1);
     const chase=/JPMorgan Chase Tower/i.test(name);
     const wells=/Wells Fargo Plaza/i.test(name);
-    if(williams)_c.set('#607583');
-    if(wells)_c.set('#347269');
+    if(complex)_c.set(hM<=38?'#586775':hM>250?'#9bb4c3':'#839fb5');
+    if(wells)_c.set('#388b87');
+    if(name==='609 Main')_c.set('#74abc5');
+    if(name==='Bank of America Tower')_c.set('#6799a7');
+    if(tc)_c.set('#f5ece1');
     if(chase)_c.set('#9d9b94');
     const k = 0.9 + hash(seed + 1) * 0.2;
+    const span=Math.max(maxX-minX,maxZ-minZ)/hs;
+    const front=houston&&!tc&&cls!=='glass'&&cls!=='garage'?urbanStyle(oLat+ringArr[0]*q,oLng+ringArr[1]*q,cls,span,name,rv,frontStyle(cls,name,span,rv)):null;
+    if(front!==null){
+      _c.lerp(front===1?cool:limestone,front===1?.56:.28);
+    }
     const wall = [_c.r * k, _c.g * k, _c.b * k];
     _c.set(roofCol || ROOF[Math.floor(hash(seed + 2) * ROOF.length)]);
     const rc = [_c.r, _c.g, _c.b];
     const B = bucket(cls, cx, cz);
     const outSign = sa > 0 ? 1 : -1;
     const uOff = Math.floor(hash(seed + 3) * 8) * bayW;
-    const trim=hM>=70?{
-      pitch:bayW*(williams||chase?2:4),width:hs*(chase ? .62 : .29),
-      interval:floorW*(williams?16:chase?20:12+Math.floor(rv*6)),
-      band:hs*(williams?1.75:1.1),chase
+    const trim=chase?{pitch:3.35*hs,width:.47*hs,interval:4.12*hs,band:.24*hs,chase:true}:
+      wells?{pitch:2.1*hs,width:.14*hs,interval:4.1*hs,band:.19*hs}:
+      name==='Bank of America Tower'?{pitch:2.7*hs,width:.21*hs,interval:4*hs,band:.25*hs}:complex?{williams:true,pitch:1.65*hs,width:.13*hs,interval:4.18*hs,band:.13*hs}:hM>=70?{
+      pitch:bayW*(chase?2:4),width:hs*(chase?.62:.29),
+      interval:floorW*(chase?20:12+Math.floor(rv*6)),
+      band:hs*1.1,chase
     }:null;
-    walls(B, outer, outSign, y0, y1, wall, uOff, trim);
-    for (const h of holes) walls(B, h, area(h) > 0 ? -1 : 1, y0, y1, wall, uOff);
-    const R = bucket('roof', cx, cz);
-    roof(R, outer, holes, y1, rc);
-    if(hM>=32){
+    const R=bucket('roof',cx,cz);
+    const startWall=B.v,startRoof=R.v;
+    const stepped=tc&&hM>40;
+    if(stepped)gables({h:hM,hs,ring:outer,sign:outSign,B,R,walls,roof});
+    const peak=williams&&hM===274;
+    if(!peak&&!stepped)walls(B, outer, outSign, y0, y1, wall, williams?0:uOff, trim,front);
+    if(complex&&hM===28&&ringArr[0]===-2336)entry={cx,z:maxZ};
+    if(peak){
+      crown={cx,cz,y:y1};
+      // Sloped glass trapezoids with a small flat lantern seat.
+      const top=outer.map(a=>new THREE.Vector2(cx+(a.x-cx)*.15,cz+(a.y-cz)*.15));
+      const eave=269.4*hs;
+      walls(B,outer,outSign,y0,eave,[.092,.112,.13],0,trim);
+      walls(B,outer,outSign,eave,y1,[.16,.18,.19],0,null,null,top);
+      outer.splice(0,outer.length,...top);
+    }
+    for (const h of holes) walls(B, h, area(h) > 0 ? -1 : 1, y0, y1, wall, uOff,null,front);
+    if(!stepped)roof(R, outer, holes, y1, rc);
+    if(houston&&name==='609 Main'){
+      // Tilt the real footprint's cap and the matching facade endpoints together.
+      const grade=17*hs/(maxZ-minZ);
+      for(const mesh of [B,R]){
+        for(let i=mesh===B?startWall:startRoof;i<mesh.v;i++){
+          const j=i*3;
+          if(mesh.p[j+1]!==y1)continue;
+          const drop=(mesh.p[j+2]-minZ)*grade;
+          mesh.p[j+1]-=drop;
+          if(mesh===B){mesh.u[i*2+1]-=drop/(8*floorW);mesh.trim[i*4+1]-=drop/trim.interval}
+          else {mesh.n[j+1]=1/Math.hypot(1,grade);mesh.n[j+2]=grade*mesh.n[j+1]}
+        }
+      }
+    }
+    if(hM>=32&&!complex&&!tc){
       // Keep the actual rooftop equipment above the roof.
       const inset=t=>outer.map(v=>new THREE.Vector2(cx+(v.x-cx)*t,cz+(v.y-cz)*t));
       if(!holes.length&&outer.length===4&&Math.min(maxX-minX,maxZ-minZ)>13*hs&&!williams){
@@ -348,19 +429,39 @@ export async function loadOsmCity(o) {
     /* keep CPU copies: if the GPU context is lost/restored (common on busy Windows GPUs) buffers must re-upload, or the buildings vanish */
     const m = new THREE.Mesh(g, mats[B.cls]);
     m.matrixAutoUpdate = false;
-    m.castShadow = B.cls === 'glass' || B.cls === 'stone';
+    m.castShadow = B.cls === 'glass' || B.cls === 'stone' || B.cls==='granite';
     m.receiveShadow = true;
     m.userData.cls = B.cls;
     group.add(m);
     chunks.push(m);
   }
+  if(entry){
+    // 88-foot portal on the park side. One extruded arch, no coplanar decals.
+    const arch=new THREE.Shape();
+    arch.moveTo(-11,0);arch.lineTo(-11,15.8);
+    arch.absarc(0,15.8,11,Math.PI,0,true);arch.lineTo(11,0);
+    arch.lineTo(8.4,0);arch.lineTo(8.4,15.8);
+    arch.absarc(0,15.8,8.4,0,Math.PI,false);arch.lineTo(-8.4,0);arch.closePath();
+    const gate=new THREE.Mesh(new THREE.ExtrudeGeometry(arch,{depth:2,bevelEnabled:false,curveSegments:14}),new THREE.MeshLambertMaterial({color:0xbfafa1}));
+    gate.position.set(entry.cx,.08,entry.z-.25*hs);gate.scale.setScalar(hs);
+    gate.name='Williams granite portal';group.add(gate);
+  }
+  if(crown){
+    const lamp=new THREE.Mesh(new THREE.CylinderGeometry(1.2*hs,1.45*hs,1.5*hs,12),new THREE.MeshBasicMaterial({color:0xffedce}));
+    lamp.position.set(crown.cx,crown.y+.75*hs,crown.cz);lamp.name='Williams beacon';
+    lamp.visible=false;group.add(lamp);
+    const lens=new THREE.Mesh(new THREE.BoxGeometry(1.4*hs,.8*hs,.54*hs),new THREE.MeshBasicMaterial({color:0xfff7dd}));
+    lens.position.z=1.28*hs;lamp.add(lens);
+    group.userData.beacon=lamp;
+  }
   o.parent.add(group);
 
-  const LOD = { glass: Infinity, stone: 11000, low: 5200, roof: 11000 };
+  const LOD = { granite:Infinity, garage:11000, glass: Infinity, stone: 11000, low: 5200, roof: 11000 };
   let lastX,lastY,lastZ;
   function update(camera) {
     const px = camera.position.x, pz = camera.position.z, py = Math.max(0, camera.position.y);
-    if(px===lastX&&py===lastY&&pz===lastZ)return;
+    // Avoid a citywide chunk scan on small camera movements.
+    if(Math.abs(px-lastX)<5&&Math.abs(py-lastY)<5&&Math.abs(pz-lastZ)<5)return;
     lastX=px;lastY=py;lastZ=pz;
     const altitude=py*py*.36;
     for (const m of chunks) {
@@ -399,6 +500,6 @@ export async function loadOsmCity(o) {
     }
     return top;
   }
-  const facadeMats = [mats.glass, mats.stone, mats.low];
+  const facadeMats = [mats.glass, mats.stone, mats.low];if(mats.granite)facadeMats.push(mats.granite);
   return { picks, group, count: built, rejected: rej, chunks, update, pick, occupied, topAt, facadeMats, roofMat: mats.roof, attribution: pack.attribution };
 }

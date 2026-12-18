@@ -1,3 +1,11 @@
+import {activeBulletin,alertSummary,drift,exposure,channelIndex,rainOutlook} from './core/hazard-weather.js';
+import channels from './core/houston-channels.json';
+import {hourlyRate,rainLevel,rainLabel,rainPreviews} from './core/rain-rate.js';
+import {closeUps} from './render/houston-neighborhoods.js';
+import {cloudWind,cloudField} from './core/cloud-field.js';
+import {airportLabel,recordAirport} from './feeds/airport-names.js';
+import {routeQueue,matchingFlight} from './feeds/route-queue.js';
+import {routeLevel} from './core/flight-level.js';
 import {cloudImmersion} from './core/flight-clouds.js';
 import {locationPanel} from './ui/location-panel.js';
 import {schoolDay,eligibleRoad} from './render/school-service.js';
@@ -49,7 +57,6 @@ import {
   buildWeatherZones,
   chunkWeatherZones,
   sampleZoneWeather,
-  rainIntensityAt,
   openMeteoMultiUrl,
 } from './weather-zones.js';
 import {
@@ -246,17 +253,8 @@ function extractAptCode(node){
 function findBoardRouteForCallsign(f){
   const board=window.HOUSTON_BOARD||[];
   if(!board.length||!f)return null;
-  const cs=String(f.csIata||f.cs||'').replace(/\s+/g,'').toUpperCase();
-  const reg=String(f.reg||'').replace(/\s+/g,'').toUpperCase();
-  if(!cs&&!reg)return null;
-  const tail=cs.replace(/^[A-Z]+/,'');
   for(const b of board){
-    if(!b)continue;
-    const bcs=String(b.csIata||b.cs||'').replace(/\s+/g,'').toUpperCase();
-    const breg=String(b.reg||'').replace(/\s+/g,'').toUpperCase();
-    const match=(cs&&bcs&&(cs===bcs||(tail&&(bcs.endsWith(tail)||cs.endsWith(bcs.replace(/^[A-Z]+/,''))))))
-      ||(reg&&breg&&reg===breg);
-    if(!match)continue;
+    if(!b||b._inferred||!matchingFlight(f,b))continue;
     const dep=icaoToDisp(b.dep),arr=icaoToDisp(b.arr);
     if((dep&&dep!=='—')||(arr&&arr!=='—'))return {dep,arr,src:'board'};
   }
@@ -273,26 +271,29 @@ function resolveFlightAirports(f){
   }
   const lat=Number.isFinite(f&&f._lat)?f._lat:(Number.isFinite(f&&f._tLat)?f._tLat:null);
   const lon=Number.isFinite(f&&f._lon)?f._lon:(Number.isFinite(f&&f._tLon)?f._tLon:null);
-  const near=Number.isFinite(lat)?nearestHoustonApt(lat,lon):(f&&f.boardApt?icaoToDisp(f.boardApt):DEFAULT_APT);
-  if((!dep||dep==='—')&&arr&&arr!=='—'&&!isHoustonApt(arr))dep=near;
-  if((!arr||arr==='—')&&dep&&dep!=='—'&&!isHoustonApt(dep))arr=near;
+  let estimated='',listed=false;
+  if(dep==='—'&&arr==='—'&&f?._listedRoute){({dep,arr}=f._listedRoute);listed=true;}
   if(f&&f.boardApt){
     const ba=icaoToDisp(f.boardApt);
     if(f.boardKind==='departures'&&(!dep||dep==='—'))dep=ba;
     if(f.boardKind==='arrivals'&&(!arr||arr==='—'))arr=ba;
   }
   if((!dep||dep==='—')&&(!arr||arr==='—')&&f&&f.kind==='live'&&Number.isFinite(lat)){
-    const vs=Number(f.vsFpm)||0;
-    if(vs<-250)arr=near;
-    else if(vs>250)dep=near;
+    const m=terminalMovement(lat,lon,flightAltFt(f),f.vsFpm,f._trk,
+      [...activeCityAirportSet()].filter(k=>APT_COORDS[k]).map(code=>({code,...APT_COORDS[code]})));
+    if(m){estimated=m.apt;if(m.kind==='departures')dep=m.apt;else arr=m.apt;}
   }
   const pending=(!dep||dep==='—')||(!arr||arr==='—');
   if(!dep||dep==='—')dep='…';
   if(!arr||arr==='—')arr='…';
-  return {dep,arr,pending};
+  return {dep,arr,pending,estimated,listed};
 }
 const HOU_APT=new Set(resolveBoardAirportCodes(window.HTS_CITY, HTS_PACK, ['IAH','HOU','EFD','SGR','DWH','IWS','CXO']));
 const APT_DB={
+  ICT:{c:'Wichita',n:'Dwight D. Eisenhower National'},XNA:{c:'Bentonville',n:'Northwest Arkansas National'},
+  BTR:{c:'Baton Rouge',n:'Metropolitan'},SHV:{c:'Shreveport',n:'Regional'},LFT:{c:'Lafayette',n:'Regional'},
+  MFE:{c:'McAllen',n:'Miller International'},HRL:{c:'Harlingen',n:'Valley International'},JAN:{c:'Jackson',n:'Medgar Wiley Evers'},
+  PNS:{c:'Pensacola',n:'International'},BHM:{c:'Birmingham',n:'Shuttlesworth International'},MOB:{c:'Mobile',n:'Regional'},
   IAH:{n:'George Bush Intercontinental',c:'Houston'},HOU:{n:'William P. Hobby',c:'Houston'},
   EFD:{n:'Ellington Field',c:'Houston'},SGR:{n:'Sugar Land Regional',c:'Sugar Land'},
   DWH:{n:'David Wayne Hooks',c:'Spring'},IWS:{n:'West Houston',c:'Houston'},CXO:{n:'Conroe North Houston',c:'Conroe'},
@@ -339,7 +340,7 @@ function aptInfo(code){
   if(!c||c==='—'||c==='LOCAL'||c==='UNK')return {n:c==='LOCAL'?'Local pattern':'Route updating…',c:''};
   if(APT_DB[c])return APT_DB[c];
   if(c.length===4&&c[0]==='K'&&APT_DB[c.slice(1)])return APT_DB[c.slice(1)];
-  return {n:c+' Airport',c:''};
+  return airportLabel(c)||{n:'',c:'City unavailable'};
 }
 function activeCityAirportSet(){
   const pack=window.HTS_PACK||HTS_PACK;
@@ -953,7 +954,8 @@ function hasVerifiedRoute(f){
 }
 function flightCardSig(f){
   /* Identity + route only — do NOT include alt/speed or links get destroyed mid-click */
-  return [f.kind,f.cs,f.dep,f.arr,f.reg,f.actype,f._routeVerified?1:0,f.icao24||'',f.csIata||'',f.atd||'',f.etd||'',f.ata||'',Math.round((parseMaybeTime(f.eta)||0)/60000)].join('|');
+  const resolved=resolveFlightAirports(f);
+  return [airportLabel(resolved.dep)?.c,airportLabel(resolved.arr)?.c,f._routeState,resolved.listed,resolved.dep,resolved.arr,resolved.estimated,f.kind,f.cs,f.dep,f.arr,f.reg,f.actype,f._routeVerified?1:0,f.icao24||'',f.csIata||'',f.atd||'',f.etd||'',f.ata||'',Math.round((parseMaybeTime(f.eta)||0)/60000)].join('|');
 }
 function flightStatsSig(f){
   return [flightAltFt(f),flightGsKts(f),f.baroInHg,f.status||'',f.vsFpm||0].join('|');
@@ -967,7 +969,7 @@ function patchFlightCardStats(el,f){
   const baro=(f.baroInHg!=null&&isFinite(f.baroInHg))?Number(f.baroInHg).toFixed(2):(typeof liveWx!=='undefined'&&liveWx&&liveWx.press!=null?Number(liveWx.press).toFixed(2):'—');
   const landedAgo=parseMaybeTime(f.ata)&&Date.now()-parseMaybeTime(f.ata)>5*60000;
   const etaT=landedAgo?parseMaybeTime(f.ata):(verified?estimateEtaFromNow(f):parseMaybeTime(f.eta));
-  const etaTxt=etaT?fmtFlightTime(etaT):(verified?'—':'Route pending');
+  const etaTxt=etaT?fmtFlightTime(etaT):(verified?'—':'—');
   const etaRel=etaT?(etaT>Date.now()?('in '+fmtDur(etaT-Date.now())):('landed '+fmtDur(Date.now()-etaT)+' ago')):'';
   const tim=flightTiming(f);
   const type=f.actype&&f.actype!=='—'?String(f.actype).toUpperCase():'';
@@ -1011,8 +1013,9 @@ function renderFlightCard(f){
   const verified=hasVerifiedRoute(f);
   const route=resolveFlightAirports(f);
   const depShow=route.dep, arrShow=route.arr;
-  const d0=(depShow==='…')?{n:'Origin pending',c:''}:aptInfo(depShow);
-  const d1=(arrShow==='…')?{n:'Destination pending',c:''}:aptInfo(arrShow);
+  const missing=f._routeState==='checking'?'Checking route…':'Not reported';
+  const d0=(depShow==='…')?{n:'',c:missing}:aptInfo(depShow);
+  const d1=(arrShow==='…')?{n:'',c:missing}:aptInfo(arrShow);
   const cs=callsignPair(f.cs,f.csIata);
   const type=f.actype&&f.actype!=='—'?String(f.actype).toUpperCase():'';
   const phase=flightPhase(f);
@@ -1026,7 +1029,7 @@ function renderFlightCard(f){
   const spd=flightGsKts(f);
   const baro=(f.baroInHg!=null&&isFinite(f.baroInHg))?Number(f.baroInHg).toFixed(2):(typeof liveWx!=='undefined'&&liveWx&&liveWx.press!=null?Number(liveWx.press).toFixed(2):'—');
   const etaT=landedAgo?parseMaybeTime(f.ata):(verified?estimateEtaFromNow(f):parseMaybeTime(f.eta));
-  const etaTxt=etaT?fmtFlightTime(etaT):(verified?'—':(route.pending?'Route pending':'—'));
+  const etaTxt=etaT?fmtFlightTime(etaT):(verified?'—':('—'));
   const etaRel=etaT?(etaT>Date.now()?('in '+fmtDur(etaT-Date.now())):('landed '+fmtDur(Date.now()-etaT)+' ago')):'';
   const tim=flightTiming(f);
   const lat=Number.isFinite(f._lat)?f._lat:(Number.isFinite(f._tLat)?f._tLat:null);
@@ -1039,11 +1042,11 @@ function renderFlightCard(f){
   const routeIcon=flightRouteIcon(f,phase);
   return '<div class="fhead"><div class="fcs">'+(fltNo||'—')+(cs.iata?'<small>'+cs.iata+'</small>':'')+'</div>'
     +'<div class="fbadge '+badgeCls+'">'+badge+'</div></div>'
-    +'<div class="froutebox">'
-      +'<div class="fapt from"><div class="code">'+depShow+'</div><div class="city">'+(d0.c||(depShow!=='…'?'Origin':''))+'</div><div class="aname">'+d0.n+'</div></div>'
+     +((depShow==='…'&&arrShow==='…')?'<div class="routeNote">'+(f._routeState==='checking'?'Checking flight route…':f._routeState==='missing'?'Origin and destination not reported':'Tracking position')+'</div>':'<div class="froutebox">'
+      +'<div class="fapt from"><small>From</small><div class="code">'+depShow+'</div><div class="city">'+(d0.c||(depShow!=='…'?'Origin':''))+'</div><div class="aname">'+d0.n+'</div></div>'
       +'<div class="frouteflight '+routeIcon.cls+'" role="img" aria-label="'+routeIcon.label+'" title="'+routeIcon.label+'"><i class="bx '+routeIcon.icon+'" aria-hidden="true"></i></div>'
-      +'<div class="fapt to"><div class="code">'+arrShow+'</div><div class="city">'+(d1.c||(arrShow!=='…'?'Destination':''))+'</div><div class="aname">'+d1.n+'</div></div>'
-    +'</div>'
+      +'<div class="fapt to"><small>To</small><div class="code">'+arrShow+'</div><div class="city">'+(d1.c||(arrShow!=='…'?'Destination':''))+'</div><div class="aname">'+d1.n+'</div></div>'
+    +'</div>'+(route.listed?'<div class="routeNote">Callsign route · Unconfirmed</div>':route.estimated?'<div class="routeNote">Estimated airport · '+route.estimated+'</div>':''))
     +'<div class="fphase '+phase.cls+'"><span class="dot"></span>'+phase.label+(type?' · '+type:'')+(srcTag?' · '+srcTag:'')+'</div>'
     +'<div class="fmeta">'
       +'<div class="fchip"><div class="k">Ground speed</div><div class="v">'+(spd!=null?(Math.round(spd)+' kts'):'—')+'</div></div>'
@@ -1221,7 +1224,7 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(WS!==1?240000:16000,32,20),
         gl_FragColor=vec4(c,1.0);
         #include <colorspace_fragment>
       }`}));
-skyRoot.add(sky);
+sky.renderOrder=-100;skyRoot.add(sky);
 
 /* stars */
 (function(){const n=1200,pos=new Float32Array(n*3);
@@ -1364,49 +1367,44 @@ const clouds=new THREE.Group();scene.add(clouds);window.HTS_CLOUDS=clouds;
    condensation base (Houston's humid air puts cumulus bases at ~600–1,200 m). Puffs are shaded white at the crown and
    blue-grey at the base in the vertex shader, so from the ground they show dark flat bottoms and from the air bright
    cauliflower tops — instead of one flat sprite or a blurry oval. Same draw-call count as the old sprites. */
-/* one cauliflower "turret": dozens of small rounded bubbles with fairly crisp edges (real cumulus edges are sharp,
-   not misty), self-shaded — lit from above, greyer underneath */
-function puffTexture(){
-  const S=128,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');
-  const B=[];for(let k=0;k<46;k++){const a=rand()*TAU,r=Math.sqrt(rand())*S*0.27;B.push([S/2+Math.cos(a)*r,S/2+Math.sin(a)*r*0.85+S*0.03,S*(0.07+rand()*0.11)]);}
-  B.sort((a,b)=>b[1]-a[1]); /* lower bubbles first, upper ones overlap them */
-  for(const [px,py,pr] of B){
-    const g=x.createRadialGradient(px-pr*0.3,py-pr*0.45,pr*0.05,px,py,pr);
-    const lit=1-Math.max(0,Math.min(1,(py-S*0.25)/(S*0.6)));
-    const top=Math.round(232+23*lit),mid=Math.round(200+40*lit),rim=Math.round(176+40*lit);
-    g.addColorStop(0,`rgba(${top},${top},${top+2},1)`);g.addColorStop(0.62,`rgba(${mid},${mid+2},${mid+8},0.95)`);g.addColorStop(0.9,`rgba(${rim},${rim+3},${rim+10},0.55)`);g.addColorStop(1,`rgba(${rim},${rim+3},${rim+10},0)`);
-    x.fillStyle=g;x.beginPath();x.arc(px,py,pr,0,TAU);x.fill();
-  }
-  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+function puffTexture(seed){
+  const t=new THREE.DataTexture(cloudField(seed),128,128,THREE.RGBAFormat);
+  t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps=true;t.needsUpdate=true;return t;
 }
 const _puffGeo=new THREE.PlaneGeometry(1,1);
-const _cloudU={uSunV:{value:new THREE.Vector3(0,1,0)}};
+const _cloudU={uCloudTime:{value:0},uSunV:{value:new THREE.Vector3(0,1,0)}};
 function puffMaterial(tex,op){
   const m=new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:op,depthWrite:false,fog:false,color:0xffffff});
   m.onBeforeCompile=(sh)=>{
     Object.assign(sh.uniforms,_cloudU);
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 uSunV;varying float vPuffY;varying float vWy;varying float vBase;varying float vBand;varying float vLit;')
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uCloudTime;uniform vec3 uSunV;varying float vPuffY;varying float vWy;varying float vBase;varying float vBand;varying float vLit;')
       .replace('#include <project_vertex>',`
       vec4 wc=modelMatrix*instanceMatrix*vec4(0.0,0.0,0.0,1.0);
       vec4 mvPosition=viewMatrix*wc;
       float msc=length(modelMatrix[0].xyz);
       vec2 q=vec2(position.x*length(instanceMatrix[0].xyz),position.y*length(instanceMatrix[1].xyz))*msc;
+      float phase=instanceMatrix[3].x*17.+instanceMatrix[3].z*9.;
+      float lift=sin(uCloudTime+phase);
+      q.y*=1.+.065*lift;
+      q.x+=msc*.016*cos(.69*uCloudTime+phase);
+      q.y+=msc*.012*lift;
       mvPosition.xy+=q;
       vPuffY=clamp(instanceMatrix[3].y*2.2+position.y*0.9,0.0,1.0);
-      vWy=wc.y+q.y*viewMatrix[1].y; vBase=modelMatrix[3].y; vBand=msc*0.012;
+      vWy=wc.y+q.y*viewMatrix[1].y; vBase=modelMatrix[3].y; vBand=msc*0.069;
       vLit=dot(normalize(vec3(position.xy*1.8,0.55)),uSunV);
       gl_Position=projectionMatrix*mvPosition;`);
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vPuffY;varying float vWy;varying float vBase;varying float vBand;varying float vLit;')
       .replace('#include <map_fragment>',`#include <map_fragment>
- diffuseColor.rgb*=mix(vec3(0.6,0.64,0.72),vec3(1.03),smoothstep(0.0,0.7,vPuffY));
- diffuseColor.rgb*=0.86+0.22*clamp(vLit,0.0,1.0);
+ diffuseColor.rgb*=mix(vec3(.68,.73,.82),vec3(1.03),smoothstep(0.0,0.7,vPuffY));
+ diffuseColor.rgb*=0.94+0.18*clamp(vLit,0.0,1.0);
  diffuseColor.a*=smoothstep(vBase-vBand,vBase+vBand,vWy);`);
   };
-  m.customProgramCacheKey=()=>'hts-puff2';
+  m.customProgramCacheKey=()=>'hts-cloud-field3';
   return m;
 }
 (function(){
-  const ptex=[puffTexture(),puffTexture(),puffTexture(),puffTexture()];
+  const ptex=[73,127,403,997].map(puffTexture);
   const NCLOUD=HTS_PEEK?20:(WS!==1?(_isWin?70:100):32),SPREAD=WS!==1?90000:22000*WS;
   clouds.userData.spreadHalf=SPREAD*0.5;
   const _m=new THREE.Matrix4(),_p=new THREE.Vector3(),_q=new THREE.Quaternion(),_s=new THREE.Vector3();
@@ -1418,17 +1416,19 @@ function puffMaterial(tex,op){
       const u=(rand()-.5)*(1-flat*0.2),v=(rand()-.5)*0.55*(1+flat);
       const edge=1-Math.min(1,Math.hypot(u*1.9,v*1.9));
       const y=flat?0.02+rand()*0.04:Math.max(0.03,edge*tall*(0.5+rand()*0.6));
-      const sz=flat?0.32+rand()*0.22:0.16+edge*0.21+rand()*0.08;
-      L.push([u,y,v,sz,sz*(flat?0.42:0.85)]);
+      const sz=flat?0.45+rand()*0.27:0.30+edge*0.24+rand()*0.12;
+      L.push([u,y,v,sz,sz*(flat?0.34:0.79)]);
     }
     L.sort((a,b)=>a[1]-b[1]); /* bases first, crowns drawn over them */
     L.forEach(([u,y,v,sx,sy],k)=>{_m.compose(_p.set(u,y,v),_q,_s.set(sx,sy,1));im.setMatrixAt(k,_m);});
-    im.frustumCulled=false;im.renderOrder=2;
+    // Bound the entire camera-facing cluster, including wind deformation.
+    im.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,.18,0),1.55);
+    im.frustumCulled=true;im.renderOrder=2;
     return im;
   };
   for(let i=0;i<NCLOUD;i++){
-    const c=cluster(14+Math.floor(rand()*10),0.32+rand()*0.34,0,ptex[i%4],0.92);
-    const w=900+rand()*1700;
+    const c=cluster(14+Math.floor(rand()*10),0.16+rand()*0.30,0,ptex[i%4],0.92);
+    const w=WS===1?1050+rand()*1500:1650+rand()*2550;
     c.scale.setScalar(w);
     c.position.set((rand()-.5)*SPREAD,WS===1?920+rand()*640:1300+rand()*900,(rand()-.5)*SPREAD);
     c.userData.vx=5+rand()*9;c.userData.baseOp=0.92;c.userData.type='cu';c.userData.u=rand();
@@ -1436,12 +1436,12 @@ function puffMaterial(tex,op){
   }
   // High ice-cloud streaks and mid-level banks only render on flight tours.
   for(let i=0;i<(HTS_PEEK?4:32);i++){
-    const high=i%3!==0;
-    const c=cluster(12,high?0:.25,high?1:0,ptex[i%4],0);
+    const high=i%3===0;
+    const c=cluster(12,high?0:.48,high?1:0,ptex[i%4],0);
     const w=high?5400+rand()*3900:2800+rand()*2900;
     c.scale.setScalar(w);
     c.position.set((rand()-.5)*34000,high?9750+rand()*1950:3750+rand()*2100,(rand()-.5)*34000);
-    Object.assign(c.userData,{type:high?'ci':'ac',vx:20+rand()*22,u:rand(),baseOp:0,upper:true});
+    Object.assign(c.userData,{type:high?'ci':'ac',vx:20+rand()*22,u:high?i/33:(i-1)/32,baseOp:0,upper:true});
     c.visible=false;clouds.add(c);
   }
   /* stratus / overcast deck: wide, flat, lumpy grey sheets (no smooth oval) */
@@ -1511,7 +1511,7 @@ else document.getElementById('photoControls').hidden=true;
 const HTS_FW=(!HTS_IS_AUS&&WS!==1)?createFireworks({scene,camera,geoToWorld,getTarget:()=>cam.target,scale:UNITS_PER_MILE/1609.34,panel:document.getElementById('panel')}):null;
 window.HTS_FIREWORKS=HTS_FW;
 if(HTS_TERR){HTS_TERR.ready.then((i)=>i&&console.log('%cHouston terrain: '+i.source,'color:#9fd28a'));
-  setInterval(()=>HTS_TERR.update(cam.target.x,cam.target.z,cam.radius),HTS_PEEK?900:260);}
+  setInterval(()=>HTS_TERR.update(cam.target.x,cam.target.z,Math.max(cam.radius,camera.position.y*1.5,Math.hypot(cam.target.x,cam.target.z)>95000?20000:0)),HTS_PEEK?900:260);}
 /* Cinematic: soft shadows + env — skip in homepage peek (iframe FPS) */
 const htsCinematic=HTS_PEEK?null:createCinematic({renderer,scene,camera,sun,ground,isAus:HTS_IS_AUS,lowGpu:_lowGpu});
 window.HTS_CINEMATIC=htsCinematic;
@@ -1529,8 +1529,8 @@ const matWater=HTS_IS_AUS
 const matBayou=new THREE.MeshStandardMaterial({color:0x4a5a3c,metalness:0.04,roughness:0.62,envMapIntensity:0.2});
 const matLake =HTS_IS_AUS
   ?new THREE.MeshLambertMaterial({color:0x2488b8})
-  :new THREE.MeshStandardMaterial({color:0x305a62,metalness:0.1,roughness:0.44,envMapIntensity:0.42});
-const matBay  =new THREE.MeshStandardMaterial({color:0x3a5a5a,metalness:0.1,roughness:0.45,envMapIntensity:0.42}); /* Galveston Bay: brown-green, silty */
+  :new THREE.MeshStandardMaterial({color:0x305a62,metalness:0.1,roughness:0.62,envMapIntensity:0.28});
+const matBay  =new THREE.MeshStandardMaterial({color:0x3a5a5a,metalness:0.1,roughness:0.59,envMapIntensity:0.28}); /* Galveston Bay: brown-green, silty */
 if(htsCinematic&&htsCinematic.envMap&&!HTS_IS_AUS){
   for(const m of [matWater,matBayou,matLake,matBay])m.envMap=htsCinematic.envMap;
 }
@@ -2757,7 +2757,7 @@ function districtAt(id,n,lat,lng,sqMi,kind){
 /* ---------------- districts (10-county Houston MSA) ---------------- */
 const DISTRICTS_CORE=[
  {id:'downtown',n:'Downtown',x:W(60),z:W(60),r:520*WS},
- {id:'galleria',n:'Galleria · Uptown',x:W(-980),z:W(180),r:420*WS},
+ {id:'galleria',n:'Galleria · Uptown',...geoToWorld(29.738916,-95.46399),r:420*WS},
  {id:'medcenter',n:'Texas Medical Center',x:W(-290),z:W(800),r:380*WS},
  {id:'greenway',n:'Greenway Plaza',x:W(-680),z:W(470),r:280*WS},
  {id:'montrose',n:'Montrose',x:W(-360),z:W(260),r:260*WS},
@@ -2866,6 +2866,10 @@ for(const d of DISTRICTS){if(DISTRICT_R_PATCH[d.id]!=null)d.r=DISTRICT_R_PATCH[d
 if(HTS_PACK&&HTS_PACK.districts&&HTS_PACK.districts.length){
   DISTRICTS.length=0;
   for(const d of HTS_PACK.districts)DISTRICTS.push(d);
+}
+if(HTS_CITY_ID==='houston'){
+  const mall=DISTRICTS.find(d=>d.id==='galleria');
+  if(mall)Object.assign(mall,geoToWorld(29.738916,-95.46399),{lat:29.738916,lng:-95.46399});
 }
 /* Every suburb needs lat/lng for its own Open-Meteo sample */
 for(const d of DISTRICTS){
@@ -3535,7 +3539,6 @@ const LANDMARK_TOWERS=HTS_HAS_PACK?[]:[
  {n:'609 Main at Texas',x:W(175),z:W(95),w:34,d:34,h:252,s:1,info:'757 ft · 48 floors · 2017 · diagonal-crown glass tower'},
  {n:'Texas Tower',x:W(-35),z:W(-105),w:32,d:36,h:230,s:3,info:'47 floors · 2021 · Hines HQ on the old Chronicle site'},
  {n:'One Shell Plaza',x:W(45),z:W(175),w:30,d:44,h:238,s:3,info:'715 ft · 50 floors · 1971 · once world\'s tallest concrete building'},
- {n:'Bank of America Center',x:W(-75),z:W(115),w:36,d:36,h:285,s:1,info:'780 ft · 56 floors · 1983 · stepped Art Deco crown'},
 ];
 for(const L of LANDMARK_TOWERS){
   let x=L.x,z=L.z;
@@ -4148,7 +4151,7 @@ function runwayTexture(){
 }
 const rwTex=runwayTexture();
 window.APPLIGHTS=[];
-const glassMat=new THREE.MeshPhongMaterial({color:0x3d4c5c,shininess:90,specular:0x99aabb});
+const glassMat=new THREE.MeshPhongMaterial({color:0x3d4c5c,shininess:24,specular:0x253340});
 /* ---- aircraft builders ---- */
 /* Real airline paint by ICAO callsign prefix: body, belly, tail, engines */
 const AIRLINE_LIVERY={
@@ -5208,10 +5211,10 @@ window.FLIGHTS=[];
   async function fetchRouteByCallsign(callsign){
     const cs=cleanCS(callsign);
     if(!cs)return null;
-    /* US private tail numbers (N123AB) never have scheduled routes; skip known misses for 30 min */
-    if(/^N\d/.test(cs)||Date.now()-(_routeMiss.get(cs)||-1e12)<18e5)return null;
+    /* US private tail numbers (N123AB) never have scheduled routes; retry temporary misses after two minutes */
+    if(/^N\d/.test(cs)||Date.now()-(_routeMiss.get(cs)||-1e12)<120000)return null;
     const r0=await fetchRouteByCallsign0(cs);
-    if(!r0)_routeMiss.set(cs,Date.now());
+    if(!r0){_routeMiss.set(cs,Date.now());if(_routeMiss.size>256)_routeMiss.delete(_routeMiss.keys().next().value);}
     return r0;
   }
   async function fetchRouteByCallsign0(cs){
@@ -5223,7 +5226,7 @@ window.FLIGHTS=[];
         :['https://api.adsbdb.com/v0/callsign/'+encodeURIComponent(cs),'/api/adsbdb/v0/callsign/'+encodeURIComponent(cs)];
       for(const url of urls){
         try{
-          const r=await fetchWithTimeout(url,{cache:'no-store',mode:'cors'},10000);
+          const r=await fetchWithTimeout(url,{cache:'no-store',mode:'cors'},3500);
           if(r.status===404)break;
           if(!r.ok)continue;
           const j=await r.json();
@@ -5232,7 +5235,7 @@ window.FLIGHTS=[];
             return {
               dep:icaoToDisp((fr.origin&&(fr.origin.iata_code||fr.origin.icao_code))||''),
               arr:icaoToDisp((fr.destination&&(fr.destination.iata_code||fr.destination.icao_code))||''),
-              src:'adsbdb'
+              origin:fr.origin,destination:fr.destination,src:'adsbdb'
             };
           }
         }catch(e){}
@@ -5245,7 +5248,7 @@ window.FLIGHTS=[];
         :['https://hexdb.io/api/v1/route/icao/'+encodeURIComponent(cs),'/api/hexdb/api/v1/route/icao/'+encodeURIComponent(cs)];
       for(const url of urls){
         try{
-          const r=await fetchWithTimeout(url,{cache:'no-store',mode:'cors'},10000);
+          const r=await fetchWithTimeout(url,{cache:'no-store',mode:'cors'},3500);
           if(r.status===404)break;
           if(!r.ok)continue;
           const j=await r.json();
@@ -5260,7 +5263,7 @@ window.FLIGHTS=[];
     }catch(e){}
     return null;
   }
-  async function fetchOpenSkyRoute(icao24){
+  async function fetchOpenSkyRoute(icao24,cs){
     if(!icao24||Date.now()<_openSkyHold)return null;
     const end=Math.floor(Date.now()/1000);
     const begin=end-4*3600;
@@ -5271,12 +5274,12 @@ window.FLIGHTS=[];
       :['https://opensky-network.org/api/flights/aircraft?'+qs,'/api/opensky/api/flights/aircraft?'+qs];
     for(const url of urls){
       try{
-        const r=await fetchWithTimeout(url,{cache:'no-store',mode:'cors'},10000);
+        const r=await fetchWithTimeout(url,{cache:'no-store',mode:'cors'},3500);
         if(r.status===429){_openSkyHold=Date.now()+6e5;return null;}
         if(!r.ok)continue;
         const flights=await r.json();
         if(!Array.isArray(flights)||!flights.length)continue;
-        return flights[flights.length-1];
+        return flights.find(v=>matchingFlight({cs},{cs:v.callsign})&&v.lastSeen>=end-120)||null;
       }catch(e){}
     }
     return null;
@@ -5290,8 +5293,9 @@ window.FLIGHTS=[];
     if(f.eta)s+=' · ETA '+fmtFlightTime(f.eta);
     f.sched=s;
   }
+  window.htsRouteLookup=routeQueue(enrichFlight,f=>window.LIVE_FLIGHTS.get(f.icao24)===f);
   async function enrichFlight(f){
-    const nowT=Date.now();
+    const lookupCS=f.cs,nowT=Date.now();
     if(f._enrichAt&&nowT-f._enrichAt<90*1000)return;
     f._enrichAt=nowT;
     const adsb=f._adsb||null;
@@ -5315,6 +5319,12 @@ window.FLIGHTS=[];
     /* Free route DBs first (adsbdb/hexdb) — airplanes.live on Netlify */
     if(f.cs&&!f._routeVerified){
       const rr=await fetchRouteByCallsign(f.cs);
+      if(f.cs!==lookupCS)return;
+      if(rr){
+        recordAirport(rr.dep,rr.origin);recordAirport(rr.arr,rr.destination);
+        if(!isHoustonApt(rr.dep)&&!isHoustonApt(rr.arr)&&rr.src==='adsbdb'&&rr.dep!=='—'&&rr.arr!=='—'&&rr.dep!==rr.arr)
+          f._listedRoute={dep:rr.dep,arr:rr.arr};
+      }
       if(rr&&(isHoustonApt(rr.dep)||isHoustonApt(rr.arr))){
         const fits=(!Number.isFinite(ctx.lat))||routeFitsPosition(rr.dep,rr.arr,ctx.lat,ctx.lon,ctx.vsFpm);
         if(fits){
@@ -5382,7 +5392,8 @@ window.FLIGHTS=[];
     }
     /* OpenSky historical route only if still missing */
     if(!gotFa&&!f._routeVerified){
-      const route=await fetchOpenSkyRoute(f.icao24);
+      const route=await fetchOpenSkyRoute(f.icao24,f.cs);
+      if(f.cs!==lookupCS)return;
       if(route){
         const d=route.estDepartureAirport?icaoToDisp(route.estDepartureAirport):'—';
         const a=route.estArrivalAirport?icaoToDisp(route.estArrivalAirport):'—';
@@ -5391,7 +5402,7 @@ window.FLIGHTS=[];
           if(fits){
             if(d!=='—'){f.dep=d;f._guessRoute=false;}
             if(a!=='—'){f.arr=a;f._guessArr=false;}
-            f._routeVerified=true;
+            f._routeVerified=d!=='—'&&a!=='—';
           }
         }
       }
@@ -5416,7 +5427,7 @@ window.FLIGHTS=[];
       f.dep=keepDep;f.arr=keepArr;f._routeVerified=false;f._faOk=false;
     }
     if((!f.dep||f.dep==='—')&&(!f.arr||f.arr==='—')){
-      f.status=f.status||'Live ADS-B · route enriching…';
+      f.status=f.status||'Live ADS-B';
       f._routeVerified=false;
     }else if(f.dep&&f.dep!=='—'&&f.arr&&f.arr!=='—'&&isHoustonFlight(f)){
       f._routeVerified=true;
@@ -5641,6 +5652,7 @@ window.FLIGHTS=[];
             f._yaw=trackToYaw(f._trk||0);
           }
         }
+        if(x.cs&&f.cs!==x.cs)Object.assign(f,{dep:null,arr:null,eta:null,etd:null,ata:null,atd:null,csIata:null,_listedRoute:null,_routeState:null,_enrichAt:0,_routeVerified:false,_houston:null});
         f.cs=x.cs||f.cs;
         f.city=(x.country||f.city||'—');
         f.onGround=!!x.onGround;
@@ -5714,13 +5726,7 @@ window.FLIGHTS=[];
         }
       }
 
-      /* enrich a few flights only — free DBs first; FA only if needed */
-      const schedPick=top.filter(x=>x.cs||x.icao24).slice(0,4);
-      schedPick.forEach((x,i)=>{
-        const f=LIVE_FLIGHTS.get(x.icao24);
-        if(!f)return;
-        setTimeout(()=>enrichFlight(f),i*2500);
-      });
+      for(const x of top)window.htsRouteLookup(LIVE_FLIGHTS.get(x.icao24));
 
       /* Sky ↔ panel: same eligibility set (max 8) */
       const now=performance.now();
@@ -6054,6 +6060,11 @@ ASTRO=mappedVenues?geoToWorld(29.684866,-95.407726):{x:NRG.x+280,z:NRG.z-55}; /*
 })();
 /* Gerald D. Hines Waterwall at Williams Tower */
 (function(){
+  if(mappedVenues){
+    const {x,z}=geoToWorld(29.73586,-95.46129);
+    registerLandmarkHit(x,10,z,31,21,18,{n:'Waterwall Park',d:'Gerald D. Hines Waterwall · 64 ft fountain'},{n:'Waterwall Park',x,z,addr:'2800 Post Oak Blvd'});
+    return;
+  }
   const wx=-1000,wz=262;
   const wall=new THREE.Mesh(new THREE.TorusGeometry(28,4,8,20,Math.PI),
     new THREE.MeshLambertMaterial({color:0xb9bec4,side:THREE.DoubleSide}));
@@ -6486,7 +6497,7 @@ const PLACE_HISTORY={
   'Wells Fargo Plaza':{wiki:'Wells_Fargo_Plaza_(Houston)',blurb:'All-glass twin quarter-cylinders finished in 1983 (originally Allied Bank Plaza). At 992 ft it is Houston’s second-tallest skyscraper.'},
   'Williams Tower':{wiki:'Williams_Tower',blurb:'Philip Johnson’s 1983 Post Oak tower (originally Transco Tower). At 901 ft it remains the tallest U.S. skyscraper outside a traditional downtown.'},
   'Heritage Plaza':{wiki:'Heritage_Plaza',blurb:'1987 granite tower with a distinctive Mayan-inspired stepped crown overlooking Buffalo Bayou west of downtown.'},
-  'TC Energy Center':{wiki:'TC_Energy_Center',blurb:'Philip Johnson’s 1983 Dutch-gabled tower (long known as RepublicBank Center / Bank of America Center neighbor). A downtown skyline icon.'},
+  'TC Energy Center':{wiki:'TC_Energy_Center',blurb:'Johnson and Burgee’s 1983 red-granite tower at 700 Louisiana. Formerly RepublicBank Center and Bank of America Center.'},
   '609 Main at Texas':{wiki:'609_Main_at_Texas',blurb:'2017 glass tower by Pickard Chilton with a dramatic diagonal crown; one of downtown’s newest supertalls.'},
   'Texas Tower':{wiki:'Texas_Tower_(Houston)',blurb:'2021 Hines headquarters on the former Houston Chronicle site; a modern addition to the downtown skyline.'},
   'One Shell Plaza':{wiki:'One_Shell_Plaza',blurb:'1971 concrete skyscraper that was once the world’s tallest concrete building; longtime Shell Oil presence downtown.'},
@@ -6771,7 +6782,7 @@ const POIS=[
  {n:'Congregation Beth Israel',k:'worship',x:W(-914),z:W(1129),addr:'5600 N Braeswood Blvd'},
  poiAt('Lamar High School','school',29.7428,-95.4265,'3325 Westheimer Rd · est. 1936','Houston ISD · historic Westheimer campus'),
  poiAt('Bellaire High School','school',29.69228,-95.47026,'5100 Maple St — magnet languages','Bellaire · HISD magnet languages'),
- {n:'The Galleria',k:'shop',x:W(-980),z:W(205),addr:'5085 Westheimer Rd — 400 stores, ice rink'},
+ {n:'The Galleria',k:'shop',...geoToWorld(29.738916,-95.46399),addr:'5085 Westheimer Rd — 400 stores, ice rink'},
  {n:'Memorial City Mall',k:'shop',x:W(-1560),z:W(-260),addr:'303 Memorial City Way'},
  {n:'Katy Mills',k:'shop',x:W(-3870),z:W(-260),addr:'5000 Katy Mills Cir'},
  {n:'METRO Central Station',k:'transit',x:W(95),z:W(75),addr:'Main St @ Capitol — Red Line light rail'},
@@ -6799,8 +6810,8 @@ const POIS=[
  {n:'EVgo — Downtown',k:'ev',x:W(105),z:W(115),addr:'1200 McKinney St garage'},
  {n:'Houston Zoo',k:'fun',x:W(-200),z:W(828),addr:'6200 Hermann Park Dr'},
  {n:'Museum of Fine Arts',k:'sight',x:W(-200),z:W(565),addr:'1001 Bissonnet St'},
- {n:'Waterwall Park',k:'sight',x:W(-1000),z:W(262),addr:'2800 Post Oak Blvd · Gerald D. Hines Waterwall'},
- {n:'Market Square Park',k:'park',x:W(80),z:W(40),addr:'301 Milam St · historic downtown square'},
+ {n:'Waterwall Park',k:'sight',...geoToWorld(29.7364,-95.4614),addr:'2800 Post Oak Blvd · Gerald D. Hines Waterwall'},
+ {n:'Market Square Park',k:'park',...geoToWorld(29.762684,-95.362347),addr:'301 Milam St · historic downtown square'},
  {n:'POST Houston',k:'sight',x:W(-30),z:W(-20),addr:'401 Franklin St · food hall + rooftop park'},
  {n:'San Jacinto Monument',k:'sight',x:W(3180),z:W(1180),addr:'1 Monument Cir, La Porte · 567 ft obelisk'},
  {n:'Discovery Green',k:'park',x:W(165),z:W(28),addr:'1500 McKinney St'},
@@ -7044,12 +7055,12 @@ window.updateCrowds=(function(){
     {x:W(-350),z:W(-72),r:150*WS,dens:3.5,kind:'park'}, /* Buffalo Bayou Park */
     {x:W(-880),z:W(-130),r:180*WS,dens:2.5,kind:'park'},/* Memorial Park */
     /* Retail / suburban activity — lower outdoor density */
-    {x:W(-980),z:W(205),r:160*WS,dens:4.0,kind:'mall'}, /* Galleria */
+    {...geoToWorld(29.738916,-95.46399),r:160*WS,dens:4.0,kind:'mall'}, /* Galleria */
     {x:W(-1560),z:W(-260),r:120*WS,dens:2.5,kind:'mall'},
     {x:W(-455),z:W(1157),r:140*WS,dens:3.5,kind:'venue'},/* NRG */
     {x:W(2900),z:W(3320),r:120*WS,dens:4.0,kind:'venue'},/* Kemah */
     {x:W(165),z:W(28),r:100*WS,dens:2.0,kind:'core'},
-    {x:W(-1000),z:W(262),r:80*WS,dens:2.0,kind:'park'}  /* Waterwall */
+    {...geoToWorld(29.7364,-95.4614),r:80*WS,dens:2.0,kind:'park'}  /* Waterwall */
   ];
   const densSum=PED_HUBS.reduce((s,h)=>s+h.dens,0);
   /* Pool sized for peak lunch outdoor life across hubs (~0.02–0.08 peds
@@ -7305,18 +7316,18 @@ window.updateRail=function(dt){
 })();
 /* ---------------- vehicles ---------------- */
 const VEH_TYPES=[
- {id:'car',   w:2.3,h:1.42,len:4.8, wr:0.42, ffk:1.0,  p:0.24},
+ {id:'car',   w:2.3,h:1.42,len:4.8, wr:0.42, ffk:1.0,  p:0.285},
  {id:'sport', w:2.35,h:1.2,len:4.6, wr:0.43, ffk:1.08, p:0.03},  /* low sports coupes */
- {id:'suv',   w:2.5,h:1.85,len:5.2, wr:0.48, ffk:1.0,  p:0.12},
- {id:'pickup',w:2.5,h:1.95,len:5.9, wr:0.50, ffk:1.0,  p:0.14},  /* it's Texas */
+ {id:'suv',   w:2.5,h:1.85,len:5.2, wr:0.48, ffk:1.0,  p:0.17},
+ {id:'pickup',w:2.5,h:1.95,len:5.9, wr:0.50, ffk:1.0,  p:0.176},  /* it's Texas */
  {id:'van',   w:2.4,h:2.15,len:5.4, wr:0.46, ffk:0.96, p:0.05},
  {id:'taxi',  w:2.3,h:1.45,len:4.9, wr:0.42, ffk:1.02, p:0.04},
  {id:'semi',  w:2.7,h:3.9, len:18,  wr:0.55, ffk:0.88, p:0.06, axf:0.42, axr:0.30},
  {id:'box',   w:2.6,h:3.2, len:9,   wr:0.52, ffk:0.93, p:0.04},
  {id:'bus',   w:2.7,h:3.3, len:12.5,wr:0.55, ffk:0.9,  p:0.025, axf:0.36, axr:0.34},
- {id:'moto',  w:1.0,h:1.5, len:2.3, wr:0.36, ffk:1.08, p:0.09},
- {id:'scooter',w:0.85,h:1.35,len:1.9,wr:0.32, ffk:0.95, p:0.035},
- {id:'bike',  w:0.55,h:1.55,len:1.7, wr:0.28, ffk:0.55, p:0.02}, /* road cyclists in traffic */
+ {id:'moto',  w:1.0,h:1.5, len:2.3, wr:0.36, ffk:1.08, p:0.007},
+ {id:'scooter',w:0.85,h:1.35,len:1.9,wr:0.32, ffk:0.95, p:0.002},
+ {id:'bike',  w:0.55,h:1.55,len:1.7, wr:0.28, ffk:0.55, p:0.005}, /* road cyclists in traffic */
  /* 2020s body styles (same models as the drivable tour cars) */
  {id:'ev',    w:2.3,h:1.44,len:4.7, wr:0.42, ffk:1.02, p:0.05},  /* Model 3 / Ioniq 6 fastbacks */
  {id:'hatch', w:2.25,h:1.46,len:4.3, wr:0.40, ffk:1.0,  p:0.03},  /* Golf / Civic hatch */
@@ -7652,9 +7663,9 @@ const HOU_WX_LNG=(window.HTS_CITY&&window.HTS_CITY.origin&&window.HTS_CITY.origi
 const WMO_MAP=[
   [[0],'clear','Clear',0],[[1],'partly','Mostly clear',0],[[2],'partly','Partly cloudy',0],
   [[3],'overcast','Overcast',0],[[45,48],'fog','Fog',0],
-  [[51,53,56],'rain','Light drizzle',0.18],[[55,57],'rain','Drizzle',0.32],
+  [[51,53,56],'rain','Light drizzle',0.18],[[55,57],'rain','Drizzle',0.27],
   [[61,80],'rain','Light rain',0.42],[[63,81],'rain','Rain',0.68],
-  [[65,66,67,82],'rain','Heavy rain',0.95],
+  [[66],'rain','Light freezing rain',0.39],[[65,67,82],'rain','Heavy rain',0.95],
   [[71,73,75,77,85,86],'overcast','Wintry mix',0.22],
   [[95],'storm','Thunderstorm',0.88],[[96,99],'storm','Severe thunderstorm',1.0],
 ];
@@ -7803,8 +7814,8 @@ async function fetchNwsLocalObservation(lat,lng){
         dew:dew!=null?Math.round(dew):null,
         press:press!=null?press.toFixed(2):null,
         vis:vis!=null?Math.round(vis):null,
-        precip:0,
-        cloud:mapped.preset==='overcast'?0.9:(mapped.preset==='partly'?0.45:0.1),
+        precip:null,
+        cloud:mapped.rain>0?.95:mapped.preset==='overcast'?0.9:(mapped.preset==='partly'?0.45:0.1),
         preset:mapped.preset,label:mapped.label,rainAmt:mapped.rain,
         stationId:sid,stationName:sname,stationMi,
         at:observed,
@@ -7857,12 +7868,12 @@ function parseDailyForecast(j){
 }
 function parseOpenMeteo(j,extra){
   const c=j.current;const m=wmoLookup(c.weather_code);
-  const precip=c.precipitation!=null?c.precipitation:0;
-  /* Keep WMO intensity — do not floor light drizzle up to “medium” */
-  let rainAmt=m.rain;
-  if(rainAmt<=0&&precip>0.02)rainAmt=clamp(precip*5,0.12,0.55);
-  if(precip>=0.15)rainAmt=Math.max(rainAmt,0.7);
-  if(precip>=0.35)rainAmt=Math.max(rainAmt,0.9);
+  const precip=hourlyRate(c.precipitation,c.interval);
+  const rainAmt=rainLevel(precip,c.weather_code,m.rain);
+  if(rainAmt>.025&&m.preset!=='storm'){
+    m.preset='rain';
+    if(![56,57,66,67].includes(c.weather_code))m.label=rainLabel(rainAmt);
+  }
   if(!c||!Number.isFinite(c.temperature_2m)||!Number.isFinite(c.weather_code))throw Error('Missing weather reading');
   return {temp:Math.round(c.temperature_2m),feels:Math.round(c.apparent_temperature),
     hum:Math.round(c.relative_humidity_2m),wind:Math.round(c.wind_speed_10m),
@@ -7870,7 +7881,7 @@ function parseOpenMeteo(j,extra){
     cloudLow:c.cloud_cover_low!=null?c.cloud_cover_low/100:null,cloudMid:c.cloud_cover_mid!=null?c.cloud_cover_mid/100:null,cloudHigh:c.cloud_cover_high!=null?c.cloud_cover_high/100:null,wcode:c.weather_code,
     dew:Math.round(c.dew_point_2m),press:(c.pressure_msl*0.02953).toFixed(2),
     uv:Math.round(c.uv_index),vis:Math.round((c.visibility??79000)/5280),
-    preset:m.preset,label:m.label,rainAmt,at:modelTime(j),
+    preset:m.preset,label:m.label,rainAmt,at:modelTime(j),hourlyAt:j.hourly?modelTime(j):null,
     hourly:j.hourly||null,daily:parseDailyForecast(j),...(extra||{})};
 }
 function forecastDayLabel(isoDate,idx){
@@ -7934,7 +7945,7 @@ const HOU_NEIGHBORHOODS=[
   {n:'Midtown',c:'Houston',lat:29.7400,lng:-95.3750},
   {n:'Downtown',c:'Houston',lat:29.7604,lng:-95.3698},
   {n:'The Heights',c:'Houston',lat:29.8000,lng:-95.4000},
-  {n:'Galleria',c:'Houston',lat:29.7400,lng:-95.4600},
+  {n:'Galleria',c:'Houston',lat:29.738916,lng:-95.46399},
   {n:'West University',c:'Houston',lat:29.7160,lng:-95.4340},
   {n:'Bellaire',c:'Bellaire',lat:29.7050,lng:-95.4600},
   {n:'Meyerland',c:'Houston',lat:29.6850,lng:-95.4650},
@@ -8179,6 +8190,7 @@ function parseZonalWeatherRows(j){
   else if(j&&Array.isArray(j.current)){
     rows=j.current.map((c,i)=>({
       current:{
+        interval:c.interval,
         temperature_2m:Array.isArray(j.current.temperature_2m)?j.current.temperature_2m[i]:c.temperature_2m,
         apparent_temperature:Array.isArray(j.current.apparent_temperature)?j.current.apparent_temperature[i]:c.apparent_temperature,
         relative_humidity_2m:Array.isArray(j.current.relative_humidity_2m)?j.current.relative_humidity_2m[i]:c.relative_humidity_2m,
@@ -8202,7 +8214,7 @@ function parseZonalWeatherRows(j){
       const pick=(arr)=>Array.isArray(arr)?arr[i]:arr;
       const c=j.current;
       rows.push({current:{
-        temperature_2m:pick(c.temperature_2m),apparent_temperature:pick(c.apparent_temperature),
+        interval:pick(c.interval),temperature_2m:pick(c.temperature_2m),apparent_temperature:pick(c.apparent_temperature),
         relative_humidity_2m:pick(c.relative_humidity_2m),precipitation:pick(c.precipitation),
         weather_code:pick(c.weather_code),cloud_cover:pick(c.cloud_cover),
         wind_speed_10m:pick(c.wind_speed_10m),wind_direction_10m:pick(c.wind_direction_10m),
@@ -8237,16 +8249,35 @@ async function fetchZonalWeather(){
     /* Keep downtown liveWx in sync with core zone when available */
     const core=zones.find(z=>z.id==='core'||/downtown/i.test(z.n));
     if(core&&core.wx&&(!liveWx||core.wx.at>=liveWx.at)){
-      liveWx={...(liveWx||{}),...core.wx,hourly:(liveWx&&liveWx.hourly)||core.wx.hourly||null,daily:(liveWx&&liveWx.daily)||core.wx.daily||null,place:core.wx.place||liveWx&&liveWx.place};
+      liveWx={...(liveWx||{}),...core.wx,hourlyAt:liveWx?.hourlyAt||core.wx.hourlyAt||null,hourly:(liveWx&&liveWx.hourly)||core.wx.hourly||null,daily:(liveWx&&liveWx.daily)||core.wx.daily||null,place:core.wx.place||liveWx&&liveWx.place};
     }
     console.log('%cWeather zones · '+zones.filter(z=>z.wx).length+'/'+zones.length+' suburbs live ('+CITY_NAME+')','color:#7fd6a0');
   }catch(e){
     console.warn('[HTS] zonal weather',e&&e.message?e.message:e);
   }
 }
-let lensWeather=null,lastAreaRequest=0;
+let lensWeather=null,lastAreaRequest=0,flightWeather=null,lastSkyRequest=0;
+function flyingRoute(){
+  const t=window.HTS_TOUR;
+  return t?.active&&t.state?.kind==='plane'&&t.state.wx?t.state:null;
+}
+async function sampleFlightWeather(t){
+  const {x,z}=t.p,route=t.wx,now=Date.now();
+  if(now-lastSkyRequest<60000)return;
+  if(flightWeather&&now-flightWeather.at<600000&&Math.hypot(flightWeather.x-x,flightWeather.z-z)<24000)return;
+  const lat=29.7604-(z-60)/(69*1609.344),lng=-95.3698+(x-60)/(59.9*1609.344);
+  if(!(Math.abs(lat)<=90&&Math.abs(lng)<=180))return;
+  lastSkyRequest=now;
+  try{
+    const j=await requestModel(openMeteoLocalUrl(+lat.toFixed(2),+lng.toFixed(2)));
+    if(!Number.isFinite(j.current?.cloud_cover)||flyingRoute()?.wx!==route)return;
+    flightWeather=parseOpenMeteo(j,{x,z,lat,lng,place:'Along flight path'});
+  }catch{}
+}
 async function refreshLensWeather(){
-  if(document.hidden||!liveMode||wxMode!=='auto'||Date.now()-lastAreaRequest<45000)return;
+  if(document.hidden||!liveMode||wxMode!=='auto')return;
+  const t=flyingRoute();if(t)return sampleFlightWeather(t);
+  if(Date.now()-lastAreaRequest<45000)return;
   const {x,z}=cam.target;
   if(Math.hypot(x-camGoal.target.x,z-camGoal.target.z)>450)return;
   if(lensWeather&&Math.hypot(lensWeather.x-x,lensWeather.z-z)<2500&&Date.now()-lensWeather.at<900000)return;
@@ -8263,6 +8294,10 @@ async function refreshLensWeather(){
 }
 setInterval(refreshLensWeather,6000);
 function activeViewWeather(){
+  const t=flyingRoute();
+  if(t&&Math.hypot(t.p.x-60,t.p.z-60)>65000){
+    return flightWeather&&Date.now()-flightWeather.at<900000&&Math.hypot(t.p.x-flightWeather.x,t.p.z-flightWeather.z)<280000?flightWeather:null;
+  }
   if(lensWeather&&Date.now()-lensWeather.at<1800000&&Math.hypot(cam.target.x-lensWeather.x,cam.target.z-lensWeather.z)<2500)return lensWeather;
   /* Camera / rain mosaic — weather under the lens (never lock to GPS) */
   if(cam&&cam.target&&window.WX_ZONES&&window.WX_ZONES.length){
@@ -8478,7 +8513,8 @@ function fmtNwsUntil(iso){
 function renderWeatherWarnings(features){
   const box=$('wrWarns'),countEl=$('wrWarnCount');
   if(!box)return;
-  const feats=Array.isArray(features)?features.slice():[];
+  if(alertSummary(window.LIVE_NWS)===null){if(countEl)countEl.textContent='Unavailable';box.textContent='Waiting for current NWS data.';return}
+  const feats=(features||[]).filter(f=>activeBulletin(f.properties));
   feats.sort((a,b)=>{
     const pa=a.properties||{},pb=b.properties||{};
     return nwsSeverityRank(pb.severity)-nwsSeverityRank(pa.severity);
@@ -9050,7 +9086,9 @@ async function refreshStormTracker(force){
 function wxUpdate(dt){
   let targetPreset,label,rainAmt=null,cloudOv=null,layersOv=null;
   const fc=(!liveMode&&wxMode==='auto'&&typeof forecastAt==='function')?forecastAt(window.simOffsetSec||0):null;
-  if(wxMode!=='auto'){targetPreset=wxMode;label=WX[wxMode].desc;}
+  if(rainPreviews[wxMode]){
+    targetPreset='rain';rainAmt=rainPreviews[wxMode][0];label=rainLabel(rainAmt);
+  }else if(wxMode!=='auto'){targetPreset=wxMode;label=WX[wxMode].desc;}
   else if(!liveMode){
     /* Time-lapse: weather follows simulated clock (forecast hour or typical pattern) */
     if(fc&&fc.preset){
@@ -9061,7 +9099,7 @@ function wxUpdate(dt){
       if(simH>wxNextRoll||wxNextRoll-simH>6){wxCur=rollWeather(simH);wxNextRoll=(simH+1.5+rand()*2.5)%24;}
       targetPreset=wxCur;label=WX[wxCur].desc;
     }
-  }else if(liveWx||zoneWx||(window.WX_ZONES&&window.WX_ZONES.length)){
+  }else if(flightWeather||liveWx||zoneWx||(window.WX_ZONES&&window.WX_ZONES.length)){
     const view=activeViewWeather();
     if(view&&!view.pending){
       targetPreset=view.preset||'clear';
@@ -9080,10 +9118,11 @@ function wxUpdate(dt){
   const T=WX[targetPreset]||WX.clear;
   /* Snap rain faster when flying into a drizzly suburb so streaks appear immediately */
   const rainTarget=rainAmt!=null?rainAmt:T.rain;
+  wxBlend.storm=!!T.storm;
   const rainDelta=Math.abs((wxBlend.rain||0)-rainTarget);
   const k=clamp(dt*(liveMode?(rainDelta>0.1?3.2:0.9):Math.min(4.2,0.85+timeScale/180)),0,1);
   const tgt={cloud:cloudOv!=null?Math.max(T.cloud*0.4,cloudOv):T.cloud,
-             fogK:T.fogK,speed:T.speed,cong:T.cong,
+             fogK:targetPreset==='rain'?lerp(.84,.28,rainTarget):T.fogK,speed:T.speed,cong:T.cong,
              rain:rainTarget};
   /* cover, fog and cloud decks drift in over ~6 s of live time (rain still snaps so streaks match the sky) */
   const kSky=liveMode?clamp(dt*0.18,0,1):k;
@@ -9091,11 +9130,11 @@ function wxUpdate(dt){
   /* low / mid / high cloud decks: measured by the live model (Open-Meteo cloud_cover_low/mid/high) when we have it,
      otherwise inferred from the weather type — so cumulus, altocumulus and cirrus only show when they're really up there */
   {
-    const c=tgt.cloud,L=layersOv||{lo:targetPreset==='clear'?c*0.6:c*0.85,mid:targetPreset==='partly'?c*0.6:c*0.4,hi:targetPreset==='clear'?0.15:c*0.3};
+    const c=tgt.cloud,L=layersOv||{lo:targetPreset==='clear'?c*0.6:c*0.85,mid:targetPreset==='partly'?c*0.6:c*0.4,hi:c*0.3};
     for(const [kk,v] of [['cLow',L.lo],['cMid',L.mid],['cHigh',L.hi]])wxBlend[kk]=lerp(wxBlend[kk]==null?v:wxBlend[kk],clamp(v,0,1),kSky);
     wxBlend.layersLive=!!layersOv;
   }
-  wxBlend.storm=!!(T.storm||rainTarget>=0.85);wxBlend.tempD=T.tempD;
+  wxBlend.tempD=T.tempD;
   /* Wind slant always tracks the active weather source — never freeze in preview */
   {
     let wDir=null,wSpd=null;
@@ -9107,10 +9146,12 @@ function wxUpdate(dt){
       else{wDir=(simH*15)%360;wSpd=6+8*wxBlend.cloud;}
     }
     if(wDir!=null){
+      const [windX,windZ]=cloudWind(wDir,wSpd??8);
+      cloudX=lerp(cloudX,windX,k);cloudZ=lerp(cloudZ,windZ,k);
       const a=(wDir+180)*Math.PI/180;
-      const str=clamp((wSpd||8)/28,0.1,1);
+      const str=clamp((wSpd??8)/28,0,1);
       rainWindX=lerp(rainWindX,Math.sin(a)*0.55*str,k);
-      rainWindZ=lerp(rainWindZ,Math.cos(a)*0.55*str,k);
+      rainWindZ=lerp(rainWindZ,-Math.cos(a)*0.55*str,k);
     }
   }
 }
@@ -9121,14 +9162,14 @@ function bootRainSystem(){
   if(htsRain||!window.__htsRainInit||typeof THREE==='undefined')return;
   htsRain=window.__htsRainInit({
     THREE,scene,roadMats,getUnderpasses:()=>UNDERPASSES,rand,lerp,clamp,
-    getLiveWx:activeViewWeather,getWxBlend:()=>wxBlend,getCam:()=>cam,
-    getRainAtWorld:(()=>{let lx=1e9,lz=1e9,lt=0,lz0=null,lv=0;return(x,z)=>{const zs=window.WX_ZONES||[],t=performance.now();if(zs===lz0&&t-lt<1000&&Math.abs(x-lx)<60&&Math.abs(z-lz)<60)return lv;lx=x;lz=z;lt=t;lz0=zs;return lv=rainIntensityAt(zs,x,z);};})(),
-    getRainZonesLive:()=>(window.WX_ZONES||[]).some(z=>z&&z.wx),
+    getLiveWx:activeViewWeather,getWxBlend:()=>wxBlend,getCam:()=>cam,getEye:()=>camera.position,
+    eco:_lowGpu||HTS_PEEK,
   });
   window.__htsRain=htsRain;
 }
 window.__htsRainPending=bootRainSystem;
 bootRainSystem();
+let cloudX=3,cloudZ=1;
 let rainWindX=0.28,rainWindZ=0.12; /* slant direction, refreshed from live wind */
 
 /* TOD keyframes = clear-sky baseline; envUpdate dims/grays them from wxBlend.cloud/rain */
@@ -9209,7 +9250,7 @@ function forecastSample(i){
     press:pressRaw!=null?(pressRaw*0.02953):null,
     uv:h.uv_index!=null?h.uv_index[i]:0,
     vis:liveWx.vis,
-    preset:m.preset,label:m.label,rainAmt:m.rain,at:liveWx.at,
+    preset:m.preset,label:m.label,rainAmt:rainLevel(h.precipitation[i],h.weather_code[i],m.rain),at:liveWx.at,
   };
 }
 function forecastAt(offsetSec){
@@ -9348,10 +9389,10 @@ async function intercityOpts(fromId,toId){
   const C=WORLD_CAT.cities,f=C.find(q=>q.id===fromId)||C.find(q=>q.full),t=C.find(q=>q.id===toId);
   const fa=IC.tourAirport(f),ta=IC.tourAirport(t),apts=[];
   if(!f.full)apts.push(fa);if(!t.full)apts.push(ta);
-  const km=IC.realKm(f.apt,t.apt),alt=Math.round(Math.min(37000,Math.max(16000,km*80))/1000)*1000;
+  const km=IC.realKm(f.apt,t.apt),east=((t.apt.lng-f.apt.lng+360)%360)<180,alt=routeLevel(km,"b737",east);
   for(const c of [f,t])if(!c.full)IC.embedCity(c,{scene,renderer});
   const tp=t.full?geoToWorld(t.apt.lat,t.apt.lng):ta;
-  return {world:{apts,km,alt,from:f.id,to:t.id,tll:{lat:t.apt.lat,lng:t.apt.lng}},dep:f.apt.code,arr:t.apt.code,dest:{x:tp.x,z:tp.z,n:t.name+' ('+t.apt.code+')',tz:t.tz},aptTxt:t.apt.code+' · '+t.apt.name};
+  return {world:{apts,km,alt,east,from:f.id,to:t.id,tll:{lat:t.apt.lat,lng:t.apt.lng}},dep:f.apt.code,arr:t.apt.code,dest:{x:tp.x,z:tp.z,n:t.name+' ('+t.apt.code+')',tz:t.tz},aptTxt:t.apt.code+' · '+t.apt.name};
 }
 /* "Fly to…" from any city on the world map: back to the flat map and the Houston plane tour from that city's runway */
 window.HTS_WORLD_CAT=WORLD_CAT;
@@ -9404,7 +9445,7 @@ function applyCam(frameSeconds=1/60){
   /* metre scale: near plane follows zoom so lane paint / land layers keep depth precision (no shimmer) */
   /* the tour sets its own near plane each frame; fighting it flipped the depth range every frame (flicker) */
   if(WS!==1&&!(performance.now()-(camera.userData.tourNearT||-1e9)<250)){
-    const nn=clamp(cam.radius*0.02,1.2,120);
+    const nn=clamp(Math.min(cam.radius*.095,Math.max(1.2,camera.position.y*.24)),1.2,520);
     if(Math.abs(nn-camera.near)>camera.near*0.15){camera.near=nn;camera.updateProjectionMatrix();}
   }
   const roseEl=document.getElementById('rose');
@@ -10181,12 +10222,12 @@ async function fetchNWSAlerts(){
   const host=nwsApiHost();
   const states=nwsStatesForCity(HTS_CITY_ID);
   const seen=new Set();
-  const feats=[];
+  const feats=[];let success=0;
   for(const st of states){
     try{
-      const r=await fetch(host+'/alerts/active?area='+encodeURIComponent(st),{headers:hdr,cache:'no-store'});
+      const r=await fetch(host+'/alerts/active?area='+encodeURIComponent(st),{headers:hdr,cache:'no-store',signal:AbortSignal.timeout(15000)});
       if(!r.ok)continue;
-      const j=await r.json();
+      const j=await r.json();if(!Array.isArray(j.features)||j.pagination?.next)continue;success++;
       for(const f of (j.features||[])){
         if(!f||!f.id||seen.has(f.id))continue;
         seen.add(f.id);
@@ -10194,12 +10235,14 @@ async function fetchNWSAlerts(){
       }
     }catch(e){}
   }
+  if(!success||success!==states.length)throw Error('Incomplete NWS feed');
   return feats.filter(f=>{
     const p=f.properties||{};
-    if(p.status!=='Actual')return false;
-    const area=String(p.areaDesc||'')+' '+String(p.event||'')+' '+String(p.headline||'');
+    if(!activeBulletin(p))return false;
+    const area=String(p.areaDesc||p.headline||'');
+    if(HTS_CITY_ID==='houston')return HOU_MSA_COUNTIES.test(area)||/Galveston Bay|Clear Lake|Houston Ship Channel/i.test(area);
     return HOU_MSA_COUNTIES.test(area)||HOU_MSA_PLACES.test(area);
-  }).sort((a,b)=>nwsSeverityRank((b.properties||{}).severity)-nwsSeverityRank((a.properties||{}).severity)).slice(0,12);
+  }).sort((a,b)=>nwsSeverityRank((b.properties||{}).severity)-nwsSeverityRank((a.properties||{}).severity));
 }
 function syncNWSAlerts(features){
   clearNwsAlertEls();
@@ -10241,11 +10284,11 @@ async function refreshNWSAlerts(){
     const feats=await fetchNWSAlerts();
     window.LIVE_NWS.features=feats;
     syncNWSAlerts(feats);
-    window.LIVE_NWS.ok=true;window.LIVE_NWS.count=feats.length;window.LIVE_NWS.err='';window.LIVE_NWS.at=Date.now();
+    window.LIVE_NWS.ok=true;window.LIVE_NWS.count=feats.length;window.LIVE_NWS.err='';window.LIVE_NWS.at=Date.now();hazardReport();
     if($('wxReport')&&$('wxReport').classList.contains('on')&&typeof renderWeatherWarnings==='function')
       renderWeatherWarnings(feats);
   }catch(e){
-    window.LIVE_NWS.ok=false;window.LIVE_NWS.err=String(e&&e.message?e.message:e);window.LIVE_NWS.at=Date.now();
+    window.LIVE_NWS.ok=false;window.LIVE_NWS.err=String(e&&e.message?e.message:e);window.LIVE_NWS.at=Date.now();if(!window.LIVE_NWS.ok){window.LIVE_NWS.features=[];window.LIVE_NWS.count=0;clearNwsAlertEls()}hazardReport();
     if($('wxReport')&&$('wxReport').classList.contains('on')&&typeof renderWeatherWarnings==='function')
       renderWeatherWarnings(window.LIVE_NWS.features||[]);
   }
@@ -10804,17 +10847,18 @@ function inspectAt(e,settled){
     const f=typeof pickNearestFlightScreen==='function'?pickNearestFlightScreen(e,{light:true}):null;
     if(f){
       const live=(f.kind==='live');
-      const dep=f.dep||'—',arr=f.arr||'—';
+      const shown=live?resolveFlightAirports(f):f;
+      const dep=shown.dep==='…'?'—':shown.dep||'—',arr=shown.arr==='…'?'—':shown.arr||'—';
       const d0=aptInfo(dep),d1=aptInfo(arr);
       const tim=live?flightTiming(f):{depTxt:'',arrTxt:'',pct:0};
       const rt=live
-        ? ((dep!=='—'||arr!=='—')?(dep+' → '+arr):'Loading route…')
+        ? ((dep!=='—'||arr!=='—')?((d0.c?d0.c+' ':'')+dep+' → '+(d1.c?d1.c+' ':'')+arr+(shown.listed?' · Unconfirmed':shown.estimated?' · Estimated':'')):(f._routeState==='checking'?'Checking route…':'Route not reported'))
         : (f.kind==='cruise'?f.city:(f.kind==='pattern'?f.apt.code+' local':(f.arriving?f.city+' → '+f.apt.code:f.apt.code+' → '+f.city)));
       const cs=live?callsignPair(f.cs):{main:f.cs,iata:''};
       const px=f.m?f.m.position.x:f.x, pz=f.m?f.m.position.z:f.z;
       const brg=Number.isFinite(px)?compassFromBearing(((((Math.atan2(px-cam.target.x,-(pz-cam.target.z))*180/Math.PI)%360)+360)%360)):'';
       html='<div class="tn">'+cs.main+(cs.iata?' · '+cs.iata:'')+(f.actype&&f.actype!=='—'?' · '+f.actype:'')+'</div>'
-        +'<div class="ts">'+rt+(live&&d0.n?'<br>'+d0.n+' → '+d1.n:'')+(brg?' · '+brg+' of view':'')+'</div>'
+        +'<div class="ts">'+rt+(brg?' · '+brg+' of view':'')+'</div>'
         +(live?'<div class="te">'+tim.depTxt+' · '+tim.arrTxt+' · '+(f.gsKts||f.kts||0)+' kts · FL'+Math.round((f.altFt||0)/100)+(tim.pct!=null?' · '+Math.round(tim.pct*100)+'%':'')+'</div>'
           :'<div class="te">'+(f.status||'')+'</div>');
       placeHint={n:cs.main+(cs.iata?' · '+cs.iata:''),road:brg?('in the sky · '+brg):'in the sky',kind:'aircraft',at:now};
@@ -11008,6 +11052,7 @@ setInterval(()=>{let f=null;try{f=followPlane;}catch(e){return;}
   for(const q of window.LIVE_FLIGHT_LIST||[]){if(!q||!q.m||!q.m.visible)continue;const T=q._wtrack||(q._wtrack=[]);const P=q.m.position,l=T[T.length-1];if(!l||Math.hypot(l[0]-P.x,l[2]-P.z)>25){T.push([P.x,P.y,P.z]);if(T.length>500)T.shift();}}
   if(f&&f.m&&window._routeLine)drawRouteLine(f,f.m.position.x,f.m.position.y,f.m.position.z);},1500);
 function focusAircraftInSky(f){
+  if(f?.kind==='live')window.htsRouteLookup?.(f,true);
   if(!f||f.kind==='board')return false;
   const lat=Number.isFinite(f._lat)?f._lat:(Number.isFinite(f._tLat)?f._tLat:null);
   const lon=Number.isFinite(f._lon)?f._lon:(Number.isFinite(f._tLon)?f._tLon:null);
@@ -11167,6 +11212,8 @@ canvas.addEventListener('touchend',e=>{for(const t of e.changedTouches)touches.d
   if(touches.size<2){pinchD=0;pinchMid=null;}},{passive:false});
 
 const CAM_VIEWS={
+  tcenergy:{theta:-3.03,phi:1.39,radius:355,focusY:118,target:[365,25]},
+  williamsview:{theta:.21,phi:1.48,radius:386,focusY:137,target:[-8764,2629]},
   palmroyale:{theta:-.75,phi:1.13,radius:135,target:[-23483,21294]},
   powerline:{theta:.68,phi:1.31,radius:135,target:[7685,530]},
   eztag:{theta:.19,phi:1.37,radius:65,target:[-18098.8,625.3]},
@@ -12229,19 +12276,12 @@ function activateFlood(up){
   sign.position.set(_ip.px+(-_ip.tz)*(road.def.width/2+8),_ip.py+8.5,_ip.pz+_ip.tx*(road.def.width/2+8));
   grp.add(sign);
   const el=document.createElement('div');el.className='alert flood';
-  el.innerHTML='<div class="at"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M3 14c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 5-2M3 19c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 5-2" fill="none" stroke="#6cb8ff" stroke-width="2.2" stroke-linecap="round"/><path d="M12 3c-2.4 3-4 5-4 7a4 4 0 0 0 8 0c0-2-1.6-4-4-7z" fill="#6cb8ff"/></svg>High water</div>'
-    +'<div class="ab">'+road.def.short+' at the '+up.over+' underpass — road nearly impassable</div>';
+  el.innerHTML='<div class="at"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M3 14c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 5-2M3 19c2.5 0 2.5 2 5 2s2.5-2 5-2 2.5 2 5 2 2.5-2 5-2" fill="none" stroke="#6cb8ff" stroke-width="2.2" stroke-linecap="round"/><path d="M12 3c-2.4 3-4 5-4 7a4 4 0 0 0 8 0c0-2-1.6-4-4-7z" fill="#6cb8ff"/></svg>Simulated high water</div>'
+    +'<div class="ab">'+road.def.short+' at the '+up.over+' underpass · scenario only</div>';
   document.getElementById('alerts').appendChild(el);
   floods.push({up,roadObj:road,arc:up.arc,level:0,draining:false,waterMat:water.material,signMat:sign.material,grp,el});
 }
 function updateFloods(dt){
-  const raining=wxBlend.rain>0.55 || (window.HAZARD&&HAZARD.mode==='flood'&&HAZARD.active);
-  const floodSpawn=window.HAZARD&&HAZARD.mode==='flood'&&HAZARD.active?dt*0.22:dt*0.05;
-  const maxFloods=window.HAZARD&&HAZARD.mode==='flood'&&HAZARD.active?6:3;
-  if(raining&&floods.length<maxFloods&&rand()<floodSpawn&&UNDERPASSES.length){
-    const cand=UNDERPASSES[Math.floor(rand()*UNDERPASSES.length)];
-    if(!floods.some(f=>f.up===cand))activateFlood(cand);
-  }
   for(let i=floods.length-1;i>=0;i--){
     const f=floods[i];
     const forceKeep=window.HAZARD&&HAZARD.mode==='flood'&&HAZARD.active;
@@ -12374,7 +12414,9 @@ const HOUSTON_FLOOD_XZ=[
 const FLOOD_CERTAIN=CITY_HAZ.floodZones||(CITY_HAZ.floodRibbonMode==='houston'?HOUSTON_FLOOD_XZ:[]);
 function hazClearVisuals(){
   const H=window.HAZARD;
-  if(H.group){scene.remove(H.group);H.group=null;}
+  if(H.group){scene.remove(H.group);if(H.zones)htsDispose(H.group);H.group=null;}
+  H.zones=null;H.roadCache=null;H.channelRisk=null;
+  for(const f of floods.splice(0)){scene.remove(f.grp);htsDispose(f.grp);f.el.remove()}
   H.rings=[];H.smoke=[];H.labels=[];H.targetMarkers=[];
   if(H.alertEl){const el=H.alertEl;el.style.opacity=0;el.style.transition='opacity .4s';setTimeout(()=>{try{el.remove();}catch(e){}},500);H.alertEl=null;}
 }
@@ -12645,122 +12687,106 @@ function hazPopulateNukeUI(){
     });
   }
 }
-function hazBuildFlood(){
-  const H=window.HAZARD;
-  /* solid water over every certain flood footprint */
-  for(const z of FLOOD_CERTAIN){
-    H.group.add(hazMakeDisk(z.x,z.z,z.r,0x1e40af,0.42,2.0));
-    H.group.add(hazMakeDisk(z.x,z.z,z.r*1.08,0x3b82f6,0.18,2.4));
-  }
-  /* continuous inundation ribbons — city-local only */
-  let ribbons=[];
-  if(CITY_HAZ.floodRibbonMode==='austin')ribbons=[[LADYBIRD,160,0x1d4ed8,0.5]];
-  else if(CITY_HAZ.floodRibbonMode==='houston')ribbons=[
-    [BAYOU,140,0x1d4ed8,0.5],[BRAYS,110,0x1e40af,0.48],[WHITEOAK,100,0x1d4ed8,0.46],
-    [SIMS,95,0x1e3a8a,0.44],[GREENS,100,0x1e40af,0.44],[SANJAC,160,0x1e3a8a,0.4]
-  ];
-  else if(LADYBIRD&&LADYBIRD.length>=2)ribbons=[[LADYBIRD,140,0x1d4ed8,0.48]];
-  for(const [pts,w,hex,op] of ribbons){
-    if(pts&&pts.length>=2)H.group.add(hazBayouFloodRibbon(pts,w,hex,op));
-  }
-  /* label a few key certain zones */
-  for(const z of FLOOD_CERTAIN.filter((_,i)=>i%4===0)){
-    const sp=textSprite(z.name,0.32);
-    sp.position.set(z.x,22,z.z);H.group.add(sp);H.labels.push(sp);
-  }
-  const banner=warnSprite('flood','Likely flood zones','educational overlay',0.48);
-  const banLL=CITY_HAZ.floodBannerLatLng||CITY_HAZ.downtownLatLng||[METRO_LAT,METRO_LNG];
-  const banAt=geoToWorld(banLL[0],banLL[1]);
-  banner.position.set(banAt.x,55,banAt.z);H.group.add(banner);H.labels.push(banner);
-  /* activate underpasses that sit inside certain flood footprints */
-  if(UNDERPASSES.length){
-    let n=0;
-    for(const up of UNDERPASSES){
-      const hit=FLOOD_CERTAIN.some(z=>{
-        const dx=up.x-z.x,dz=up.z-z.z;return dx*dx+dz*dz<(z.r*1.15)*(z.r*1.15);
-      });
-      if(hit&&!floods.some(f=>f.up===up)){activateFlood(up);n++;if(n>=8)break;}
-    }
-  }
-}
 function hazSetYieldUI(mode){
   const row=$('hazYieldRow');
   const nuke=$('hazNukeRow');
   if(row)row.classList.toggle('show',mode==='nuclear');
   if(nuke)nuke.classList.toggle('show',mode==='nuclear');
 }
-function hazLiveHurricaneStatus(){
-  const wx=liveWx||{};
-  const w=wx.wind||0;
-  const cat=w>=130?4:w>=100?3:w>=75?2:w>=40?1:0;
-  const catTxt=cat?('Category '+cat+(cat>=3?'–'+(cat+1):'')+' potential'):'Tropical-storm force winds';
-  const hum=wx.hum!=null?wx.hum:65;
-  if(HTS_CITY_ID==='austin'){
-    const rainIn=cat>=3?8:cat>=2?5:cat>=1?3:1.5;
-    return catTxt+' · live wind '+w+' mph · humidity '+hum+'%'
-      +' · modeled rain '+rainIn+'–'+(rainIn+3)+' in Central Texas'
-      +' · relief: I-35 N–S, MoPac, US-183, SH-71, SH-130';
-  }
-  if(HTS_CITY_ID==='houston'){
-    const surgeFt=cat>=3?12:cat>=2?8:cat>=1?4:2;
-    return catTxt+' · live wind '+w+' mph · humidity '+hum+'%'
-      +' · modeled surge '+surgeFt+'–'+(surgeFt+4)+' ft Galveston Bay'
-      +' · evac: I-45 N, I-10 W, US-59 N, SH-288 N';
-  }
-  if(CITY_HAZ.coastal){
-    const surgeFt=cat>=3?10:cat>=2?6:cat>=1?3:1;
-    return catTxt+' · live wind '+w+' mph · humidity '+hum+'%'
-      +' · modeled coastal surge '+surgeFt+'–'+(surgeFt+3)+' ft near '+CITY_NAME
-      +' · outbound freeways congested';
-  }
-  const rainIn=cat>=2?5:cat>=1?3:1.5;
-  return catTxt+' · live wind '+w+' mph · humidity '+hum+'%'
-    +' · modeled rain '+rainIn+'–'+(rainIn+3)+'" over '+METRO_NAME
-    +' · flash-flood risk on local corridors';
+function hazardWeather(){
+  const w=liveWx;
+  return w&&Number.isFinite(w.at)&&Date.now()-w.at<1800000&&w.at<=Date.now()+120000?w:null;
 }
-function hazLiveWildfireStatus(){
-  const wx=liveWx||{};
-  const hum=wx.hum!=null?wx.hum:50;
-  const w=wx.wind||0;
-  const rain=wxBlend.rain||0;
-  const idx=clamp((100-hum)/100*(w/22)*(1-rain*0.85),0,1);
-  const risk=idx>0.65?'EXTREME':idx>0.4?'ELEVATED':idx>0.2?'MODERATE':'LOW';
-  if(HTS_CITY_ID==='austin'){
-    return risk+' fire weather · humidity '+hum+'% · wind '+w+' mph'
-      +' · Balcones / Bee Cave / Lake Travis / Dripping Springs most exposed'
-      +' · smoke drift toward MoPac & downtown if winds W–SW';
-  }
-  if(HTS_CITY_ID==='houston'){
-    return risk+' fire weather · humidity '+hum+'% · wind '+w+' mph'
-      +' · NW prairie / Cypress / Magnolia / Montgomery pine belt most exposed'
-      +' · smoke drift toward Energy Corridor if winds SW';
-  }
-  return risk+' fire weather · humidity '+hum+'% · wind '+w+' mph'
-    +' · dry fringe west / northwest of '+CITY_NAME+' most exposed'
-    +' · smoke may drift toward the metro core';
+function hazardReport(){
+  const el=$('hazConditions');if(!el)return;
+  const w=hazardWeather(),hit=w&&w.hourlyAt&&Math.abs(Date.now()-w.hourlyAt)<3600000&&forecastHourIndex(0);
+  const outlook=hit&&rainOutlook(w.hourly,hit.i,hit.u);
+  const reading=(v,u)=>Number.isFinite(v)?Math.round(v)+u:'—';
+  el.textContent=w?('Metro weather · '+fmtNwsUntil(new Date(w.at).toISOString())+'\nWind '+reading(w.wind,' mph')+' · Humidity '+reading(w.hum,'%')+'\n'+
+    (outlook?.some(v=>v!=null)?'Estimated rain · '+outlook.map((v,i)=>v==null?'':([1,6,24][i]+'h '+v.toFixed(2)+'″')).filter(Boolean).join(' · '):'Hourly rain forecast unavailable')):'Fresh metro weather unavailable';
+  const items=alertSummary(window.LIVE_NWS);
+  const node=$('hazAdvisory');
+  node.textContent=items===null?'NWS feed unavailable or out of date':items.length?
+    'NWS · checked '+fmtNwsUntil(window.LIVE_NWS.at)+'\n'+items.map(f=>f.properties.event+' · '+(f.properties.areaDesc||'Metro area')+' · expires '+fmtNwsUntil(f.properties.expires)).join('\n'):
+    'NWS · checked '+fmtNwsUntil(window.LIVE_NWS.at)+'\nNo matching flood, tropical or fire alerts in this metro feed.';
+  const H=window.HAZARD;
+  if(H?.mode==='wildfire')H.wind=drift(w?.wind,w?.windDir);
 }
-function hazLiveFloodStatus(){
-  let precip24=0;
-  if(liveWx&&liveWx.hourly&&liveWx.hourly.precipitation){
-    const h=liveWx.hourly.precipitation;
-    for(let i=0;i<Math.min(24,h.length);i++)precip24+=h[i]||0;
+setInterval(()=>{
+  const feed=window.LIVE_NWS;
+  if(feed?.ok){
+    const current=alertSummary(feed)===null?[]:feed.features.filter(f=>activeBulletin(f.properties));
+    if(current.length!==feed.features.length){
+      feed.features=current;feed.count=current.length;syncNWSAlerts(current);
+    }
+    if($('wxReport')?.classList.contains('on'))renderWeatherWarnings(current);
   }
-  if(HTS_CITY_ID==='austin'){
-    const cls=precip24>=3?'>Memorial Day–class rain forecast':'Onion Creek / Memorial Day footprint';
-    return cls+' ('+precip24.toFixed(2)+'" /24h forecast) · '
-      +FLOOD_CERTAIN.length+' certain zones + Lady Bird ribbon'
-      +' · Shoal / Onion / Walnut light when forecast >2"';
+  hazardReport();
+},30000);
+function naturalScenario(mode,H,sc){
+  const scale=Number($('hazStrength')?.value)||1;
+  H.congBoost=Math.min(.85,sc.cong*scale);H.zones=[];H.roadCache=new WeakMap();
+  const zone=(x,z,r,hex)=>{
+    H.zones.push({x,z,r});H.group.add(hazMakeDisk(x,z,r,hex,.19,1.5));
+    const ring=hazMakeRing(x,z,r*.98,r,hex,2,.36);H.group.add(ring.mesh);H.rings.push(ring);
+  };
+  const origin=CITY_HAZ.downtownLatLng||[METRO_LAT,METRO_LNG];
+  let center=geoToWorld(...origin),radius=12000,desc='';
+  if(mode==='flood'){
+    if(HTS_CITY_ID==='houston'&&WS!==1){
+      const width=140*scale;
+      H.channelRisk=channelIndex(channels.rows,width);
+      const positions=[];
+      for(const [,pts] of channels.rows)for(let i=1;i<pts.length;i++){
+        const [x,z]=pts[i-1],[u,v]=pts[i],len=Math.hypot(u-x,v-z);
+        if(!len)continue;
+        const a=(v-z)*width/len,b=(x-u)*width/len;
+        positions.push(x+a,1,z+b,x-a,1,z-b,u+a,1,v+b,u+a,1,v+b,x-a,1,z-b,u-a,1,v-b);
+      }
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+      H.group.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0x328bdc,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false})));
+      desc='Blue bands follow mapped sections of six waterways. The '+Math.round(width)+' m buffer on each side is illustrative. It does not model flood depth, drainage or reservoir releases.';
+      radius=9200;
+    }else{
+      for(const p of FLOOD_CERTAIN)zone(p.x,p.z,p.r*scale,0x388ae4);
+      desc='Blue circles show example flood impacts. Water depth and road closures are unknown.';
+    }
+    let count=0;
+    for(const up of UNDERPASSES){
+      if(hazardWeight(up.x,up.z)>.05&&!floods.some(f=>f.up===up)){
+        activateFlood(up);if(++count>=8)break;
+      }
+    }
+  }else if(mode==='hurricane'){
+    const hou=HTS_CITY_ID==='houston';
+    if(hou)center=geoToWorld(29.55,-95.08);
+    const size=miToUnits(19)*scale;
+    for(const [dx,dz] of [[.52,.7],[0,0],[-.58,-.6]])zone(center.x+dx*size,center.z+dz*size,size*.78,0x9883ec);
+    radius=size*2.35;
+    desc='Purple areas simulate a hypothetical storm corridor. No predicted track, storm category, surge height or evacuation route.';
+  }else{
+    const fires=CITY_HAZ.wildfireLatLng?.map(([lat,lon,r])=>{const p=geoToWorld(lat,lon);return [p.x,p.z,r]})||
+      HOUSTON_WILDFIRE_XZ.map(([x,z,r])=>[W(x),W(z),r*WS]);
+    const w=hazardWeather();H.wind=drift(w?.wind,w?.windDir);
+    for(const [x,z,r] of fires){
+      zone(x,z,r*scale,0xfa873d);
+      for(let i=0;i<6;i++){
+        const sm=hazMakeDisk(x,z,r*.5,0x73675e,.17,12+i*2);
+        sm.userData.start={x,z,phase:i/6};H.group.add(sm);H.smoke.push(sm);
+      }
+    }
+    if(fires.length){center={x:fires[0][0],z:fires[0][1]};radius=fires[0][2]*6}
+    desc='Orange circles are hypothetical fires. Smoke follows available metro wind. Fuel moisture and actual fire locations are unknown.';
   }
-  if(HTS_CITY_ID==='houston'){
-    const harveyClass=precip24>=3?'>Harvey-class rain forecast':'Harvey-class footprint';
-    return harveyClass+' ('+precip24.toFixed(2)+'" /24h forecast) · '
-      +FLOOD_CERTAIN.length+' certain zones + bayou ribbons'
-      +' · Addicks/Barker release paths light when forecast >2"';
-  }
-  const cls=precip24>=3?'Heavy rain forecast':'Local flood footprint';
-  return cls+' ('+precip24.toFixed(2)+'" /24h forecast) · '
-    +FLOOD_CERTAIN.length+' flood-prone zones for '+CITY_NAME
-    +' · educational overlay';
+  H.roadCache=new WeakMap();
+  sc.fly={x:center.x,z:center.z,r:radius};
+  const st=$('hazStatus');st.textContent='Simulation only · '+desc;
+  const sp=warnSprite(mode,'Simulation only',mode+' scenario',.45);sp.position.set(center.x,65,center.z);H.group.add(sp);H.labels.push(sp);
+}
+function hazardWeight(x,z){
+  const H=window.HAZARD;
+  if(!H.active||!H.zones)return 0;
+  return H.channelRisk?H.channelRisk(x,z):exposure(H.zones,x,z);
 }
 function hazActivate(mode){
   const sc=HAZ_SCENARIOS[mode];if(!sc)return;
@@ -12775,114 +12801,7 @@ function hazActivate(mode){
   });
   hazSetYieldUI(mode);
 
-  if(mode==='hurricane'){
-    const wx=liveWx||{};
-    const w=wx.wind||0;
-    const catScale=clamp(w/85,0.6,1.35);
-    if(HTS_IS_AUS){
-      const core=geoToWorld(30.15,-97.55); /* Gulf moisture push into SE Travis */
-      H.group.add(hazMakeDisk(core.x,core.z,700*catScale,0x6366f1,0.28,3));
-      H.group.add(hazMakeDisk(core.x,core.z,1400*catScale,0x4c1d95,0.14,2.2));
-      H.group.add(hazMakeDisk(core.x,core.z,2200*catScale,0x312e81,0.08,1.8));
-      const r1=hazMakeRing(core.x,core.z,800*catScale,1050*catScale,0xa78bfa,4,0.42);H.group.add(r1.mesh);H.rings.push(r1);
-      const r2=hazMakeRing(core.x,core.z,1500*catScale,1850*catScale,0x7c3aed,3.5,0.32);H.group.add(r2.mesh);H.rings.push(r2);
-      const trackSp=warnSprite('hurricane','Rain shield','Central Texas',0.4);
-      trackSp.position.set(core.x,50,core.z);H.group.add(trackSp);H.labels.push(trackSp);
-      for(const [lat,lng,lr] of [[30.245,-97.77,380],[30.265,-97.75,320],[30.21,-97.69,360],[30.35,-97.68,300]]){
-        const p=geoToWorld(lat,lng);
-        H.group.add(hazMakeDisk(p.x,p.z,lr*catScale,0x2563eb,0.22,2));
-      }
-      for(const [lat,lng,r,nm] of [[30.35,-97.73,260,'I-35 N'],[30.20,-97.75,260,'I-35 S'],[30.29,-97.76,240,'MoPac'],[30.22,-97.80,240,'SH-71 W'],[30.267,-97.743,220,'Downtown']]){
-        const p=geoToWorld(lat,lng);
-        H.group.add(hazMakeDisk(p.x,p.z,r,0xc4b5fd,0.14,5));
-        const ev=textSprite('Relief · '+nm,0.32);ev.position.set(p.x,24,p.z);H.group.add(ev);H.labels.push(ev);
-      }
-      sc.fly={x:core.x,z:core.z,r:clamp(2400*catScale,1800,4200)};
-    }else if(HTS_CITY_ID==='houston'){
-      const core=geoToWorld(29.35,-94.85);
-      H.group.add(hazMakeDisk(core.x,core.z,900*catScale,0x6366f1,0.28,3));
-      H.group.add(hazMakeDisk(core.x,core.z,1800*catScale,0x4c1d95,0.14,2.2));
-      H.group.add(hazMakeDisk(core.x,core.z,2800*catScale,0x312e81,0.08,1.8));
-      const r1=hazMakeRing(core.x,core.z,1000*catScale,1300*catScale,0xa78bfa,4,0.42);H.group.add(r1.mesh);H.rings.push(r1);
-      const r2=hazMakeRing(core.x,core.z,2000*catScale,2400*catScale,0x7c3aed,3.5,0.32);H.group.add(r2.mesh);H.rings.push(r2);
-      const trackSp=warnSprite('hurricane','Landfall cone','Galveston Bay',0.4);
-      trackSp.position.set(core.x,50,core.z);H.group.add(trackSp);H.labels.push(trackSp);
-      /* Surge pockets stay on bay / Clear Lake — not Magnolia Park land */
-      for(const [lx,lz,lr] of [[W(2050),W(3020),500*WS],[W(4650),W(2350),1400*WS],[W(3800),W(-200),600*WS],[W(2450),W(420),450*WS]]){
-        H.group.add(hazMakeDisk(lx,lz,lr*catScale,0x2563eb,0.22,2));
-      }
-      for(const [x,z,r,nm] of [[60,-800,280,'I-45 N'],[-1200,-200,320,'I-10 W'],[400,-1400,300,'US-59 N'],[60,60,260,'Downtown']]){
-        H.group.add(hazMakeDisk(x,z,r,0xc4b5fd,0.14,5));
-        const ev=textSprite('Evac · '+nm,0.32);ev.position.set(x,24,z);H.group.add(ev);H.labels.push(ev);
-      }
-      sc.fly={x:core.x,z:core.z,r:clamp(2800*catScale,2200,5200)};
-    }else{
-      /* Pack metros — storm core SE of origin; never reuse Galveston / Houston freeway labels */
-      const [oLat,oLng]=CITY_HAZ.downtownLatLng||[METRO_LAT,METRO_LNG];
-      const core=geoToWorld(oLat-(CITY_HAZ.coastal?0.28:0.12),oLng+(CITY_HAZ.coastal?0.22:0.10));
-      const coreScale=CITY_HAZ.coastal?1:0.72;
-      H.group.add(hazMakeDisk(core.x,core.z,800*catScale*coreScale,0x6366f1,0.28,3));
-      H.group.add(hazMakeDisk(core.x,core.z,1600*catScale*coreScale,0x4c1d95,0.14,2.2));
-      H.group.add(hazMakeDisk(core.x,core.z,2400*catScale*coreScale,0x312e81,0.08,1.8));
-      const r1=hazMakeRing(core.x,core.z,900*catScale*coreScale,1200*catScale*coreScale,0xa78bfa,4,0.42);H.group.add(r1.mesh);H.rings.push(r1);
-      const r2=hazMakeRing(core.x,core.z,1700*catScale*coreScale,2100*catScale*coreScale,0x7c3aed,3.5,0.32);H.group.add(r2.mesh);H.rings.push(r2);
-      const trackSp=warnSprite('hurricane',CITY_HAZ.coastal?'Landfall cone':'Storm shield',METRO_NAME,0.4);
-      trackSp.position.set(core.x,50,core.z);H.group.add(trackSp);H.labels.push(trackSp);
-      const dt=geoToWorld(oLat,oLng);
-      H.group.add(hazMakeDisk(dt.x,dt.z,320*catScale,0x2563eb,0.22,2));
-      const roads=(HTS_PACK&&HTS_PACK.roads)||[];
-      for(const road of roads.slice(0,4)){
-        const pts=road.pts;if(!pts||pts.length<2)continue;
-        const mid=pts[Math.floor(pts.length/2)];
-        H.group.add(hazMakeDisk(mid[0],mid[1],240,0xc4b5fd,0.14,5));
-        const ev=textSprite((CITY_HAZ.coastal?'Evac':'Relief')+' · '+(road.short||road.name||'Corridor'),0.32);
-        ev.position.set(mid[0],24,mid[1]);H.group.add(ev);H.labels.push(ev);
-      }
-      sc.fly={x:core.x,z:core.z,r:clamp(2600*catScale,2000,4800)};
-    }
-    if(!sc.fly){
-      const ll=CITY_HAZ.downtownLatLng||[METRO_LAT,METRO_LNG];
-      const p=geoToWorld(ll[0],ll[1]);
-      sc.fly={x:p.x,z:p.z,r:3600};
-    }
-    const st=$('hazStatus');if(st)st.textContent=hazLiveHurricaneStatus();
-  }else if(mode==='wildfire'){
-    const wx=liveWx||{};
-    const hum=wx.hum!=null?wx.hum:50;
-    const w=wx.wind||0;
-    const idx=clamp((100-hum)/100*(w/22),0.2,1);
-    const fires=CITY_HAZ.wildfireLatLng
-      ?CITY_HAZ.wildfireLatLng.map(([lat,lng,r])=>{const p=geoToWorld(lat,lng);return [p.x,p.z,r];})
-      :(HTS_CITY_ID==='houston'?HOUSTON_WILDFIRE_XZ:[]);
-    for(const [x,z,r] of fires){
-      const rs=r*(0.7+idx*0.5);
-      H.group.add(hazMakeDisk(x,z,rs,0xea580c,0.35+idx*0.15,2.5));
-      H.group.add(hazMakeDisk(x,z,rs*1.8,0xf97316,0.16,2));
-      const ring=hazMakeRing(x,z,rs*1.9,rs*2.25,0xfdba74,4,0.35);H.group.add(ring.mesh);H.rings.push(ring);
-      for(let i=0;i<5;i++){
-        const sm=hazMakeDisk(x+i*180+80,z-i*120-40,90+i*40,0x78716c,0.14-i*0.02,8+i*3);
-        H.group.add(sm);H.smoke.push(sm);
-      }
-    }
-    const wr=hazWindRad();
-    const smokeLL=CITY_HAZ.smokeOriginLatLng||CITY_HAZ.downtownLatLng||[METRO_LAT,METRO_LNG];
-    const smokeOrigin=geoToWorld(smokeLL[0],smokeLL[1]);
-    for(let i=1;i<=6;i++){
-      const t=i/6;
-      const sx=smokeOrigin.x+Math.cos(wr)*1200*t;
-      const sz=smokeOrigin.z+Math.sin(wr)*1200*t;
-      H.group.add(hazMakeDisk(sx,sz,200+120*t,0x57534e,0.1*(1-t*0.3),10+t*2));
-    }
-    const st=$('hazStatus');if(st)st.textContent=hazLiveWildfireStatus();
-    const smokeAt=smokeOrigin;
-    sc.fly={x:smokeAt.x,z:smokeAt.z,r:3200};
-  }else if(mode==='flood'){
-    hazBuildFlood();
-    const precip=hazLiveFloodStatus();
-    const st=$('hazStatus');if(st)st.textContent=precip;
-    const banLL=CITY_HAZ.floodBannerLatLng||CITY_HAZ.downtownLatLng||[METRO_LAT,METRO_LNG];
-    const banAt=geoToWorld(banLL[0],banLL[1]);
-    sc.fly={x:banAt.x,z:banAt.z,r:2800};
+  if(mode!=='nuclear'){naturalScenario(mode,H,sc);hazardReport();
   }else if(mode==='nuclear'){
     hazPopulateNukeUI();
     const top=hazNukeRankTargets()[0];
@@ -12913,7 +12832,7 @@ function hazActivate(mode){
     ab='SIM '+y.label+' — top likely target '+top.short+' ('+top.lik.pct+'%). Click map for any point. '
       +'5 psi: '+y.severe.toFixed(2)+' mi · thermal: '+y.thermal.toFixed(2)+' mi · 1 psi: '+y.light.toFixed(2)+' mi. Drill only.';
   }
-  el.innerHTML='<div class="at">'+sc.title+'</div><div class="ab">'+ab+'</div>';
+  if(mode!=='nuclear')el.textContent='Simulation · '+mode+' · Illustrative traffic impacts only';else el.innerHTML='<div class="at">'+sc.title+'</div><div class="ab">'+ab+'</div>';
   document.getElementById('alerts').prepend(el);
   H.alertEl=el;
 
@@ -12935,7 +12854,7 @@ function hazDeactivate(){
   hazSetYieldUI(null);
   const mapBtn=$('hazNukeMapBtn');if(mapBtn)mapBtn.classList.remove('on');
   const st=$('hazStatus');
-  if(st)st.textContent='No active hazard prediction. Pick a scenario to preview impacts on traffic & the map.';
+  if(st)st.textContent='Pick a scenario to simulate traffic impacts.';
 }
 function rayGroundHit(e){
   _ndc.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
@@ -12953,19 +12872,30 @@ function updateHazard(dt){
   const pulse=0.85+0.15*Math.sin(H.t*1.8);
   for(const r of H.rings){
     r.mat.opacity=clamp((r.mat.userData&&r.mat.userData.baseOp!=null?r.mat.userData.baseOp:0.35)*H.intensity*pulse,0.08,0.75);
-    const s=1+0.03*Math.sin(H.t*1.2+r.baseR*0.001);
+    const s=H.zones?1:1+0.03*Math.sin(H.t*1.2+r.baseR*0.001);
     r.mesh.scale.set(s,s,1);
   }
   for(const sm of H.smoke){
+    if(sm.userData.start){
+      const {x,z,phase}=sm.userData.start,t=(H.t/45+phase)%1;
+      sm.position.x=x+H.wind[0]*t*260;sm.position.z=z+H.wind[1]*t*260;
+      sm.material.opacity=.18*(1-t);continue;
+    }
     sm.material.opacity=clamp((sm.material.opacity||0.12)*0.99+0.002*Math.sin(H.t+sm.position.x),0.04,0.22);
     sm.position.x+=dt*12;sm.position.z-=dt*6;
   }
   if(H.group)H.group.visible=!window.osmMode&&!H._dropHide;
 }
-function hazardCongBoost(){
+function hazardCongBoost(road,k){
   const H=window.HAZARD;
   if(!H.active)return 0;
-  return H.congBoost*H.intensity;
+  if(!H.zones)return H.congBoost*H.intensity;
+  let weights=H.roadCache.get(road);
+  if(!weights){
+    weights=Float32Array.from(road.segX,(x,i)=>hazardWeight(x,road.segZ[i]));
+    H.roadCache.set(road,weights);
+  }
+  return H.congBoost*H.intensity*(weights[k]||0);
 }
 function stormTrafficBoost(){
   const alerts=window.STORM_TRACKER&&window.STORM_TRACKER.alerts&&window.STORM_TRACKER.alerts.all;
@@ -13096,7 +13026,7 @@ function trafficTick(dt){
         d*=dir.segMult[k];
         d+=wxBlend.cong;
         d+=stormBoost;
-        d+=hazardCongBoost();
+        if(!window.HAZARD.zones||!window.HTS_TRAFFIC2)d+=hazardCongBoost(road,k);
         d+=hazardNukeRoadBoost(road,(k+0.5)/dir.segCong.length*road.s.total);
         d+=0.05*Math.sin(simClock*0.00025+dir.segPhase[k]);
         for(const inc of roadIncidents(road,dir)){
@@ -13232,7 +13162,7 @@ function trafficTick(dt){
           if(lane[i].police)continue;
           roadPos(road,dir.sign>0?lane[i].s:road.s.total-lane[i].s,_rp);
           const dx=_rp.px-cam.target.x,dz=_rp.pz-cam.target.z;
-          if(dx*dx+dz*dz>1200000){lane.splice(i,1);removed++;break;}
+          if(lane[i]!==follow&&dx*dx+dz*dz>Math.max(1200000,vehicleCullR2()*1.44)){lane.splice(i,1);removed++;break;}
         }
       }
     }
@@ -13306,10 +13236,10 @@ function tryMerge(dir,li,lane,i,v){
 /* every car, SUV, pickup, van, taxi, sports car, bus, box truck and 18-wheeler is drawn with its detailed model
    (instanced per type and material); motorbikes/bikes keep their own instanced shapes */
 const LOD_STYLE={moto:'motorcycle',scooter:'motorcycle',car:'sedan',taxi:'sedan',sport:'sport',suv:'suv',pickup:'pickup',van:'van',bus:'h_bus',box:'h_box',semi:'h_semi',ev:'ev',hatch:'hatch',muscle:'muscle',cyber:'cyber'};
-const LOD_LEN={motorcycle:2.2,sedan:4.7,suv:4.8,pickup:5.5,van:5.1,sport:4.5,ev:4.67,hatch:4.15,muscle:4.78,cyber:5.7};
+const LOD_LEN={patrolCar:4.7,patrolSUV:4.8,motorcycle:2.2,sedan:4.7,suv:4.8,pickup:5.5,van:5.1,sport:4.5,ev:4.67,hatch:4.15,muscle:4.78,cyber:5.7};
 const _lodZero=new THREE.Matrix4().makeScale(0,0,0),_lodM=new THREE.Matrix4(),_lodQ=new THREE.Quaternion(),_lodP=new THREE.Vector3(),_lodS=new THREE.Vector3(),_lodY=new THREE.Vector3(0,1,0);
 const DT=(function(){const p={h_school:.024};for(const t of VEH_TYPES){const st=LOD_STYLE[t.id];if(st)p[st]=(p[st]||0)+t.p;}
-  const defs={};for(const st in p)defs[st]={cap:Math.min(MAX_INST,Math.ceil(MAX_INST*p[st]*2.2)+48),
+  const defs={patrolCar:{cap:96,build:()=>makeTourCar(0xffffff,'sedan',false,null,true)},patrolSUV:{cap:96,build:()=>makeTourCar(0xffffff,'suv',false,null,true)}};for(const st in p)defs[st]={cap:Math.min(MAX_INST,Math.ceil(MAX_INST*p[st]*2.2)+48),
     build:st==='motorcycle'?motorcycle:st.startsWith('h_')?()=>makeTrafficHeavy(st.slice(2)):()=>makeTourCar(0xffffff,st,false)};
   return createDetailedTraffic(scene,defs);})();
 const _lamp={h:0,t:0,hg:0,tg:0};
@@ -13329,7 +13259,7 @@ function detailedTraffic(n){
     if(d2>TRAFFIC_FAR*TRAFFIC_FAR&&v!==follow&&!v.police){_keep[i]=0;pools.setMatrixAt(i,_lodZero);extras.setMatrixAt(i,_lodZero);
       if(v._rig>=0){rigWheels.setMatrixAt(v._rig,_lodZero);rigWheels.setMatrixAt(v._rig+1,_lodZero);}continue;}
     if(d2>TRAFFIC_WHEEL*TRAFFIC_WHEEL)for(let w=0;w<4;w++)wheels.setMatrixAt(i*4+w,_lodZero);
-    const st=v.school?'h_school':LOD_STYLE[v.type.id];if(!st)continue;
+    const st=v.school?'h_school':v.police?(v.type.id==='suv'?'patrolSUV':'patrolCar'):LOD_STYLE[v.type.id];if(!st)continue;
     if(d2>TRAFFIC_DET*TRAFFIC_DET&&v!==follow)continue;
     const s=(LOD_LEN[st]?v.type.len/LOD_LEN[st]:1)*VS*(v._sc||1);
     _lodP.set(v._px,v._py,v._pz);_lodQ.setFromAxisAngle(_lodY,v._hd);_lodS.set(s,s,s);_lodM.compose(_lodP,_lodQ,_lodS);
@@ -13344,7 +13274,7 @@ function detailedTraffic(n){
     bodies.setMatrixAt(i,_lodZero);cabs.setMatrixAt(i,_lodZero);
     for(let w=0;w<4;w++)wheels.setMatrixAt(i*4+w,_lodZero);
     if(v._rig>=0){rigWheels.setMatrixAt(v._rig,_lodZero);rigWheels.setMatrixAt(v._rig+1,_lodZero);}
-    if(v.police||v.type.id==='taxi'){extras.getMatrixAt(i,_lodM);_lodM.elements[13]=v._py+DT.sets[st].top*s+0.18;extras.setMatrixAt(i,_lodM);}
+    if(v.police||v.type.id==='taxi'){extras.getMatrixAt(i,_lodM);if(v.police){_lodM.elements[12]-=.21*s*Math.sin(v._hd);_lodM.elements[14]-=.21*s*Math.cos(v._hd);}_lodM.elements[13]=v._py+DT.sets[st].top*s+(v.police ? .005 : .18);extras.setMatrixAt(i,_lodM);}
     else extras.setMatrixAt(i,_lodZero);
   }
   DT.end();
@@ -13402,11 +13332,11 @@ function drawVeh(idx,v,px,pz,deckY,fx,fz,heading,sc,detail){
   cabs.setMatrixAt(idx,dummy.matrix);
   cabs.setColorAt(idx,_col);
   /* Wheels/extras can drop for FPS — headlights/tails always placed (night needs them) */
-  if(detail!==false){
+  if(detail!==false||v.police){
     let ex=0,ey=0,ez=0,sx2=0,sy2=0,sz2=0;
     if(v.police){
       const on=Math.floor(performance.now()/540)%2;
-      ex=0;ey=t.h*VS*0.62+0.42;sx2=t.w*VS*0.66;sy2=0.34;sz2=1.1;
+      ex=0;ey=t.h*VS*0.62+0.42;sx2=1.29*VS;sy2=0.113;sz2=.24;
       _col.setHex(on?0xff2a1e:0x2a6bff);
     }else if(isSemi){
       ex=t.len*VS*0.435;ey=0;sx2=t.w*VS*0.9;sy2=1.85*VS;sz2=t.len*VS*0.13;
@@ -13810,7 +13740,7 @@ function envUpdate(dt,h){
   sunGlare.position.copy(sp);
   /* glare only when you actually look toward the sun — it used to wash over the map from above */
   {const _vd=camera.getWorldDirection(_glV||( _glV=new THREE.Vector3())),_sd=_glS||(_glS=new THREE.Vector3());_sd.copy(sp).sub(camera.position).normalize();
-   sunGlare.material.opacity=sunDisc.material.opacity*0.055*clamp((_vd.dot(_sd)-0.55)/0.4,0,1);}
+   sunGlare.material.opacity=sunDisc.material.opacity*0.026*clamp((_vd.dot(_sd)-0.76)/0.22,0,1);}
   keyCol(SUN_COL,h,_sc);sun.color.copy(_sc);
   /* Clear day ≈ full sun; partly cloudy softens; overcast/rain nearly diffuse-only */
   sun.intensity=1.58*keyNum(SUN_INT,h)*lerp(1,0.16,cl)*lerp(1,0.7,rainF);
@@ -13845,7 +13775,14 @@ function envUpdate(dt,h){
     for(const m of HTS_OSM_FACADE_MATS){
       if(!m.userData._dayCol)m.userData._dayCol=m.color.clone();
       m.color.copy(m.userData._dayCol).lerp(_nightTower,nightF*0.85);
-      m.emissiveIntensity=nightF*(WS!==1?1.15:0.8);
+      if(m.userData.tcGranite){
+        const cloud=clamp(wxBlend.cloud||0,0,1)*(1-nightF);
+        const copper=lowSun*(1-nightF)*(1-cloud);
+        m.color.r*=1-.26*cloud+.16*copper;
+        m.color.g*=1-.12*cloud+.035*copper;
+        m.color.b*=1-.075*cloud-.09*copper;
+      }
+      m.emissiveIntensity=nightF*(m.userData.nightStrength??(WS!==1?1.15:0.8));
       if(m.shininess!=null)m.shininess=lerp(m.userData._shin||(m.shininess||24),0,nightF);
       if(m.specular&&m.specular.isColor)m.specular.setScalar(0);
     }
@@ -13854,12 +13791,12 @@ function envUpdate(dt,h){
   /* suburb houses: warm windows after dusk */
   if(window.HTS_MYHOUSE)HTS_MYHOUSE.update(camera.position.x,camera.position.z,nightF);
   if(window.HTS_WTOWERS)HTS_WTOWERS.update(camera.position,nightF);
-  window.HTS_UTILITIES?.(camera.position);
-  if(window.HTS_LAND2&&HTS_LAND2.materials&&HTS_LAND2.materials.body)HTS_LAND2.materials.body.emissiveIntensity=nightF*1.15;
+  window.HTS_UTILITIES?.(camera.position);window.HTS_DISTRIBUTION?.(camera.position);
+  if(window.HTS_LAND2&&HTS_LAND2.materials&&HTS_LAND2.materials.body)HTS_LAND2.materials.body.emissiveIntensity=nightF*.46;
   if(window.sprawlMat){
     if(!sprawlMat.userData._dayCol)sprawlMat.userData._dayCol=sprawlMat.color.clone();
     sprawlMat.color.copy(sprawlMat.userData._dayCol).lerp(_nightTowerWarm,nightF*0.8);
-    sprawlMat.emissiveIntensity=nightF*0.78;
+    sprawlMat.emissiveIntensity=nightF*0.43;
   }
   if(window.towerRoof)towerRoof.color.setRGB(lerp(0.15,0.1,nightF),lerp(0.17,0.11,nightF),lerp(0.2,0.14,nightF));
   /* Corridor lamps: stay lit through normal driving / freeway views */
@@ -13943,19 +13880,20 @@ function envUpdate(dt,h){
     const lo=wxBlend.cLow==null?cl:wxBlend.cLow,md=wxBlend.cMid==null?cl*0.5:wxBlend.cMid,hiC=wxBlend.cHigh==null?0.2:wxBlend.cHigh;
     /* fraction of each layer's sprites shown = that deck's measured coverage; low deck >70% or rain = solid stratus */
     /* mid deck now drawn as flatter cumulus — no dotted altocumulus sprites */
-    const amt={cu:clamp(Math.max(lo,md*0.75)*1.1,0,1)*(1-clamp((lo-0.75)*3,0,0.7)),
+    const amt={cu:clamp(lo*1.1,0,1)*(1-clamp((lo-0.75)*3,0,0.7)),
       ac:clamp(md*1.05,0,1)*(1-clamp((lo-0.85)*5,0,0.9)),
       ci:clamp(hiC*1.05,0,1),
       st:clamp(Math.max((lo-0.6)*2.5,rn*1.3),0,1)};
     const grey=lerp(1,0.55,clamp(rn*1.2+Math.max(0,cl-0.85)*2,0,1));
     /* plane tours fly through the real cloud deck: inside a puff the view whites out briefly, like a real window */
     const flyingT=!!(window.HTS_TOUR&&HTS_TOUR.active&&HTS_TOUR.state&&HTS_TOUR.state.kind==='plane');let mist=0;
+    _cloudU.uCloudTime.value+=Math.min(drift,.4)*.052;
     _cloudU.uSunV.value.copy(sun.position).sub(sun.target.position).normalize().transformDirection(camera.matrixWorldInverse);
     for(const c of clouds.children){
       if(c.userData.upper&&!flyingT){c.visible=false;continue;}
       const ty=c.userData.type||'cu';
       /* soft threshold + eased opacity: puffs fade in/out as the measured cover changes instead of popping */
-      const on=clamp((amt[ty]-c.userData.u)*6+(ty==='cu'?0.25:0),0,1);
+      const on=amt[ty]>0?clamp((amt[ty]-c.userData.u)*8+Math.min(.5,amt[ty]*3),0,1):0;
       const base0=on>0?on*(ty==='cu'?clamp(0.72+cl*0.25,0,0.97):ty==='ac'?0.82:ty==='ci'?0.24+0.35*dayN:clamp(0.35+cl*0.55,0,0.9))*lerp(1,0.35,nightF):0;
       const base=c.userData.opS=c.userData.opS==null?base0:lerp(c.userData.opS,base0,clamp(dt*0.5,0,1));
       c.userData.baseOp=base;
@@ -13966,22 +13904,21 @@ function envUpdate(dt,h){
         lerp(lerp(0.14,grey,lit), lerp(1.0,_sc.r*1.08,0.8), gold),
         lerp(lerp(0.16,grey,lit), lerp(0.78,_sc.g*0.82,0.8), gold),
         lerp(lerp(0.22,grey*1.04,lit), lerp(0.82,_sc.b*0.9+0.08*hi,0.7), gold));
-      c.position.x+=c.userData.vx*drift;
+      const travel=drift*(.62+c.userData.vx*.061);
+      c.position.x+=cloudX*travel;c.position.z+=cloudZ*travel;
       /* endless deck: wrap around the camera on both axes */
       const span=c.userData.upper?17000:wrap;
       const dxCloud=c.position.x-cx,dzCloud=c.position.z-cz;
       if(Math.abs(dxCloud)>span)c.position.x-=Math.round(dxCloud/(2*span))*2*span;
       if(Math.abs(dzCloud)>span)c.position.z-=Math.round(dzCloud/(2*span))*2*span;
-      /* Soft vertical bob so the deck never looks frozen during time-lapse */
-      if(!liveMode){
-        c.position.y+=(Math.sin(simClock*0.0011+c.position.x*0.0002)*c.userData.vx*0.02)*dt*clamp(timeScale/90,1,20);
-      }
+      const margin=Math.max(Math.abs(c.position.x-cx),Math.abs(c.position.z-cz))/span;
+      const edgeFade=1-THREE.MathUtils.smoothstep(margin,.82,1);
       /* Fade puffs near the camera — prevents soft white radial fill on long plane tours */
       const prox=Math.hypot(c.position.x-cx,(c.position.y-cy)*0.65,c.position.z-cz);
       const nearFade=flyingT?clamp((prox-65)/480,0,1):prox<700?0:prox<1600?clamp((prox-700)/900,0,1):1;
-      c.userData.nearFade=nearFade;c.material.opacity=base*nearFade;
+      c.userData.nearFade=nearFade*edgeFade;c.material.opacity=base*c.userData.nearFade;
       c.visible=nearFade>0.04&&base>0.01;
-      if(flyingT&&base>.025)mist=Math.max(mist,base*cloudImmersion(cx-c.position.x,cy-c.position.y,cz-c.position.z,c.scale.x,ty));
+      if(flyingT&&base>.025)mist=Math.max(mist,edgeFade*base*cloudImmersion(cx-c.position.x,cy-c.position.y,cz-c.position.z,c.scale.x,ty));
     }
     {const me=window._mistEl||(window._mistEl=document.getElementById('cloudMist'));
       if(me){const v=Math.min(.74,mist*1.12);if(Math.abs(v-(me._v||0))>0.02||(v===0&&me._v)){me._v=v;me.style.opacity=v.toFixed(2);me.style.filter='brightness('+(1-0.78*nightF).toFixed(2)+')';}}}
@@ -14120,7 +14057,13 @@ function updateWhereAmI(){
     if((Math.hypot(x-60,z-60)>90000||(!p&&Math.hypot(x-60,z-60)>55000))&&window.HTS_IC&&HTS_IC.hw){
       let best=null,bd=1e18;
       for(const c of WORLD_CAT.cities){if(c.full)continue;const w=HTS_IC.hw(c.lat,c.lng),d=Math.hypot(w.x-x,w.z-z);if(d<bd){bd=d;best=c;}}
-      if(best){name=bd<40000?best.name:'Between cities';kind='ic';road=bd<40000?best.country:(best.name+' in '+Math.round(bd/1609.344)+' mi');}
+      if(best){
+        name=bd<40000?best.name:'Between cities';kind='ic';
+        const tour=window.HTS_TOUR?.active&&HTS_TOUR.state;
+        road=bd<40000?best.country:tour?.wx&&tour.remain>0&&tour.dest?.n?
+          tour.dest.n+' · '+Math.round(tour.remain/1609.344)+' mi to go':
+          'Nearest city · '+best.name+' · '+Math.round(bd/1609.344)+' mi';
+      }
     }
   }
   $('waDist').textContent=name||METRO_NAME;
@@ -14191,7 +14134,13 @@ function updateHUD(nightF,skyH){
   $('wxFeels').textContent=feels!=null?('feels like '+feels+'°'):'feels like —';
   $('wxHum').textContent=hum!=null?(hum+'%'):'—';
   $('wxWind').textContent=unavailable?'—':statsLive?(wxSrc.wind+' '+windArrow(windDir)):(6+Math.round(6*wxBlend.cloud))+' mph';
-  $('wxPrec').textContent=unavailable?'—':(statsLive?(wxSrc.precip||0):wxBlend.rain*0.22).toFixed(2)+'"';
+  const rate=wxMode==='auto'?wxSrc?.precip:rainPreviews[wxMode]?.[1]??(wxMode==='storm'?.75:0);
+  $('wxPrec').textContent=Number.isFinite(rate)?(rate>0&&rate<.01?'<0.01':rate.toFixed(2))+'″':'—';
+  $('wxPrec').title=wxMode==='auto'?'Hourly equivalent from the local weather interval':'Simulated hourly rate';
+  const rainStatus=$('rainStatus');
+  if(rainStatus)rainStatus.textContent=(wxMode==='auto'?(liveMode?'Auto · ':'Forecast · '):'Preview · ')+
+    (wxMode==='auto'&&!wxSrc?'Awaiting weather':rainLabel(wxMode==='auto'?wxSrc.rainAmt:rainPreviews[wxMode]?.[0]??WX[wxMode]?.rain))+
+    (rate>0?' · '+$('wxPrec').textContent+'/hr':'');
   const dew=statsLive?(wxSrc.dew!=null?wxSrc.dew:Math.round(temp-(100-hum)/2.8)):Math.round(temp-(100-hum)/2.8);
   $('wxDew').textContent=unavailable?'—':dew+'°';
   $('wxPress').textContent=unavailable?'—':(statsLive?(wxSrc.press!=null?wxSrc.press:(liveWx&&liveWx.press)):(29.92+0.06*Math.sin(simH/24*TAU)).toFixed(2))+'"';
@@ -14312,6 +14261,10 @@ function updateHUD(nightF,skyH){
         for(const f of list){
           const r=document.createElement('div');
           r.className='fcard';
+          r.tabIndex=0;
+          r.addEventListener('keydown',ev=>{
+            if(ev.target===r&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();r.click();}
+          });
           r.dataset.fkey=flightIdKey(f);
           flEl.appendChild(r);
           f.cardEl=r;
@@ -14448,13 +14401,16 @@ if(hazNukeMapBtn)hazNukeMapBtn.addEventListener('click',()=>{
   if(st&&HAZARD.nukePlaceMode)st.textContent='Click anywhere on the '+CITY_NAME+' map to place ground zero — rings show blast, thermal & fallout ranges.';
   else if(st&&HAZARD.nukeOrigin)st.textContent='Map placement off. Pick a target or re-enable click-to-place.';
 });
+$('hazStrength').addEventListener('change',()=>{const H=window.HAZARD;if(H.active&&H.zones)hazActivate(H.mode)});
+hazardReport();
 const hazClearBtn=$('hazClear');
 if(hazClearBtn)hazClearBtn.addEventListener('click',()=>hazDeactivate());
 
 if(HTS_CITY_ID==='houston'){
   const sel=$('locSelect'),group=document.createElement('optgroup');
   group.label='Houston close-ups';
-  for(const [id,label] of [['palmroyale','Palm Royale · Sweetwater'],['powerline','Electricity towers · East Houston'],['eztag','EZ TAG · Sam Houston Tollway']])group.append(new Option(label,id));
+  for(const [id,,x,z,radius,theta] of closeUps)CAM_VIEWS[id]={theta,phi:1.17,radius,target:[x,z]};
+  for(const [id,label] of [['palmroyale','Palm Royale · Sweetwater'],['williamsview','Williams Tower · Waterwall side'],['tcenergy','TC Energy Center · Downtown'],...closeUps,['powerline','Electricity towers · East Houston'],['eztag','EZ TAG · Sam Houston Tollway']])group.append(new Option(label,id));
   sel.insertBefore(group,sel.children[1]||null);
 }
 $('locSelect').addEventListener('change',e=>{
@@ -14463,7 +14419,7 @@ $('locSelect').addEventListener('change',e=>{
   const id=e.target.value;
   const p=CAM_VIEWS[id];if(!p)return;
   camGoal.theta=p.theta;camGoal.phi=p.phi;camGoal.radius=p.radius;
-  camGoal.target.set(p.target[0],0,p.target[1]);
+  camGoal.target.set(p.target[0],p.focusY??0,p.target[1]);
   try{
     const url=new URL(location.href);
     url.searchParams.set('city',HTS_CITY_ID);
@@ -14670,7 +14626,17 @@ slider.addEventListener('input',()=>{scrubbing=true;
   const sel=$('todSelect');if(sel)sel.value='preview';
   simH=+slider.value/60;recomputeSimOffset();syncDayButtons();});
 slider.addEventListener('change',()=>{scrubbing=false;shuffleTraffic();});
-$('wxSelect').addEventListener('change',e=>{wxMode=e.target.value;});
+{
+  const initialRain=new URLSearchParams(location.search).get('rain');
+  if(Object.hasOwn(rainPreviews,initialRain)||initialRain==='storm')$('wxSelect').value=wxMode=initialRain;
+  $('wxSelect').addEventListener('change',e=>{
+    wxMode=e.target.value;
+    const url=new URL(location.href);
+    if(url.searchParams.has('rain')){
+      url.searchParams.delete('rain');history.replaceState(null,'',url);
+    }
+  });
+}
 document.querySelectorAll('#volBtns .btn').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('#volBtns .btn').forEach(x=>x.classList.remove('on'));
   b.classList.add('on');volumeMode=b.dataset.vol;}));
@@ -14882,7 +14848,7 @@ function frame(now){
   } else if(document.body.classList.contains('ic-away'))document.body.classList.remove('ic-away');
   /* tour never started (or was ended): drop the pending city flight */ /* same canvas: the globe/other cities draw here, Houston sim sleeps */
   if(HTS_PEEK&&window._htsPeek&&window._htsPeek.paused)return;
-  const dt=Math.max(0,Math.min((now-last)/1000,0.08));last=now; /* rAF stamps can predate `last` after a long boot/resume: never step backwards */
+  const tourElapsed=document.hidden||now-last>1500?0:Math.max(0,(now-last)/1000);const dt=Math.max(0,Math.min((now-last)/1000,0.08));last=now; /* rAF stamps can predate `last` after a long boot/resume: never step backwards */
   const inOSM=!!window.osmMode;
   simClock=now;
   const skyH=houstonNow();
@@ -14932,7 +14898,7 @@ function frame(now){
   const nightF=envUpdate(dt,((simH+_icOff)%24+24)%24);window._nightF=nightF; window.HTS_STADIUMS?.setNight(nightF); photos?.update(nightF);window.HTS_LAND2?.blocks?.light(nightF);finishCity?.update(nightF,wxBlend.rain||0);
   try{if(!window.HTS_CELEB){window.HTS_CELEB=createCelebrations({scene,camera,u:UNITS_PER_MILE/1609.344});HTS_CELEB.bindUI();}HTS_CELEB.update(dt,nightF);}catch(e){if(!window._celebErr){window._celebErr=1;console.warn('[HTS] celebrations',e);}}
   {
-    const tTarget=inOSM?0:clamp((cam.radius-4200*WS)/(3200*WS),0,1);
+    const tTarget=inOSM||window.HTS_TOUR?.active?0:clamp((cam.radius-4200*WS)/(3200*WS),0,1);
     mapT+=(tTarget-mapT)*0.07;
     _fpsN++;_fpsDt+=dt;
     if(_fpsN>=36){_fpsAvg=36/_fpsDt;_fpsN=0;_fpsDt=0;
@@ -15064,7 +15030,7 @@ function frame(now){
     camGoal.theta+=dt*0.12;
   }
   /* Tour update first so Free look (orbit) gets a fresh target before applyCam */
-  if(!HTS_PEEK&&window.HTS_TOUR)HTS_TOUR.update(dt);
+  if(!HTS_PEEK&&window.HTS_TOUR)HTS_TOUR.update(tourElapsed);
   {const _tb=!!(window.HTS_TOUR&&HTS_TOUR.active);AMB.setBlocked(_tb);if(document.body.classList.contains('tour-on')!==_tb)document.body.classList.toggle('tour-on',_tb);}
   const _tourOn=window.HTS_TOUR&&HTS_TOUR.active;
   const _tourOrbit=_tourOn&&HTS_TOUR.state&&HTS_TOUR.state.view==='orbit';
@@ -15075,7 +15041,18 @@ function frame(now){
   if(typeof skyRoot!=='undefined')skyRoot.position.set(_tourOn?camera.position.x:cam.target.x,0,_tourOn?camera.position.z:cam.target.z);
 
   /* map-mode: gentle crossfade — keep 3D city tiny + clouds, avoid white flash */
-  const on=mapT>0.04;
+  const airborne=!!(_tourOn&&HTS_TOUR.state?.kind==='plane');
+  // Keep the opaque street map out of satellite and aircraft views.
+  const on=mapT>0.04&&!airborne&&!document.getElementById('photoToggle')?.checked;
+  const away=window.HTS_IC?.active()&&Math.hypot(camera.position.x-60,camera.position.z-60)>125000;
+  const regional=window.HTS_IC?.active()?clamp((Math.hypot(camera.position.x-60,camera.position.z-60)-95000)/30000,0,1):0;
+  ground.visible=!away;
+  const blendGround=regional>0&&regional<1;
+  if(ground.material.transparent!==blendGround){
+    ground.material.transparent=blendGround;ground.material.depthWrite=!blendGround;ground.material.needsUpdate=true;
+  }
+  ground.material.opacity=1-regional;
+  if(away&&HTS_TERR?.mesh)HTS_TERR.mesh.visible=false;
   if(gMap.visible!==on)gMap.visible=on;
   /* Cap map opacity so fogged 3D + sky still read; mute bright roads */
   const mapOp=mapT*0.72;
@@ -15155,6 +15132,17 @@ function frame(now){
     /* Windows: skip suburb LOD churn when FPS is soft */
     if(now>=nextStreetUpdate)
       {nextStreetUpdate=now+(_fpsAvg<35?150:70);updateOsmLod(camGoal.target.x,camGoal.target.z,camGoal.radius);}
+  }
+  const towerLamp=window.HTS_OSM_CITY?.group?.userData.beacon;
+  if(towerLamp){
+    towerLamp.visible=nightF>.12 && camera.position.distanceToSquared(towerLamp.position)<36000000;
+    if(towerLamp.visible){
+      const phase=now*.00034;
+      towerLamp.rotation.y=phase;
+      const sight=Math.atan2(camera.position.x-towerLamp.position.x,camera.position.z-towerLamp.position.z);
+      const level=nightF*(.18+.78*Math.pow(Math.max(0,Math.cos(phase-sight)),10));
+      towerLamp.material.color.setRGB(level,level*.91,level*.77);
+    }
   }
   if(!_planeCruise&&window.HTS_OSM_CITY){
     if(!_isWin||(cam.radius<2800&&_fpsAvg>=42)||(simClock|0)%2===0)
@@ -15242,7 +15230,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
       detailRadius:HTS_PEEK||_lowGpu?2800:(_isWin?4300:5100),
     });
     window.HTS_LAND2=land;
-    setInterval(()=>!document.hidden&&!window.HTS_WORLD_ACTIVE&&land.blocks.update(cam.target.x,cam.target.z,cam.radius).catch(e=>console.warn('Houston blocks',e)),HTS_PEEK?600:180);
+    setInterval(()=>!document.hidden&&!window.HTS_WORLD_ACTIVE&&land.blocks.update(cam.target.x,cam.target.z,Math.max(cam.radius,camera.position.y)).catch(e=>console.warn('Houston blocks',e)),HTS_PEEK?600:180);
      photos?.patch(land.materials.land);
     /* real-time Houston seasons (experimental): fall colour, bare winter branches, dormant lawns, live snow only */
     if(!/[?&]noseasons\b/.test(location.search))try{const se=createHoustonSeasons({crownMat:land.materials.crown,landMat:land.materials.land,getWcode:()=>liveWx&&liveWx.wcode});
@@ -15259,7 +15247,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
       planeTemplate:makeAirliner(0xff00ff,[0x00ff00,0x9aa2ab,0xff00ff,0x9aa2ab]),planeTemplates:Object.fromEntries(Object.keys(AIRLINER_TYPES).map((t)=>[t,makeAirliner(0xff00ff,[0x00ff00,0x9aa2ab,0xff00ff,0x9aa2ab],t)])),gaTemplate:makeProp(0x00ff00)});
     window.HTS_AIRPORTS2=ap;
     if(!HTS_PEEK){
-      window.HTS_PLACES2=createHoustonPlaces({camera,dom:renderer.domElement,getView:()=>({x:cam.target.x,z:cam.target.z,r:cam.radius})});
+      window.HTS_PLACES2=createHoustonPlaces({camera,dom:renderer.domElement,getView:()=>({x:cam.target.x,z:cam.target.z,r:Math.max(cam.radius,camera.position.y)})});
       const tk=createHoustonTanks({parent:scene,baseY:0.05});
       tk.ready.then((st)=>console.log('%cHouston tanks: '+JSON.stringify(st),'color:#cfd6dc')).catch((e)=>console.warn('[HTS] tanks',e&&e.message));
 
@@ -15289,23 +15277,30 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
         startTourDrive:(dest,o)=>{if(window.HTS_TOUR)HTS_TOUR.start('car','tour',dest,o);},
         /* any Houston-area address, house number, business or landmark — free OSM Nominatim, metro-bounded */
         geocode:(q)=>{
-      const nom=fetchWithTimeout(nominatimHost()+'/search?format=jsonv2&limit=6&countrycodes=us&bounded=1&viewbox=-96.35,30.65,-94.35,28.9&q='+encodeURIComponent(q),{},9000)
-        .then((r)=>r.json()).then((L)=>(L||[]).map((e)=>{const w=geoToWorld(+e.lat,+e.lon);const parts=String(e.display_name||'').split(', ');
-          return {key:e.osm_type+e.osm_id,n:/^\d/.test(parts[0])?parts[0]+' '+parts.slice(1).join(', '):parts.slice(0,3).join(', '),x:w.x,z:w.z,lat:+e.lat,lon:+e.lon};})).catch(()=>[]);
+      const nom=fetchWithTimeout(nominatimHost()+'/search?format=jsonv2&addressdetails=1&limit=8&countrycodes=us&bounded=1&viewbox=-96.35,30.65,-94.35,28.9&q='+encodeURIComponent(q),{},9000)
+        .then((r)=>r.json()).then((L)=>(L||[]).map((e)=>{const w=geoToWorld(+e.lat,+e.lon);const a=e.address||{},house=!!(a.house_number&&a.road);
+          const n=house?[a.house_number+' '+a.road,a.city||a.town||a.village||a.suburb,'TX',a.postcode].filter(Boolean).join(', '):String(e.display_name||'').split(', ').slice(0,4).join(', ');
+          return {key:e.osm_type+e.osm_id,n,house,src:'OpenStreetMap',x:w.x,z:w.z,lat:+e.lat,lon:+e.lon};})).catch(()=>[]);
       /* US Census geocoder: authoritative house-number ranges, used when OSM has no match */
       const census=()=>fetchWithTimeout('/api/census/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=json&address='+encodeURIComponent(/\b(tx|texas)\b/i.test(q)?q:q+', TX'),{},9000)
         .then((r)=>r.json()).then((j)=>((j&&j.result&&j.result.addressMatches)||[]).filter((m)=>m.coordinates&&m.coordinates.y>28.9&&m.coordinates.y<30.65&&m.coordinates.x>-96.35&&m.coordinates.x<-94.35)
-          .map((m)=>{const w=geoToWorld(m.coordinates.y,m.coordinates.x);return {key:'c'+m.coordinates.y.toFixed(5)+m.coordinates.x.toFixed(5),n:m.matchedAddress,x:w.x,z:w.z,lat:m.coordinates.y,lon:m.coordinates.x,src:'US Census'};})).catch(()=>[]);
+          .map((m)=>{const w=geoToWorld(m.coordinates.y,m.coordinates.x);return {key:'c'+m.coordinates.y.toFixed(5)+m.coordinates.x.toFixed(5),n:m.matchedAddress,x:w.x,z:w.z,lat:m.coordinates.y,lon:m.coordinates.x,house:true,src:'US Census · estimated street position'};})).catch(()=>[]);
       if(!/^\d+[a-z]?\s/i.test(q))return nom;
-      const verified=list=>{const matches=list.filter(r=>matchesAddress(q,r));if(!matches.length)throw Error('No address match');return matches};
-      return Promise.any([nom.then(verified),census().then(verified)]).catch(()=>[]);
+      
+      const mapped=nom.then(list=>list.filter(r=>r.house&&matchesAddress(q,r)));
+      const estimated=census().then(list=>list.filter(r=>matchesAddress(q,r)));
+      return Promise.race([mapped.then(rows=>rows.length?rows:estimated),estimated.then(async rows=>{
+        if(!rows.length)return mapped;
+        const priority=await Promise.race([mapped,new Promise(resolve=>setTimeout(()=>resolve([]),250))]);
+        return priority.length?priority:rows;
+      })]);
     },
         /* type-ahead suggestions (Photon = OSM search-as-you-type; Nominatim forbids autocomplete use) */
         suggest:(q,signal)=>fetch('https://photon.komoot.io/api/?limit=7&lang=en&bbox=-96.35,28.9,-94.35,30.65&lat='+(userGeo?userGeo.lat:29.76)+'&lon='+(userGeo?userGeo.lng:-95.37)+'&q='+encodeURIComponent(q),{signal})
           .then((r)=>r.json()).then((j)=>((j&&j.features)||[]).filter((f)=>{const P=f.properties,c=f.geometry&&f.geometry.coordinates;return P&&c&&P.osm_key!=='waterway'&&(!P.state||P.state==='Texas')&&(!P.postcode||/^77/.test(P.postcode))&&c[0]>-96.35&&c[0]<-94.35&&c[1]>28.9&&c[1]<30.65;}).map((f)=>{const P=f.properties,[lon,lat]=f.geometry.coordinates,w=geoToWorld(lat,lon);
             const street=P.street||(P.type==='street'?P.name:''),line1=P.housenumber&&street?P.housenumber+' '+street:(P.name||street||'');
             const n=[line1,P.city||P.locality||P.district||P.county,[P.state==='Texas'?'TX':P.state,P.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-            return {key:'p'+P.osm_type+P.osm_id,n,x:w.x,z:w.z,lat,lon,house:!!P.housenumber,street:P.type==='street',st:street,city:P.city||'',pc:P.postcode||''};}))
+            return {key:'p'+P.osm_type+P.osm_id,n,x:w.x,z:w.z,lat,lon,house:!!(P.housenumber&&street),street:P.type==='street',st:street,city:P.city||'',pc:P.postcode||''};}))
     });
       window.HTS_GEO2W=geoToWorld;
 const signs=createHoustonSigns({parent:scene});
@@ -15345,14 +15340,15 @@ const signs=createHoustonSigns({parent:scene});
            }
          },true);}).catch((e)=>console.warn('[HTS] my house',e&&e.message));}
         /* city water towers (OSM man_made=water_tower), each city in its own paint and lettering */
-        import('./render/poi-icons.js').then(async(m)=>{const L=await m.loadPois('data/houston/pois.json',(la,ln)=>geoToWorld(la,ln));const lay=m.createPoiIcons({dom:renderer.domElement,getCamera:()=>window.HTS_WORLD_ACTIVE||(window.HTS_TOUR&&window.HTS_TOUR.active)?null:camera,getView:()=>({x:cam.target.x,z:cam.target.z,r:cam.radius}),onPick:(p,cx,cy)=>openPoiCard({n:p.n,addr:m.POI_CAT[p.c][2]+' · '+p.lat.toFixed(5)+', '+p.lng.toFixed(5),x:p.x,z:p.z},cx,cy)});lay.setData(L);window.HTS_POIS=lay;}).catch((e)=>console.warn('[HTS] attractions',e&&e.message));
+        import('./render/poi-icons.js').then(async(m)=>{const L=await m.loadPois('data/houston/pois.json',(la,ln)=>geoToWorld(la,ln));const lay=m.createPoiIcons({dom:renderer.domElement,getCamera:()=>window.HTS_WORLD_ACTIVE||(window.HTS_TOUR&&window.HTS_TOUR.active)?null:camera,getView:()=>({x:cam.target.x,z:cam.target.z,r:Math.max(cam.radius,camera.position.y)}),onPick:(p,cx,cy)=>openPoiCard({n:p.n,addr:m.POI_CAT[p.c][2]+' · '+p.lat.toFixed(5)+', '+p.lng.toFixed(5),x:p.x,z:p.z},cx,cy)});lay.setData(L);window.HTS_POIS=lay;}).catch((e)=>console.warn('[HTS] attractions',e&&e.message));
         import('./render/houston-water-towers.js').then((m)=>{window.HTS_WTOWERS=m.createWaterTowers({parent:scene,geoToWorld,url:'data/houston/water-towers.json'});}).catch((e)=>console.warn('[HTS] water towers',e&&e.message));
+        import('./render/distribution.js').then(m=>{window.HTS_DISTRIBUTION=m.distribution(scene,hr,sl.onPave)}).catch(e=>console.warn('[HTS] poles',e));
         import('./render/utility-towers.js').then(m=>{window.HTS_UTILITIES=m.utilityTowers(scene)}).catch(e=>console.warn('[HTS] utilities',e));
         sl.ready.then((st)=>console.log('%cHouston streetlights: '+JSON.stringify(st),'color:#ffd080')).catch((e)=>console.warn('[HTS] streetlights',e&&e.message));
       }
       /* Sim budget > draw cap so near-camera streets stay full after distance cull */
       window.HTS_TRAFFIC2=createHoustonTraffic({stopSigns:window.HTS_SIGNS?.controls,net:hr.net,k:UNITS_PER_MILE/1609.344,baseY:0.25,rand,budget:_lowGpu?1450:_isWin?Math.min(MAX_INST+1000,2600):Math.min(MAX_INST+1300,4300),mkCar:mkCar2,
-        env:{cong:legacyCongAt,wx:()=>(wxBlend&&wxBlend.speed)||1,
+        env:{scenario:(x,z)=>hazardWeight(x,z)*window.HAZARD.congBoost*window.HAZARD.intensity,cong:legacyCongAt,wx:()=>(wxBlend&&wxBlend.speed)||1,
           headway:()=>clamp(lerp(5.5,1.4,clamp(demand(simH,weekend),0,1)),1.4,6)}});
       hr.onTile((ev,id,ways)=>ev==='add'?HTS_TRAFFIC2.addTile(id,ways):HTS_TRAFFIC2.removeTile(id));
       const noteEl=document.getElementById('tourNote');
@@ -15378,11 +15374,31 @@ const signs=createHoustonSigns({parent:scene});
   const goFab=$('mGoFab'), liveFab=$('mLiveFab'), moreFab=$('mMoreFab'), mapFab=$('mMapFab');
   const hudLoc=$('mHudLoc'), scrim=$('mSheetScrim'), tabs=$('mTabs');
   if(!goFab||!liveFab||!moreFab)return;
+  const positions=new Map();
+  const sections=$('citySections');
+  tabs?.addEventListener('keydown',e=>{
+    const buttons=[...tabs.querySelectorAll('button')],i=buttons.indexOf(e.target);
+    if(i<0)return;
+    const j={ArrowLeft:i-1,ArrowRight:i+1,ArrowUp:i-2,ArrowDown:i+2,Home:0,End:buttons.length-1}[e.key];
+    if(j==null)return;
+    e.preventDefault();
+    const next=buttons[(j+buttons.length)%buttons.length];
+    next.focus({preventScroll:true});next.click();
+  });
+  sections?.addEventListener('click',e=>{
+    const page=e.target.dataset.page;if(!page)return;
+    const scroll=$('cityScroll'),col=$('leftCol');
+    positions.set(col.dataset.section,scroll.scrollTop);
+    col.dataset.section=page;scroll.scrollTop=positions.get(page)||0;
+    for(const b of sections.children)b.setAttribute('aria-pressed',String(b.dataset.page===page));
+  });
   let activeTab='go';
   function isMobile(){return mq.matches;}
   function setTab(tab){
+    const scroll=$('controlScroll');
+    if(scroll.dataset.current)positions.set(scroll.dataset.current,scroll.scrollTop);
     activeTab=tab||'go';
-    document.body.classList.remove('m-tab-go','m-tab-live','m-tab-more');
+    document.body.classList.remove('m-tab-go','m-tab-live','m-tab-more','m-tab-celebrate');
     document.body.classList.add('m-tab-'+activeTab);
     [goFab,liveFab,moreFab].forEach(btn=>{
       const on=btn.dataset.tab===activeTab && document.body.classList.contains('m-panel-open');
@@ -15390,10 +15406,10 @@ const signs=createHoustonSigns({parent:scene});
       btn.setAttribute('aria-expanded',on?'true':'false');
     });
     if(tabs)tabs.querySelectorAll('button').forEach(b=>{
-      b.classList.toggle('on',b.dataset.tab===activeTab);
+      b.classList.toggle('on',b.dataset.tab===activeTab);b.setAttribute('aria-selected',String(b.dataset.tab===activeTab));
     });
-    const panel=$('panel');
-    if(panel)panel.scrollTop=0;
+    scroll.dataset.current=activeTab;
+    scroll.scrollTop=positions.get(activeTab)||0;
   }
   function syncFabs(){
     const open=document.body.classList.contains('m-panel-open');
@@ -15428,16 +15444,18 @@ const signs=createHoustonSigns({parent:scene});
   if(scrim)scrim.addEventListener('click',closeSheets);
   if(hudLoc)hudLoc.addEventListener('click',()=>{const btn=$('locBtn');if(btn)btn.click();});
   if(tabs)tabs.querySelectorAll('button').forEach(b=>{
-    b.addEventListener('click',()=>{openPanel(b.dataset.tab||'go');});
+    b.addEventListener('click',()=>{if(isMobile())openPanel(b.dataset.tab||'go');else setTab(b.dataset.tab||'go');});
   });
   mq.addEventListener('change',()=>{
     if(!mq.matches){
       closeSheets();
-      document.body.classList.remove('m-tab-go','m-tab-live','m-tab-more');
-      document.querySelectorAll('#panel .grp').forEach(g=>{g.style.display='';});
+      document.body.classList.remove('m-tab-go','m-tab-live','m-tab-more','m-tab-celebrate');
+      setTab(activeTab);
     }else setTab(activeTab);
   });
-  if(isMobile())setTab('go');
+  const query=new URLSearchParams(location.search);
+  if(query.has('celebrations')){if(isMobile())openPanel('celebrate');else setTab('celebrate');}
+  else setTab(query.has('air')?'live':'go');
 })();
 /* ==================== Metro switcher ==================== */
 (function setupCitySelect(){
@@ -15614,6 +15632,10 @@ const signs=createHoustonSigns({parent:scene});
   }
   function prepareStep(step){
     expandDesktopRails(step);
+    if(!isMobile()){
+      if(step.rail==='right')window.htsMobile?.setTab(step.mobileOpen||'go');
+      if(step.rail==='left')document.querySelector('#citySections [data-page="'+(/wx|weather/i.test(step.sel)?'weather':/news/i.test(step.sel)?'news':'roads')+'"]')?.click();
+    }
     if(!isMobile()||!window.htsMobile)return;
     if(step.mobileOpen)window.htsMobile.openPanel(step.mobileOpen);
     else window.htsMobile.closeSheets();
@@ -15726,12 +15748,12 @@ const signs=createHoustonSigns({parent:scene});
     wrap.className='grp';
     wrap.id='tourReplayGrp';
     wrap.innerHTML='<button type="button" class="btn" id="tourReplayPanel" style="width:100%">Replay city tour</button>';
-    panel.appendChild(wrap);
+    $('controlScroll').appendChild(wrap);
     $('tourReplayPanel').addEventListener('click',()=>start(true));
   }else if($('tourReplayPanel')){
     $('tourReplayPanel').textContent='Replay city tour';
   }
-  whenHtsReady(()=>{if(new URLSearchParams(location.search).has('world'))openWorldMap({fly:true});else if(new URLSearchParams(location.search).has('air')){
+  whenHtsReady(()=>{if(new URLSearchParams(location.search).has('celebrations')){window.htsMobile?.isMobile()?window.htsMobile.openPanel('celebrate'):window.htsMobile?.setTab('celebrate');return;}if(new URLSearchParams(location.search).has('world'))openWorldMap({fly:true});else if(new URLSearchParams(location.search).has('air')){
     const b=document.getElementById('findPlaneBtn');
     b?.scrollIntoView({block:'center'});
     let tries=0;
@@ -15755,12 +15777,15 @@ if('serviceWorker' in navigator){
     b.style.right=open?Math.round(innerWidth-r.left+16)+'px':'';
     for(const id of ['ambWrap','tollWrap','worldWrap']){const a=document.getElementById(id);if(a)a.style.right=b.style.right;}
   };
-  addEventListener('resize',place);
-  new MutationObserver(place).observe(document.body,{attributes:true,attributeFilter:['class']});
-  new ResizeObserver(place).observe(p);
-  /* the rail slides in with a .32 s transition — re-place once it settles so the button never ends up under it */
-  p.addEventListener('transitionend',place);
-  new MutationObserver(()=>setTimeout(place,360)).observe(document.body,{attributes:true,attributeFilter:['class']});
+  let pending=false,collapsed=document.body.classList.contains('right-collapsed');
+  const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;place()})}};
+  addEventListener('resize',schedule);
+  new MutationObserver(()=>{
+    const next=document.body.classList.contains('right-collapsed');
+    if(next!==collapsed){collapsed=next;schedule()}
+  }).observe(document.body,{attributes:true,attributeFilter:['class']});
+  new ResizeObserver(schedule).observe(p);
+  p.addEventListener('transitionend',e=>{if(e.target===p)schedule()});
   setTimeout(place,500);place();
 })();
 /* toll roads toggle: purple overlay of Houston's tolled freeways (OSM ref/name tags) + legend with miles per corridor */

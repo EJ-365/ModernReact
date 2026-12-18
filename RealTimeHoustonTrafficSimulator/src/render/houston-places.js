@@ -9,7 +9,7 @@ import * as THREE from 'three';
 /* rank: 0 city, 1 town, 2 suburb, 3 neighbourhood/village, 4 hamlet */
 const SHOW = [[5200, 1e9], [3200, 70000], [1700, 26000], [1100, 9000], [900, 5000]];
 const FONT = ['600 17px', '600 14px', '600 12.5px', '500 11.5px', '500 10.5px'];
-const MAXV = 70;
+const MAXV = 52;
 
 export function createHoustonPlaces({ camera, dom, getView, url = '/data/houston/places.json' }) {
   const host = document.createElement('div');
@@ -28,15 +28,16 @@ export function createHoustonPlaces({ camera, dom, getView, url = '/data/houston
     const { x: cx, z: cz, r } = getView();
     const W = dom.clientWidth, H = dom.clientHeight, boxes = [];
     shown = [];
+    const names=new Set();
     for (const p of P) {
       const [mn, far] = SHOW[p[2]];
-      if (r < mn || Math.hypot(p[0] - cx, p[1] - cz) > Math.max(far, r * 1.6)) continue;
+      if(r<mn||r>far||names.has(p[3])||(p[0]-cx)**2+(p[1]-cz)**2>(r*2.2)**2)continue;
       v.set(p[0], 0, p[1]).project(camera);
-      if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue;
-      const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H, w = p[3].length * (11 - p[2]) * 0.62 + 8, h = 20 - p[2] * 2;
+      if (v.z < -1 || v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue;
+      const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H, w = p[3].length * (11 - p[2]) + 16, h = 28 - p[2] * 2;
       const b = [sx - w / 2, sy - h / 2, sx + w / 2, sy + h / 2];
       if (boxes.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
-      boxes.push(b);
+      names.add(p[3]);boxes.push(b);
       shown.push([p, Math.min(1, (r - mn) / (mn * 0.6))]);
       if (shown.length >= MAXV) break;
     }
@@ -58,13 +59,19 @@ export function createHoustonPlaces({ camera, dom, getView, url = '/data/houston
       const [p, a] = shown[i], e = els[i];
       v.set(p[0], 0, p[1]).project(camera);
       e.style.transform = `translate(${((v.x + 1) / 2 * W).toFixed(1)}px,${((1 - v.y) / 2 * H).toFixed(1)}px) translate(-50%,-50%)`;
-      const op = v.z > 1 ? '0' : String(a);
+      const op = v.z < -1 || v.z > 1 ? '0' : String(a);
       if (e._op !== op) { e._op = op; e.style.opacity = op; }
     }
   }
   const ready = fetch(url).then((r) => r.json()).then((d) => {
     P = (d.p || []).slice().sort((a, b) => a[2] - b[2]);
-    setInterval(layout, 300); layout(); requestAnimationFrame(frame);
+    let signature='';
+    setInterval(()=>{
+      if(document.hidden||window.HTS_WORLD_ACTIVE)return;
+      const {x,z,r}=getView();
+      const key=[x,z,r,dom.clientWidth,dom.clientHeight,...camera.matrixWorld.elements].join(',');
+      if(key!==signature){signature=key;layout();}
+    },200);layout();requestAnimationFrame(frame);
     return P.length;
   });
   return { ready, host, get count() { return shown.length; } };

@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {createCelebrations} from '../src/fx/celebrate.js';
+import {createFireworks} from '../src/render/fireworks.js';
+import {readFileSync} from 'node:fs';
+test('simulator entry and accessible show choices',()=>{
+ const page=readFileSync('app.html','utf8');
+ assert.match(readFileSync('index.html','utf8'),/app.html">Enter Houston/);
+ assert.match(page,/data-tab="celebrate"/);
+ assert.doesNotMatch(page,/id="celebMode"/);
+ for(const name of ['christmas','newyear','fireworks','auto','preview','off'])assert.ok(page.includes('="'+name+'"'));
+});
+test('preview anytime in daylight, replay, switch, stop and return to scheduled mode',()=>{
+ const grad=()=>({addColorStop(){}});
+ const ctx={createLinearGradient:grad,createRadialGradient:grad,fillRect(){},measureText(){return {width:600}},fillText(){}};
+ const buttons=(key,names)=>names.map(name=>({dataset:{[key]:name},setAttribute(k,v){this[k]=v},querySelector:()=>({})}));
+ const modes=buttons('mode',['auto','preview','off']),shows=buttons('show',['christmas','newyear','fireworks']);
+ const elements={},panel={querySelector:k=>elements[k]??={},querySelectorAll:k=>k.includes('mode')?modes:shows};
+ Object.assign(globalThis,{window:{},requestAnimationFrame:()=>1,cancelAnimationFrame(){},addEventListener(){},document:{addEventListener(){},getElementById:()=>panel,createElement:()=>({getContext:()=>ctx})},innerHeight:900,devicePixelRatio:1});
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(),fx=createCelebrations({scene,camera});
+ const local=window.HTS_FIREWORKS=createFireworks({scene,camera,geoToWorld:()=>({x:0,z:0})});
+ window.HTS_CELEB=fx;fx.cfg.sound=false;fx.bindUI();
+ const frame=()=>{fx.update(.05,0);local.update(.05,0)};
+ modes[1].onclick();frame();assert.equal(fx.cfg.mode,'christmas');
+ shows[1].onclick();frame();assert.equal(fx.cfg.mode,'newyear');
+ assert.equal(scene.getObjectByName('celebrations').visible,true);
+ shows[1].onclick();frame();assert.equal(shows[1]['aria-pressed'],'true');
+ shows[2].onclick();frame();assert.ok(local.active&&local.particles>0);
+ modes[2].onclick();frame();assert.equal(local.active,false);assert.equal(local.particles,0);
+ assert.equal(scene.getObjectByName('celebrations').visible,false);
+ modes[0].onclick();frame();assert.equal(fx.cfg.mode,'auto');assert.equal(elements['#showSample'].hidden,true);
+});

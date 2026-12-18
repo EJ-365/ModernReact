@@ -1,3 +1,4 @@
+import {houstonNow} from '../fx/holiday-lights.js';
 /**
  * Fireworks: realistic aerial shells over Houston show sites.
  *
@@ -6,7 +7,7 @@
  * trailing stars, gold willow, ring, crossette, glitter), stars follow gravity + air drag and cool from
  * their metal-salt colour (strontium red, barium green, copper blue, sodium gold, magnesium white) to an
  * orange ember. Booms are delayed by the speed of sound from the camera.
- * Auto shows at night Dec 20 - Jan 1 and July 4; any time from the panel button.
+ * Auto local show on July 4; any time from the panel button.
  */
 import * as THREE from 'three';
 
@@ -42,7 +43,7 @@ export function createFireworks({ scene, camera, geoToWorld, getTarget = null, s
   let head = 0, alive = 0, showT = 0, showDur = 0, nextShell = 0, site = null, siteName = '', nextAuto = 0;
   const rnd = (a, b) => a + Math.random() * (b - a);
   function spawn(x, y, z, vx, vy, vz, c, l, s, kd, dr, gv, ax = 0) {
-    const i = head; head = (head + 1) % N; const j = i * 3;
+    const i = head; used=Math.max(used,i+1); head = (head + 1) % N; const j = i * 3;
     if (life[i] <= 0) alive++;
     pos[j] = x; pos[j + 1] = y; pos[j + 2] = z; vel[j] = vx; vel[j + 1] = vy; vel[j + 2] = vz;
     base[j] = c[0]; base[j + 1] = c[1]; base[j + 2] = c[2];
@@ -50,7 +51,7 @@ export function createFireworks({ scene, camera, geoToWorld, getTarget = null, s
     return i;
   }
   /* ---- sound: one shared noise buffer, filtered per boom ---- */
-  let ac = null, noise = null;
+  let ac = null, noise = null, checkAt=0, used=0;
   function audio() {
     if (window.HTS_FW_SOUND === false) return null;
     if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
@@ -113,9 +114,11 @@ export function createFireworks({ scene, camera, geoToWorld, getTarget = null, s
 
   function update(dt, nightF = 1) {
     if (!pts.visible) {
-      const d = new Date(), m = d.getMonth(), day = d.getDate(), now = Date.now();
-      const season = (m === 11 && day >= 20) || (m === 0 && day === 1) || (m === 6 && day === 4);
-      if (season && nightF > 0.7 && now > nextAuto) { nextAuto = now + 6 * 60 * 1000; show(Math.floor(Math.random() * SITES.length)); }
+      if(window.HTS_CELEB?.cfg.mode!=='auto'||nightF<=.7||Date.now()<checkAt)return;
+      checkAt=Date.now()+15000;
+      const d = houstonNow(), m = d.getMonth(), day = d.getDate(), now = Date.now();
+      const season = (m === 6 && day === 4);
+      if (window.HTS_CELEB?.cfg.mode==='auto' && season && nightF > 0.7 && now > nextAuto) { nextAuto = now + 6 * 60 * 1000; show(Math.floor(Math.random() * SITES.length)); }
       return;
     }
     dt = Math.min(dt, 0.05);
@@ -126,7 +129,7 @@ export function createFireworks({ scene, camera, geoToWorld, getTarget = null, s
       if (nextShell <= 0) { launch(); if (finale) { launch(); launch(); } nextShell = finale ? rnd(0.12, 0.3) : rnd(0.5, 1.7); }
     }
     let any = 0;
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < used; i++) {
       if (life[i] <= 0) continue;
       const j = i * 3;
       life[i] -= dt;
@@ -156,15 +159,19 @@ export function createFireworks({ scene, camera, geoToWorld, getTarget = null, s
       col[j] = (base[j] * (1 - em) + 1.0 * em) * b; col[j + 1] = (base[j + 1] * (1 - em) + 0.42 * em) * b; col[j + 2] = (base[j + 2] * (1 - em) + 0.1 * em) * b;
       siz[i] = size0[i] * (kd === 5 ? 1 + 2 * t : 0.55 + 0.45 * t);
     }
+    geo.setDrawRange(0,used);
+    for(const a of [aPos,aCol,aSiz]){a.clearUpdateRanges();if(used)a.addUpdateRange(0,used*a.itemSize)}
     aPos.needsUpdate = aCol.needsUpdate = aSiz.needsUpdate = true;
     if (!any && showT >= showDur) { pts.visible = false; site = null; }
   }
 
-  if (panel && !document.getElementById('fwGrp')) {
-    const wrap = document.createElement('div'); wrap.className = 'grp'; wrap.id = 'fwGrp';
-    wrap.innerHTML = '<button type="button" class="btn" id="fwBtn" style="width:100%" title="75-second aerial show at the nearest Houston show site (auto at night Dec 20 - Jan 1 and July 4)">Fireworks show</button>';
-    panel.appendChild(wrap);
-    wrap.querySelector('#fwBtn').addEventListener('click', (e) => { const n = show(); e.currentTarget.textContent = 'Fireworks: ' + n; setTimeout(() => { const b = document.getElementById('fwBtn'); if (b) b.textContent = 'Fireworks show'; }, 6000); });
+  function mute(off){
+    if(off&&ac){ac.close().catch(()=>{});ac=noise=null;}
   }
-  return { show, update, sites: SITES.map((s) => s[0]), get active() { return pts.visible; }, get particles() { return alive; }, get site() { return site; } };
+  function stop(){
+    mute(true);pts.visible=false;site=null;checkAt=0;
+    life.fill(0,0,used);siz.fill(0,0,used);
+    head=alive=used=showT=showDur=nextShell=0;
+  }
+  return { show, stop, mute, update, sites: SITES.map((s) => s[0]), get active() { return pts.visible; }, get particles() { return alive; }, get site() { return site; } };
 }

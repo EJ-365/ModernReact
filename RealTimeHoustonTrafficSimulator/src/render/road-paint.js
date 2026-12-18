@@ -42,6 +42,14 @@ export function applyRoadPaint(mat){
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.29,.26)*diffuse,fade*gutter*.64);
         diffuseColor.rgb*=1.-fade*(.16*htsPaint(edge-.36,.028,aaX)+.13*htsPaint(cut,.035,aaZ));
       }
+      // Track wear follows each lane instead of repeating at a fixed texture width.
+      if(kind>1.5 && aaX<.55){
+        float span=max(2.,(hw-.6)*(oneDir?2.:1.)/max(lanes,1.));
+        float dist=abs(fract((across+hw-.6)/span)-.5)*span;
+        float wear=1.-smoothstep(.04,.39,abs(dist-.79));
+        float shoulder=smoothstep(hw-.72,hw-.35,abs(across));
+        diffuseColor.rgb*=1.-(1.-smoothstep(.15,.55,aaX))*(wear*.084+shoulder*.16);
+      }
       float paintWhite=0.,paintYellow=0.;
       if(kind>.5){
         float stripe=kind>2.5?.19:.145;

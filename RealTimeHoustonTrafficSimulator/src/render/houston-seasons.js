@@ -58,7 +58,7 @@ varying float vSeasH; uniform float uFall, uBare, uSpring, uSnow;`)
     float k = vSeasH / ${DECID.toFixed(2)};
     vec3 fc = k < 0.3 ? vec3(0.72, 0.2, 0.1) : k < 0.55 ? vec3(0.66, 0.33, 0.12) : k < 0.8 ? vec3(0.82, 0.6, 0.16) : vec3(0.55, 0.38, 0.2);
     diffuseColor.rgb = mix(diffuseColor.rgb, fc * (0.55 + lum * 1.6), uFall*.38);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.3, 0.24) * (0.6 + lum), uBare * 0.56);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.3, 0.24) * (0.6 + lum), uBare * 0.22);
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.02, 1.12, 0.86), uSpring);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.98), uSnow * 0.45);

@@ -4,7 +4,11 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 // Generate the small-scale branching and leaf silhouettes just once.
 // Crossed sheets through the centre and four offset boughs keep parallax
 // when the camera orbits. Instance colours supply the individual leaf tones.
+let shared;
 export function liveOak(){
+  if(shared)return shared;
+  let map=null;
+  if(typeof document!=='undefined'){
   let seed=1928;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
@@ -34,6 +38,8 @@ export function liveOak(){
     }
   }
   const tex=new T.CanvasTexture(canvas);tex.anisotropy=4;tex.colorSpace=T.SRGBColorSpace;
+  map=tex;
+  }
   const planes=[];
   for(let i=0;i<4;i++){
     const p=new T.PlaneGeometry(3.25,2.58,2,2),pos=p.attributes.position;
@@ -49,7 +55,7 @@ export function liveOak(){
     }
     planes.push(p);
   }
-  const mat=new T.MeshLambertMaterial({map:tex,alphaTest:.32,side:T.DoubleSide});
+  const mat=new T.MeshLambertMaterial({map,alphaTest:.32,side:T.DoubleSide});
   mat.forceSinglePass=true;
-  return {geo:mergeGeometries(planes),mat};
+  return shared={geo:mergeGeometries(planes),mat};
 }

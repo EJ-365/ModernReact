@@ -111,7 +111,7 @@ async function ensureGround(scene) {
   }]);
   U.map.value = tex; U.nmap.value = ntex;
   const mat = new THREE.ShaderMaterial({
-    uniforms: U, fog: true, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4,
+    uniforms: U, fog: true, depthWrite: false, depthTest: false,
     /* fog is computed per pixel: this ground is one 1,200 km quad, so per-vertex fog depth painted it all fog-white */
     vertexShader: `varying vec3 vW;
       void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
@@ -127,13 +127,16 @@ async function ensureGround(scene) {
         float h2=fract(sin(dot(floor(vW.xz/61.0),vec2(39.3468,11.1351)))*24634.6345);
         c*=mix(1.0,0.8+0.3*h+0.07*h2,land);
         /* low down: a patchwork of crop, pasture and fallow fields with darker hedgerow edges, like the view from a window seat */
-        float lowK=land*(1.0-smoothstep(5000.0,20000.0,camY));
+        float lowK=land*(1.0-smoothstep(9000.0,28000.0,camY));
         float h3=fract(sin(dot(floor(vW.xz/430.0)+7.0,vec2(26.651,4.123)))*15731.7);
         vec3 crop=h3<0.3?vec3(1.13,1.05,0.8):h3<0.6?vec3(0.86,1.07,0.84):h3<0.75?vec3(1.05,0.95,0.86):vec3(1.0);
         vec2 fe=abs(fract(vW.xz/430.0)-0.5); float edge=smoothstep(0.484,0.5,max(fe.x,fe.y))*(1.0-smoothstep(3000.0,10000.0,camY));
         c*=mix(vec3(1.0),crop*(1.0-0.3*edge),lowK);
         /* moonlight floor, ocean swell texture (so you can see it slide by) and city lights at night */
-        vec3 lit=c*max(light,vec3(0.07,0.085,0.12));
+        float belt=sin(vW.x*.00051+sin(vW.z*.00041)*1.8)+cos(vW.z*.00079+vW.x*.00018);
+        c=mix(c,c*vec3(.64,.8,.68),land*.72*smoothstep(.5,1.72,belt));
+        c=mix(c,max(c,vec3(.072,.093,.044)),land*.62);
+        vec3 lit=c*max(light,vec3(0.115,0.135,0.17));
         /* open ocean: wind swell normals, Fresnel sky reflection and the sun's glitter path */
         if(land<0.5){
           vec2 p=vW.xz; float dist=length(vW-cameraPosition), fade=1.0-smoothstep(4000.0,60000.0,dist);
@@ -145,19 +148,20 @@ async function ensureGround(scene) {
           vec3 n=normalize(vec3(-g.x*0.35*fade,1.0,-g.y*0.35*fade));
           vec3 v=normalize(cameraPosition-vW); float fr=0.02+0.98*pow(1.0-max(dot(n,v),0.0),5.0);
           vec3 deep=vec3(0.015,0.07,0.11)*max(light,vec3(0.05,0.06,0.09)), sky=mix(fogColor,vec3(0.32,0.5,0.72)*light,0.35);
-          vec3 r=reflect(-v,n); float sp=pow(max(dot(r,normalize(sunD)),0.0),380.0)*8.0+pow(max(dot(r,normalize(sunD)),0.0),24.0)*0.12;
+          vec3 r=reflect(-v,n); float sp=pow(clamp(dot(r,sunD),0.,1.),32.)*.18;
           lit=mix(mix(lit,deep,0.65),sky,clamp(fr,0.0,0.85))+vec3(1.0,0.93,0.8)*sp*(1.0-nightK)*step(0.0,sunD.y);
         }
         lit+=texture2D(nmap,uv).rgb*nightK*0.9*smoothstep(1500.0,9000.0,camY); /* city-light glow is for the view from altitude; low down it painted the ground tan */
-        gl_FragColor=vec4(lit,1.0);
+        float horizon=max(fogFar,camY*8.);
+        gl_FragColor=vec4(mix(lit,fogColor,smoothstep(max(fogNear,camY*1.2),horizon,length(vW-cameraPosition))),1.);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,smoothstep(fogNear,fogFar,length(vW-cameraPosition)));
       }`,
   });
   /* subdivided: a single 1,200 km quad broke depth testing on some GPUs, so it painted over the city, the road and your car */
   ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 48, 48), mat);
   ground.rotation.x = -Math.PI / 2; ground.scale.set(1.2e6, 1.2e6, 1); ground.position.y = -12;
-  ground.frustumCulled = false; ground.name = 'intercityGround';
+  ground.renderOrder=-90; ground.frustumCulled = false; ground.name = 'intercityGround';
   scene.add(ground);
 }
 
@@ -227,7 +231,11 @@ export function active() { return embeds.size > 0 || !!hwy; }
 /** Per frame: far ground under the camera, lit like the Houston scene; embedded cities stream their buildings. */
 export function update(dt, camera, sceneLight) {
   if (!embeds.size && !hwy) { if (clouds) clouds.visible = false; if (cloudFog) cloudFog.visible = false; return; }
-  updateClouds(camera, sceneLight);
+  // Tour renderer already supplies weather-driven clouds, avoid a second billboard deck.
+  if(window.HTS_TOUR?.active&&window.HTS_TOUR.state?.kind==='plane'){
+    if(clouds)clouds.visible=false;
+    if(cloudFog)cloudFog.visible=false;
+  }else updateClouds(camera, sceneLight);
   if (ground && ground.parent) {
     ground.position.x = camera.position.x; ground.position.z = camera.position.z;
     /* low over open country (driving): ground right under the road; near Houston keep it below Houston's own ground */

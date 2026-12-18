@@ -1,3 +1,5 @@
+import {attachShows} from './show-controls.js';
+import {formation,houstonNow,newYearText} from './holiday-lights.js';
 /**
  * Seasonal night-sky celebrations: Christmas-light strands across the sky, a glowing greeting and
  * fireworks with synthesized sound (Web Audio, no files). Auto mode runs on Jan 1 (New Year),
@@ -13,6 +15,7 @@ export const EVENTS = [
 
 export function eventFor(date) {
   const m = date.getMonth() + 1, d = date.getDate();
+  if(m===12&&d>=20&&d<=26)return EVENTS[1];
   if (m === 12 && d === 31 && date.getHours() >= 22) return EVENTS[0];
   return EVENTS.find((e) => e.m === m && e.d === d) || null;
 }
@@ -55,21 +58,55 @@ function textTex(msg) {
 const _gv = new THREE.Vector3();
 export function createCelebrations({ scene, camera, u = 1 }) {
   const cfg = loadCfg();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { /* ignore */ } };
+  if(!['off','auto'].includes(cfg.mode))cfg.mode='auto';
+  let savedMode=cfg.mode,controls;
+
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({...cfg,mode:savedMode})); } catch (e) { /* ignore */ } };
   const root = new THREE.Group(); root.name = 'celebrations'; root.visible = false; scene.add(root);
-  const glow = glowTex();
+  let glow;
   let built = false, lights, lightCol, lightBase, lightPhase, sprite, spriteMsg = '', fw, fwPos, fwCol, fwSize, fwSeed, fwBase;
-  const MAXP = 16000, vel = new Float32Array(MAXP * 3), life = new Float32Array(MAXP), life0 = new Float32Array(MAXP), age = new Float32Array(MAXP);
-  /* 0 dead, 1 rocket, 2 star, 3 trail spark, 4 crackling star, 5 crossette star, 6 crackle flash */
-  const kind = new Uint8Array(MAXP), dragK = new Float32Array(MAXP), grav = new Float32Array(MAXP);
-  const trailT = new Float32Array(MAXP), trailR = new Float32Array(MAXP), sz0 = new Float32Array(MAXP);
+  const MAXP=16000;
+  let vel,life,life0,age,kind,dragK,grav,trailT,trailR,sz0;
   const rocketInfo = new Map(), flashes = [];
   let hwm = 0, seedDirty = false;
   let nextP = 0, launchT = 0, twT = 0, ev = null, alpha = 0;
   const tmpC = new THREE.Color();
 
+  let formationMesh,pattern='',started=0,currentMode='',salvo=0,showAge=0;
+  const showDir=new THREE.Vector3();
+  function updateFormation(){
+    const now=performance.now();
+    const mode=cfg.mode+ev.id;
+    if(currentMode!==mode){currentMode=mode;started=now;pattern='';salvo=0;}
+    showAge=(now-started)/1000;
+    const caption=ev.id==='christmas'?'tree':newYearText(houstonNow(),cfg.mode==='newyear'?showAge:null);
+    if(pattern!==caption){
+      if(pattern&&pattern.length<=2&&caption.length===4){for(let i=0;i<5;i++)launch(1.4)}
+      pattern=caption;
+      const data=formation(ev.id,caption),p=[],c=[];
+      for(const [x,y,z,h] of data){p.push(x,y,z);tmpC.setHex(h);c.push(tmpC.r,tmpC.g,tmpC.b)}
+      const geom=new THREE.BufferGeometry();
+      geom.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+      geom.setAttribute('color',new THREE.Float32BufferAttribute(c,3));
+      if(!formationMesh){
+        formationMesh=new THREE.Points(geom,new THREE.PointsMaterial({size:6,map:glow,vertexColors:true,sizeAttenuation:false,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));
+        root.add(formationMesh);
+      }else{formationMesh.geometry.dispose();formationMesh.geometry=geom}
+    }
+    camera.getWorldDirection(showDir);showDir.y=0;
+    if(showDir.lengthSq()<.001)showDir.set(0,0,-1);
+    showDir.normalize();
+    formationMesh.position.copy(showDir).multiplyScalar(1600*u);
+    formationMesh.position.y=535*u;
+    formationMesh.scale.setScalar((ev.id==='christmas'?510:430)*u);
+    formationMesh.rotation.y=Math.atan2(-showDir.x,-showDir.z)+(ev.id==='christmas'?showAge*.18:0);
+    formationMesh.material.opacity=alpha*(.8+.12*Math.sin(showAge*1.9));
+  }
   function build() {
     built = true;
+    glow=glowTex();
+    vel=new Float32Array(MAXP*3);kind=new Uint8Array(MAXP);
+    [life,life0,age,dragK,grav,trailT,trailR,sz0]=Array.from({length:8},()=>new Float32Array(MAXP));
     /* light strands hung across the sky dome (camera-centred, so they stay overhead while you move) */
     const pts = [], cols = [];
     const R = 2600 * u, N = 16, B = 70;
@@ -87,7 +124,7 @@ export function createCelebrations({ scene, camera, u = 1 }) {
     lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     lightCol = new THREE.Float32BufferAttribute(cols, 3); lg.setAttribute('color', lightCol);
     lightBase = new Float32Array(cols.length); lightPhase = new Float32Array(cols.length / 3).map(() => Math.random() * 6.28);
-    lights = new THREE.Points(lg, new THREE.PointsMaterial({ size: 9, sizeAttenuation: false, map: glow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    lights = new THREE.Points(lg, new THREE.PointsMaterial({ size: 6, sizeAttenuation: false, map: glow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     lights.frustumCulled = false; lights.renderOrder = 5; root.add(lights);
     sprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
     sprite.renderOrder = 6; root.add(sprite);
@@ -225,7 +262,17 @@ export function createCelebrations({ scene, camera, u = 1 }) {
     const big = !!info.big, S = (big ? 1.25 : 1) * u, N = big ? 1.4 : 1, jit = () => 1 + (Math.random() - 0.5) * 0.08;
     const star = (dx, dy, dz, sp, l, c, k, size, drag, g, trail = 0, tw = 0) => spawn(x, y, z, dx * sp * 1.55, dy * sp * 1.55, dz * sp * 1.55, l, c, k, size, drag, g, trail, tw);
     let crackle = 0, fc = c1;
-    switch (pickType()) {
+    switch (++salvo%3===0?'signature':pickType()) {
+      case 'signature': {
+        const yaw=Math.atan2(camera.position.z-z,camera.position.x-x);
+        for(let i=0;i<180;i++){
+          const a=i*Math.PI/90;
+          const r=ev.id==='christmas'?.52+.48*Math.pow(Math.abs(Math.cos(3*a)),8):i%2?.68:1;
+          const dx=Math.sin(a)*r;
+          star(dx*Math.sin(yaw),Math.cos(a)*r,-dx*Math.cos(yaw),118*S,2.7,i%2?GOLD:ev.id==='christmas'?SILVER:c2,2,34*u,1,.15);
+        }
+        break;
+      }
       case 'peony':
         sphere((150 * N) | 0, (dx, dy, dz, k) => star(dx, dy, dz, 120 * S * jit(), rnd(2, 2.8), k % 4 ? c1 : c2, 2, 40 * u, 1.4, 0.4, 6));
         if (Math.random() < 0.35) sphere((60 * N) | 0, (dx, dy, dz) => star(dx, dy, dz, 50 * S * jit(), rnd(1.6, 2.2), c2, 2, 36 * u, 1.4, 0.4));
@@ -259,7 +306,7 @@ export function createCelebrations({ scene, camera, u = 1 }) {
         fc = GOLD;
         sphere(9, (dx, dy, dz) => star(dx, dy * 0.6 + 0.4, dz, 120 * S * jit(), rnd(2.2, 2.6), GOLD, 2, 60 * u, 1.2, 0.6, 30));
     }
-    flash(x, y, z, fc, (big ? 340 : 260) * u, 0.9);
+    flash(x, y, z, fc, (big ? 260 : 200) * u, 0.48);
     const dCam = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z) / u;
     soundBurst(dCam, big, crackle);
   }
@@ -282,20 +329,26 @@ export function createCelebrations({ scene, camera, u = 1 }) {
 
   function activeEvent(nightF) {
     if (cfg.mode === 'off') return null;
-    const now = new Date();
+    const now = houstonNow();
+    if(cfg.mode==='christmas'||cfg.mode==='newyear')return EVENTS.find(e=>e.id===cfg.mode);
     if (cfg.mode === 'on') return eventFor(now) || EVENTS[0];
     return nightF > 0.3 ? eventFor(now) : null;
   }
 
   function update(dt, nightF) {
+    if(cfg.mode==='off'||cfg.mode==='fireworks'){
+      if(root.visible)reset();
+      return;
+    }
     dt = Math.min(0.1, Math.max(0, dt || 0));
     const e = activeEvent(nightF);
+    if(!e&&!root.visible)return;
     alpha += ((e ? 1 : 0) - alpha) * Math.min(1, dt * 1.5);
     if (e) ev = e;
-    if (!ev || alpha < 0.01) { root.visible = false; if (fw) fw.visible = false; for (const f of flashes) f.visible = false; return; }
+    if (!ev || alpha < 0.01) { if(currentMode){currentMode='';kind.fill(0);hwm=nextP=0;rocketInfo.clear()} root.visible = false; if (fw) fw.visible = false; for (const f of flashes) f.visible = false; return; }
     if (!built) build();
     root.visible = true; fw.visible = true;
-    root.position.copy(camera.position);
+    root.position.copy(camera.position);updateFormation();
     const msg = (cfg.msg || '').trim() || ev.msg;
     if (msg !== spriteMsg || lights.userData.ev !== ev.id) {
       spriteMsg = msg; if (sprite.material.map) sprite.material.map.dispose();
@@ -309,7 +362,9 @@ export function createCelebrations({ scene, camera, u = 1 }) {
     const ny = _gv.z < 1 ? Math.max(0.1, Math.min(0.34, _gv.y)) : 0.34;
     _gv.set(0, ny, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(D);
     sprite.position.copy(_gv);
-    sprite.material.opacity = alpha * (0.85 + 0.15 * Math.sin(performance.now() / 600));
+    sprite.material.opacity = alpha * Math.max(0,Math.min(1,6-showAge))*.86;
+    sprite.visible=sprite.material.opacity>.01;
+    sprite.position.y+=415*u;
     if ((twT -= dt) <= 0) {
       twT = 0.08; const t = performance.now() / 1000, a = lightCol.array;
       for (let i = 0; i < lightPhase.length; i++) {
@@ -349,7 +404,11 @@ export function createCelebrations({ scene, camera, u = 1 }) {
       C[j] = (fwBase[j] * h + WHITE.r * w) * b; C[j + 1] = (fwBase[j + 1] * h + WHITE.g * w) * b; C[j + 2] = (fwBase[j + 2] * h + WHITE.b * w) * b;
       Z[i] = sz0[i] * sz;
     }
+    while(hwm>0&&!kind[hwm-1])hwm--;
     fw.geometry.setDrawRange(0, hwm);
+    for(const a of [fwPos,fwCol,fwSize]){
+      a.clearUpdateRanges();if(hwm)a.addUpdateRange(0,hwm*a.itemSize);
+    }
     fwPos.needsUpdate = true; fwCol.needsUpdate = true; fwSize.needsUpdate = true;
     if (seedDirty) { fwSeed.needsUpdate = true; seedDirty = false; }
     fw.material.uniforms.uTime.value = performance.now() / 1000;
@@ -362,22 +421,44 @@ export function createCelebrations({ scene, camera, u = 1 }) {
   }
 
   function status() {
-    const now = new Date(), today = eventFor(now);
+    if(cfg.mode==='fireworks')return 'Local fireworks';
+    const now = houstonNow(), today = eventFor(now);
     if (cfg.mode === 'off') return 'Off.';
+    if(cfg.mode==='christmas'||cfg.mode==='newyear')return 'Preview · '+EVENTS.find(e=>e.id===cfg.mode).name+' · Look toward the sky';
     if (cfg.mode === 'on') return 'Showing ' + (today || EVENTS[0]).name + ' now.';
     if (today) return today.name + ' today: the sky lights up after dark.';
     const n = nextEvent(now);
     return 'Next: ' + n.e.name + ' in ' + n.days + (n.days === 1 ? ' day.' : ' days.');
   }
 
-  function bindUI() {
-    const mode = document.getElementById('celebMode'), msg = document.getElementById('celebMsg'), snd = document.getElementById('celebSound'), hint = document.getElementById('celebStatus');
-    const refresh = () => { if (hint) hint.textContent = status(); };
-    if (mode) { mode.value = cfg.mode; mode.addEventListener('change', () => { cfg.mode = mode.value; save(); refresh(); unlock(); }); }
-    if (msg) { msg.value = cfg.msg; msg.addEventListener('input', () => { cfg.msg = msg.value.slice(0, 60); save(); }); }
-    if (snd) { snd.checked = cfg.sound; snd.addEventListener('change', () => { cfg.sound = snd.checked; save(); }); }
-    refresh(); setInterval(refresh, 60000);
+  function reset(){
+    root.visible=false;currentMode='';ev=null;alpha=0;launchT=0;
+    if(built){fw.visible=false;kind.fill(0);hwm=nextP=0;rocketInfo.clear();for(const f of flashes)f.visible=false}
+    if(master){master.disconnect();ctx.close().catch(()=>{});ctx=null;master=null;noise=null}
   }
-
+  function bindUI(){
+    const panel=document.getElementById('celebGrp');if(!panel)return;
+    const local=window.HTS_FIREWORKS;
+    if(!local)document.getElementById('fwBtn').style.display='none';
+    window.HTS_FW_SOUND=cfg.sound;
+    let timer;
+    controls=attachShows(panel,cfg,action=>{
+      window.HTS_FW_SOUND=cfg.sound;
+      if(action==='mode'){
+        clearTimeout(timer);reset();local?.stop();
+        if(['auto','off'].includes(cfg.mode))savedMode=cfg.mode;
+        if(cfg.mode==='fireworks'){
+          local?.show();timer=setTimeout(()=>controls.choose(savedMode),75000);
+        }else if(cfg.mode!=='off'&&cfg.sound)unlock();
+      }
+      if(action==='message')spriteMsg='';
+      if(action==='sound'){
+        local?.mute(!cfg.sound);
+        if(master)master.gain.value=cfg.sound ? .55 : 0;
+        if(cfg.sound)unlock();
+      }
+      save();
+    });
+  }
   return { update, bindUI, cfg, status };
 }

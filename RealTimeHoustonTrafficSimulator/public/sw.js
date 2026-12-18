@@ -1,4 +1,4 @@
-const CACHE = "hts-shell-palm-6";
+const CACHE = "hts-shell-hazards-22";
 const PRECACHE = [
   "/",
   "/index.html",
@@ -22,7 +22,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))),
+      Promise.all(keys.filter((k) => k.startsWith('hts-shell-') && k !== CACHE).map((k) => caches.delete(k))),
     ).then(() => self.clients.claim()),
   );
 });

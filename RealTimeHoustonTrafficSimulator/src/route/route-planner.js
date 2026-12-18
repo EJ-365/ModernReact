@@ -44,20 +44,34 @@ export function createRoutePlanner({
   getCamViews, startTourDrive, geocode: lookup = null, suggest: online = null, local = () => [],
 }) {
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cache=new Map();
+  function remember(key,rows){
+    if(rows.length){cache.set(key,rows);if(cache.size>80)cache.delete(cache.keys().next().value);}
+    return rows;
+  }
   async function suggest(q,signal){
+    const key='suggest:'+q.toLowerCase().replace(/\s+/g,' ');
+    if(cache.has(key))return cache.get(key);
     const hits=local(q);
-    if(hits.length&&!q.includes(','))return hits;
+    if(hits.length&&!q.includes(',')&&!/^\d/.test(q))return hits;
     const num=q.trim().match(/^(\d+[a-z]?)\s+(.+)/i);
-    const nearby=num?local(num[2]).filter(r=>r.street):[];
+    const nearby=num?local(num[2],true).filter(r=>r.street):[];
     const found=online?await online(q,signal).catch(e=>{if(signal?.aborted)throw e;return []}):[];
-    if(!num)return found.length?found:hits;
-    return [...found.filter(r=>r.house&&matchesAddress(q,r,true)),...nearby,...found.filter(r=>r.street)];
+    if(!num)return remember(key,found.length?found:hits);
+    const exact=found.filter(r=>r.house&&matchesAddress(q,r,true));
+    const seen=new Set();
+    const rows=[...exact,...found.filter(r=>r.street),...nearby].filter(r=>{
+      const id=[r.n,r.lat??r.x,r.lon??r.lng??r.z].join('|');
+      if(seen.has(id))return false;seen.add(id);return true;
+    });
+    return exact.length?remember(key,rows):rows;
   }
   async function geocode(q){
     const hits=local(q);
     if(hits.length && !q.includes(',') && !/^\d/.test(q))return hits;
-    const result=lookup?await lookup(q):[];
-    if(/^\d+[a-z]?\s/i.test(q))return result.filter(r=>matchesAddress(q,r));
+    const key='find:'+q.toLowerCase();
+    const result=cache.get(key)||remember(key,lookup?await lookup(q):[]);
+    if(/^\d+[a-z]?\s/i.test(q))return result.filter(r=>r.house&&matchesAddress(q,r));
     return result.length?result:hits;
   }
   const places = [];
@@ -122,7 +136,7 @@ export function createRoutePlanner({
           : (gall ? gall.id : (places.find((p) => /downtown/i.test(p.n)) || places[0] || {}).id || 'cam');
       }
       attachPlaceSearch(sel, {
-        remote: geocode ? (q,force) => (force?geocode(q):suggest(q)).then((list) => list.map((r) => {
+        remote: geocode ? (q,force,signal) => (force?geocode(q):suggest(q,signal)).then((list) => list.filter(r=>!/^\d+[a-z]?\s/i.test(q)||r.house&&matchesAddress(q,r)).map((r) => {
           const id = 'g:' + r.key; if (!places.some((p) => p.id === id)) push('Addresses', r.n, r.x, r.z, id);
           return { id, label: r.n };
         })) : null,
@@ -456,10 +470,11 @@ export function createRoutePlanner({
     const g = $('tourRouteGrp'); if (g && g.scrollIntoView) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
-  let revision=0;
+  let revision=0,tmr=0,ctl=null,sugg=[],hi=-1;
   if (addrForm && addrQ && addrList && geocode) {
     addrForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      clearTimeout(tmr);ctl?.abort();sugg=[];hi=-1;
       const rev=++revision;
       const q = addrQ.value.trim(); if (q.length < 3) return;
       addrList.innerHTML = '<div class="sublabel">Searching…</div>';
@@ -479,7 +494,7 @@ export function createRoutePlanner({
     });
     /* suggestions while typing: debounced, previous request aborted, arrow keys + Enter to pick */
     if (suggest) {
-      let tmr = 0, ctl = null, sugg = [], hi = -1;
+
       const pick = async (r) => {
         const pickRev=++revision;clearTimeout(tmr);ctl?.abort();
         const q = addrQ.value.trim(), num = (q.match(/^\s*(\d+[a-z]?)\b/i) || [])[1];
@@ -518,15 +533,16 @@ export function createRoutePlanner({
         const q = addrQ.value.trim();
         if (q.length < 3) { sugg = []; hi = -1; addrList.innerHTML = ''; return; }
         const numbered=q.match(/^\d+[a-z]?\s+(.+)/i);
-        if(numbered){sugg=local(numbered[1]).filter(r=>r.street).slice(0,6);paint();}
+        sugg=cache.get('suggest:'+q.toLowerCase().replace(/\s+/g,' '))??(numbered?local(numbered[1],true).filter(r=>r.street):local(q));
+        paint();
         tmr = setTimeout(async () => {
           if(rev!==revision)return;
           ctl = new AbortController();
-          try { const next=await suggest(q,ctl.signal); if(rev!==revision)return; sugg=next.slice(0,6); } catch (e) { if (e && e.name === 'AbortError') return; sugg = []; }
-          if (addrQ.value.trim() !== q) return;
+          try { const next=await suggest(q,ctl.signal); if(rev!==revision||hi>=0)return; sugg=next.slice(0,6); } catch (e) { if (e && e.name === 'AbortError') return; sugg = []; }
+          if (rev!==revision||addrQ.value.trim() !== q||hi>=0) return;
           hi = -1; paint();
           if (!sugg.length) addrList.innerHTML = '<div class="sublabel">No suggestions yet — keep typing or press Find.</div>';
-        }, 280);
+        }, 120);
       });
       addrQ.addEventListener('keydown', (e) => {
         if(e.key==='Escape'){revision++;clearTimeout(tmr);ctl?.abort();sugg=[];addrList.replaceChildren();return;}

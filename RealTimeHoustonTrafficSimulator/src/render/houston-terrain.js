@@ -103,7 +103,7 @@ export function createHoustonTerrain({ scene, groundMesh = null, base = '/data/h
     if (!nearMesh || !uniforms.uHtsRelOn.value) return;
     /* past ~15 km up the cuts are sub-pixel — drop the 200k-triangle grid and draw the plain plane */
     const on = camDist < 15000;
-    nearMesh.visible = on; uniforms.uHtsNear.value.z = on ? near / 2 - step : -1;
+    nearMesh.visible = on; uniforms.uHtsNear.value.z = on ? near / 2 : -1;
     uniforms.uHtsNear.value.w = 1 - THREE.MathUtils.smoothstep(camDist, 8000, 14000);
     if (!on) return;
     const sx = Math.round(camX / step) * step, sz = Math.round(camZ / step) * step;
