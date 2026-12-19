@@ -1,3 +1,4 @@
+import {roll,tyreMaterial,prepareTyres} from './rolling.js';
 /* Every car/truck/bus in traffic drawn with its detailed model, instanced: each type's model is merged per material
    once, so all traffic costs one draw call per (type, material) regardless of how many vehicles are on screen. */
 import * as THREE from 'three';
@@ -18,18 +19,23 @@ function glowMat() {
 }
 
 export function createDetailedTraffic(scene, defs) {
-  const sets = {};
+  const sets = {},rubber=tyreMaterial();
   for (const [style, { build, cap }] of Object.entries(defs)) {
+    let radius,spin;
     const model = build();
     model.updateMatrixWorld(true);
     const groups = new Map(), ud = model.userData, add = (key, g) => { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(g); };
     model.traverse((o) => {
-      if (!o.isMesh || !o.visible) return;
+      if (!o.isMesh || !o.visible || o.userData.staticRim) return;
       const m = o.material;
       const key = m === ud.paint ? 'paint' : m === ud.paint2 ? 'paint2' : m === ud.lampHead ? 'head' : m === ud.lampTail ? 'tail' : m;
       const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
       g.applyMatrix4(o.matrixWorld);
+      if(o.userData.axles){
+        radius=o.userData.axles[0][0];
+        prepareTyres(g,o.userData.axles);add(rubber,g);return;
+      }
       add(key, g);
       if (key === 'head' || key === 'tail') {
         /* soft glow card just in front of each lamp lens, facing out of the car; brightness is set per vehicle */
@@ -47,8 +53,12 @@ export function createDetailedTraffic(scene, defs) {
     const meshes = [];
     for (const [key, list] of groups) {
       const glow = key === 'glowH' || key === 'glowT';
-      if (!glow) for (const g of list) if (g.getAttribute('uv')) g.deleteAttribute('uv');
+      if (!glow && key!==rubber) for (const g of list) if (g.getAttribute('uv')) g.deleteAttribute('uv');
       const geo = mergeGeometries(list);
+      if(key===rubber){
+        spin=new THREE.InstancedBufferAttribute(new Float32Array(cap*2),2).setUsage(THREE.DynamicDrawUsage);
+        geo.setAttribute('wheelCS',spin);
+      }
       const slot = SLOT[key] || 0;
       const mat = slot === 1 || slot === 2 ? new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.26, roughness: 0.47 })
         : slot === 3 || slot === 4 ? lensMat : glow ? glowMat() : key;
@@ -74,7 +84,7 @@ export function createDetailedTraffic(scene, defs) {
     const contact=new THREE.InstancedMesh(pad,shade,cap);
     contact.instanceMatrix.setUsage(THREE.DynamicDrawUsage);contact.frustumCulled=false;contact.count=0;
     scene.add(contact);meshes.push(contact);
-    sets[style] = { meshes, cap, n: 0, top: box.max.y };
+    sets[style] = { meshes, cap, spin, radius, n: 0, top: box.max.y };
   }
   const _c = new THREE.Color();
   return {
@@ -82,10 +92,14 @@ export function createDetailedTraffic(scene, defs) {
     begin() { for (const k in sets) sets[k].n = 0; },
     /* returns false when that type is full (the caller then keeps the simple instanced body).
        L = lamp colours {h: head lens, t: tail lens, hg: head glow, tg: tail glow}; black glow = off */
-    add(style, matrix, col, col2, L) {
+    add(style, matrix, col, col2, L, vehicle, scale=1) {
       const s = sets[style];
       if (!s || s.n >= s.cap) return false;
       const i = s.n++;
+      if(s.spin){
+        const angle=vehicle?roll(vehicle,vehicle._px,vehicle._pz,vehicle._hd,s.radius*scale):0;
+        s.spin.setXY(i,Math.cos(angle),Math.sin(angle));
+      }
       for (const im of s.meshes) {
         im.setMatrixAt(i, matrix);
         const k = im.userData.slot;
@@ -98,6 +112,7 @@ export function createDetailedTraffic(scene, defs) {
     end() {
       for (const k in sets) {
         const s = sets[k];
+        if(s.spin&&s.n){s.spin.clearUpdateRanges();s.spin.addUpdateRange(0,s.n*2);s.spin.needsUpdate=true}
         for (const im of s.meshes) {
           im.count = s.n;
           if (!s.n) continue;

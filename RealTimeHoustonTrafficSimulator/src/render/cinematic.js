@@ -165,7 +165,7 @@ export function createCinematic(opts) {
     const w = Math.max(1, Math.round(_sz.x * pr)), h = Math.max(1, Math.round(_sz.y * pr));
     /* HDR target so lights above 1.0 survive into the bloom. MSAA keeps edges as clean as the plain canvas.
        Reversed-Z needs a float depth buffer in the target or far land z-fights again. */
-    const msaa = _win || lowGpu || _mobile ? 0 : 4;
+    const msaa = _win || lowGpu || _mobile || w*h>3200000 ? 0 : 4;
     const rt = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
       samples: msaa,
@@ -217,6 +217,9 @@ export function createCinematic(opts) {
     && !/Iris/i.test(gpuName);
   let autoTier = !useComposer ? 0 : (lowGpu || weakGpu ? 0 : (_win || _mobile ? 1 : 2));
   let _lowT = 0, _hiT = 0, _coolT = 0, _lastT = performance.now();
+  // A reset invalidates offscreen targets. Resume on the canvas without
+  // rewriting the user's saved quality preference.
+  renderer.domElement?.addEventListener?.('webglcontextrestored',()=>{mode='performance'});
   const tierFor = () => Math.min(maxTier,
     mode === 'cinematic' ? 2 : mode === 'balanced' ? 1 : mode === 'performance' ? 0 : autoTier);
 

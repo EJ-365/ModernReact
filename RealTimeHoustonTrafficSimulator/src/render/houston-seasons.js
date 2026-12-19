@@ -37,7 +37,8 @@ export function createHoustonSeasons({ crownMat, landMat, getWcode = () => null 
   let mode = 'live';
   try { const m = localStorage.getItem('hts.season'); if (SEASON_MODES.includes(m)) mode = m; } catch (e) { /* private mode */ }
   const U = { uFall: { value: 0 }, uBare: { value: 0 }, uSpring: { value: 0 }, uSnow: { value: 0 } };
-  if (crownMat) {
+  for(const material of [].concat(crownMat||[])){
+    const crownMat=material;
     const prev = crownMat.onBeforeCompile, prevKey = crownMat.customProgramCacheKey ? crownMat.customProgramCacheKey.bind(crownMat) : null;
     crownMat.onBeforeCompile = (sh, r) => {
       if (prev) prev.call(crownMat, sh, r);

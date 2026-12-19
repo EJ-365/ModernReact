@@ -1,7 +1,8 @@
+import {rollTour} from './render/rolling.js';
 import {tourYieldGap} from './render/roundabouts.js';
 import {streetTour} from './route/street-tour.js';
 import {navigation,roadTitle} from './route/tour-gps.js';
-import {curbPath} from './route/houston-parking.js';
+import {parkingRoute} from './route/houston-parking.js';
 const houstonTour=()=> (window.HTS_CITY?.id||'houston')==='houston';
 import {nearbyStarts,pullOut} from './route/departure.js';
 import {routeLevel,ceilingFt} from './core/flight-level.js';
@@ -306,12 +307,21 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     g.userData.cabin = cabin;
   }
   const wheelSeg = detail ? 28 : 14;
+  if(detail)g.userData.rolling={parts:[],radius:r,front:zF,base:zF-zR,steer:0};
   for (const [x, z] of [[-(W / 2 - 0.15), zF], [W / 2 - 0.15, zF], [-(W / 2 - 0.15), zR], [W / 2 - 0.15, zR]]) {
+    const firstWheelPart=g.children.length;
     const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.27, wheelSeg), tyre); tire.rotation.z = Math.PI / 2; tire.position.set(x, r, z); g.add(tire);
+    if(!detail)tire.userData.axles=[[r,z]];
     if (detail) {
       const sd = Math.sign(x), rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.68, r * 0.68, 0.06, 20), rimM); rim.rotation.z = Math.PI / 2; rim.position.set(x + sd * 0.11, r, z); g.add(rim);
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, r * 0.5, 0.07, 16), black); hub.rotation.z = Math.PI / 2; hub.position.set(x + sd * 0.115, r, z); g.add(hub);
-      for (let k = 0; k < 5; k++) { const sp = box(0.03, r * 1.1, 0.07, rimM, x + sd * 0.135, r, z); sp.rotation.x = k * Math.PI * 2 / 5; }
+      for (let k = 0; k < 5; k++) { const a=k*Math.PI*2/5;
+        const sp=box(.027,r*.56,.056,rimM,x+sd*.157,r+Math.cos(a)*r*.32,z+Math.sin(a)*r*.32);
+        sp.rotation.x=a; }
+      const pivot=new THREE.Group();
+      pivot.position.set(x,r,z);
+      for(const part of g.children.slice(firstWheelPart)){part.position.sub(pivot.position);pivot.add(part)}
+      g.add(pivot);g.userData.rolling.parts.push(pivot);
       if (sporty) box(0.05, 0.16, 0.12, new THREE.MeshLambertMaterial({ color: 0xd0201a }), x + sd * 0.07, r + r * 0.42, z - 0.05);   /* brake caliper */
     }
   }
@@ -349,12 +359,13 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     const x=side*(W/2+.001);
     if(!detail){
       const disc=new THREE.Mesh(new THREE.CircleGeometry(r*.69,12),rimM);
-      disc.rotation.y=side*Math.PI/2;disc.position.set(x,r,z);g.add(disc);
+      disc.userData.staticRim=true;disc.rotation.y=side*Math.PI/2;disc.position.set(x,r,z);g.add(disc);
       const hub=new THREE.Mesh(new THREE.CircleGeometry(r*.29,8),black);
-      hub.rotation.y=side*Math.PI/2;hub.position.set(x+side*.014,r,z);g.add(hub);
+      hub.userData.staticRim=true;hub.rotation.y=side*Math.PI/2;hub.position.set(x+side*.014,r,z);g.add(hub);
     }else{
       const lip=new THREE.Mesh(new THREE.TorusGeometry(r*.68,.014,5,24),rimM);
-      lip.rotation.y=Math.PI/2;lip.position.set(x,r,z);g.add(lip);
+      const pivot=g.userData.rolling.parts.find(p=>Math.sign(p.position.x)===side&&p.position.z===z);
+      lip.rotation.y=Math.PI/2;lip.position.x=x-pivot.position.x;pivot.add(lip);
     }
   }
   const headX = [-(bodyW / 2 - 0.34), bodyW / 2 - 0.34];
@@ -1724,7 +1735,7 @@ function icRealLeft(x, z, t) {
     clearObj();
     window._followOff = { x: 0, z: 0 };
     S.kind = kind; S.mode = mode; S.dest = dest; S.destTz = (dest && dest.tz) || null; S.view = 'chase'; S.v = 0; S.pitch = 0; S.roll = 0; S.s = 0; S._si = 0; S.progBase = 0; S.route = null; S._eta = null; S._etaF = 0; S._cm = null; S.phase = ''; S.odo = 0; S.vy = 0; S.taxi = null; S.pull = null;
-    S.taxiChecked=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
+    S.taxiChecked=false;S.checkedBay=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
     const cx = origin.x, cz = origin.z;
     S.origin = { x: cx, z: cz }; S.leg = 'out'; S.waitT = 0; S.orbT = 0;
     if (kind === 'car') {
@@ -1824,7 +1835,7 @@ function icRealLeft(x, z, t) {
         }
         if(localDrive){
           const orig=S.route;
-          S.route=curbPath(orig,obstructedCurb);
+          S.route=parkingRoute(orig,T.carriageways,obstructedCurb);
           S.parkingReady=S.route!==orig;
         }
         const p0 = S.route[0];
@@ -1833,7 +1844,7 @@ function icRealLeft(x, z, t) {
         S.icDrive = !!opts.icRoute; S.icTitle = (S.icDrive && opts.title) || null;
         if (S.icDrive) { if (opts.onRoute) try { opts.onRoute(S.icTo ? S.route.slice(0, S.icTo + 1) : S.route, S.icFrom || 0); } catch (e) { console.warn('[intercity] highway', e); }
           note('Driving to ' + dest.n + ' · ' + Math.round(S.route[0].rr / 1609.344) + ' mi on real highways · ×2 ×4 ×10 speed it up.'); }
-        S.phase = 'drive'; S.tripLen = S.route[S.route.length - 1].s; S.lane = null; S.filter = false; S.latCur = 0; S.latYaw = 0; S.yawRate = 0; S._lcw = null; S._ffT = 0; S._ffTry = 0;
+        S.phase = 'drive'; S.tripLen = S.route[S.route.length - 1].s; S.lane = null; S.prevLanes=0; S.filter = false; S.latCur = 0; S.latYaw = 0; S.yawRate = 0; S._lcw = null; S._ffT = 0; S._ffTry = 0;
       }
       if(S.loadingDrive){
         S.loadingDrive=false;if(!S.obj)spawnVehicle();S.obj.position.copy(S.p);S.obj.rotation.set(0,S.hd,0);
@@ -2083,21 +2094,30 @@ function icRealLeft(x, z, t) {
     if (T && T.active) for (const c of (T.nearby?.(px,pz,maxD)||T.active)) {
       if (px < c.x0 - maxD || px > c.x1 + maxD || pz < c.z0 - maxD || pz > c.z1 + maxD || !c.lanes) continue;
       for (const lane of c.lanes) for (const car of lane) {
-        if (car._px == null) continue;
+        if (car._px == null || Math.abs(car._py-S.p.y)>3) continue;
         const dx = car._px - px, dz = car._pz - pz, along = dx * fx + dz * fz;
-        if (along < 1 || along - 4.6 > gap) continue;
+        if (along < 1 || along - 2.65 - (car.len||4)/2 > gap) continue;
         if (Math.abs(dx * fz - dz * fx) > latW || (car._fx * fx + car._fz * fz) < 0.75) continue;
-        gap = along - 4.6; lv = car.v;
+        const space=along-2.65-(car.len||4)/2;
+        if(space<gap){gap=space;lv=car.v;}
       }
     }
+    let nearestStop=null,stopDistance=Infinity;
     if (T && T.signalsNear) T.signalsNear(px, pz, Math.min(maxD, 160), (sx, sy, sz, inX, inZ, tx, tz, state, hw, st) => {
-      if (state === 'g' || tx * fx + tz * fz < 0.8) return;
+      if (Math.abs(sy-S.p.y)>3 || state === 'g' || tx * fx + tz * fz < 0.8) return;
       const dx = sx - px, dz = sz - pz, along = dx * fx + dz * fz;
       if (along < 0.5 || Math.abs(dx * fz - dz * fx) > hw + 2.5) return;
-      if (state === 'stop' && T.canLeaveStop(st,S,along-1.5,S.v)) return;
+      if(state==='stop'){
+        if(along<stopDistance){nearestStop=st;stopDistance=along}
+        return;
+      }
       if (state === 'y' && along < (S.v * S.v) / (2 * 3.5)) return; /* too close to stop on amber: go */
       if (along - 1.5 < gap) { gap = along - 1.5; lv = 0; }
     },true);
+    // Only the next sign owns the stop timer. A second sign down the
+    // same street must not reset the driver's dwell every frame.
+    if(nearestStop&&stopDistance-1.5<gap&&!T.canLeaveStop(nearestStop,S,stopDistance-1.5,S.v))
+      return [stopDistance-1.5,0];
     return [gap, lv];
   }
   function idm(v, v0, gap, lv, a = 2.2) {
@@ -2131,12 +2151,12 @@ function icRealLeft(x, z, t) {
   function laneClear(T, x, z, hd) {
     if (!T || !T.active) return true;
     const fx = Math.sin(hd), fz = Math.cos(hd);
-    for (const c of T.active) {
-      if (x < c.x0 - 40 || x > c.x1 + 40 || z < c.z0 - 40 || z > c.z1 + 40 || !c.lanes) continue;
+    for (const c of (T.nearby?.(x,z,70)||T.active)) {
+      if (x < c.x0 - 70 || x > c.x1 + 70 || z < c.z0 - 70 || z > c.z1 + 70 || !c.lanes) continue;
       for (const lane of c.lanes) for (const car of lane) {
-        if (car._px == null) continue;
+        if (car._px == null || Math.abs(car._py-S.p.y)>3) continue;
         const dx = car._px - x, dz = car._pz - z, along = dx * fx + dz * fz;
-        if (along < -14 || along > 22) continue;
+        if (along < -Math.max(14,car.v*1.35+Math.max(0,car.v-S.v)) || along > Math.max(22,S.v*1.35)) continue;
         if (Math.abs(dx * fz - dz * fx) < 2 && (car._fx * fx + car._fz * fz) > 0.5) return false;
       }
     }
@@ -2168,19 +2188,23 @@ function icRealLeft(x, z, t) {
   }
   function laneStep(T, P, o, dt, v0, gap, lv) {
     const ln = Math.max(1, o.ln || 1), lw = o.lw || 3.5;
+    // Houston routes are already sampled on the outer lane. Convert to
+    // the inner reference used by laneStep exactly once.
+    const outer=houstonTour()&&!S.icDrive&&!S.useLaneOffsets;
+    if(outer){o.x-=o.lx*(ln-1)*lw;o.z-=o.lz*(ln-1)*lw;S.p.x=o.x;S.p.z=o.z;}
     S._ln = ln;
     /* honk once when a slower car cuts in close ahead */
     if ((S._hornT = (S._hornT || 0) - dt) <= 0 && gap < 9 && S.v > 7 && lv < S.v * 0.6) { horn(); S._hornT = 15; }
-    if (S.lane == null) { S.lane = ln >= 3 ? 1 : 0; S.latCur = (ln - 1 - S.lane) * lw; S._lcT = 3; S._laneManT = 0; }
+    if (S.lane == null) { S.lane = !outer&&ln >= 3 ? 1 : 0; S.latCur = (ln - 1 - S.lane) * lw; S._lcT = 3; S._laneManT = 0; }
     if (S.lane > ln - 1) S.lane = ln - 1;
+    if(outer&&S.prevLanes!==ln){S.latCur=(ln-1-S.lane)*lw;S.prevLanes=ln;}
     S._lcT = (S._lcT || 0) - dt; S._laneManT = Math.max(0, (S._laneManT || 0) - dt);
     const remain = S.remain != null ? S.remain : 1e9;
     const at = (k) => [o.x + o.lx * (ln - 1 - k) * lw, o.z + o.lz * (ln - 1 - k) * lw];
-    if (remain < 140) S.lane = 0; /* destination: stop in the kerb-side lane, centred */
-    else if (S.lane < 0) S.lane = 0;
-    else if (S._lcT <= 0 && S.v > 4 && ln > 1 && !S.filter) {
+    if (S.lane < 0) S.lane = 0;
+    else if (S._lcT <= 0 && S.v > .5 && ln > 1 && !S.filter && !P[o.i].circle && !P[o.i].departure && !P[o.i].parking) {
       S._lcT = 1;
-      const mustRight = remain < 900 || exitAhead(P, o.i, 700);
+      const mustRight = remain < 220 || exitAhead(P, o.i, Math.max(90,S.v*7));
       if (mustRight && S.lane > 0) { const q = at(S.lane - 1); if (laneClear(T, q[0], q[1], S.hd)) { S.lane--; S._lcT = 4; } }
       else if (!S._laneManT && !mustRight) {
         if (gap < 80 && lv < v0 * 0.8 && S.lane < ln - 1) {
@@ -2204,9 +2228,9 @@ function icRealLeft(x, z, t) {
     const next=P[o.i+1];
     const distance=Math.max(0,next.s-S.s);
     const alignment=(next.lx||0)*o.lx+(next.lz||0)*o.lz;
-    const end=alignment<.55?0:Math.min(hi,Math.max(0,((next.ln??ln)-1)*lw));
+    const end=outer?hi:alignment<.55?0:Math.min(hi,Math.max(0,((next.ln??ln)-1)*lw));
     const t=Math.min(1,distance/Math.max(22,S.v*2.2));
-    const offset=Math.min(S.latCur,end+(hi-end)*t*t*(3-2*t));
+    const offset=outer&&(alignment<.55||next.ln<ln)?hi+(S.latCur-hi)*t*t*(3-2*t):Math.min(S.latCur,end+(hi-end)*t*t*(3-2*t));
     S.latYaw=laneHeading(S.latYaw||0,offset-prev,S.v,dt);
     S.latCur=offset;
     S.p.x += o.lx * offset; S.p.z += o.lz * offset;
@@ -2218,12 +2242,16 @@ function icRealLeft(x, z, t) {
   /* the route was planned before the destination's streets had loaded and ends on a freeway: once close, re-plan the last
      stretch so the car takes the exit and parks at the curb on a street next to the place */
   function obstructedCurb(x,z){
-    return window.footHitsBldg?.(x,z)||window.HTS_OSM_CITY?.occupied?.(x,z,1)||
+    return window.HTS_DRIVE_WATER?.(x,z)||window.footHitsBldg?.(x,z)||window.HTS_OSM_CITY?.occupied?.(x,z,1)||
       window.HTS_LIGHTS2?.onPave?.(x,z,.3);
   }
   function fixFinalLeg(T) {
     const P = S.route, e = P[P.length - 1];
-    if (S.leg !== 'out' || !S.dest || !isFwy(e.h) || S._ffTry > 8) return;
+    if(S.parkingReady&&!S.checkedBay&&S.remain<220){
+      S.checkedBay=true;
+      if(obstructedCurb(e.x,e.z)){S.parkingReady=false;S._ffTry=0;S._ffT=0}
+    }
+    if (S.leg !== 'out' || !S.dest || S.parkingReady || (!isFwy(e.h)&&S.remain>450) || S._ffTry > 5) return;
     if ((S._ffT = (S._ffT || 0) - 1) > 0) return;
     S._ffT = 90; S._ffTry = (S._ffTry || 0) + 1;
     const P2 = findRoute(T, S.p.x, S.p.z, S.dest.x, S.dest.z, { local: true });
@@ -2233,10 +2261,12 @@ function icRealLeft(x, z, t) {
     if (Math.sin(S.hd) * (q1.x - q0.x) + Math.cos(S.hd) * (q1.z - q0.z) < 0.3 * Math.hypot(q1.x - q0.x, q1.z - q0.z)) { S._ffWhy = 'wrong-way'; return; }
     const end2 = P2[P2.length - 1];
     if (end2.s > S.remain * 2 + 2500) { S._ffWhy = 'too-long ' + Math.round(end2.s); return; }
+    const planned=S.useLaneOffsets?P2:followLane(P2);
+    const parked=houstonTour()?parkingRoute(planned,T.carriageways,obstructedCurb):planned;
+    if(houstonTour()&&planned===parked)return;
     S._ffWhy = 'ok';
     S.progBase = tourProgress(); /* re-route near the end keeps the bar where it was */
-    S.route = S.useLaneOffsets?P2:followLane(P2);
-    if(houstonTour()){const prior=S.route;S.route=curbPath(prior,obstructedCurb);S.parkingReady=prior!==S.route}
+    S.route=parked;S.parkingReady=planned!==parked;S.lane=0;S.latCur=0;
     S.s = 0; S._si = 0; S.tripLen = S.route.at(-1).s; S._eta = null; S._etaF = 0;
     note('Taking the exit for ' + (S.dest.n || 'your destination') + ' · parking on ' + (end2.name || 'a side street') + '.');
   }
@@ -2260,7 +2290,7 @@ function icRealLeft(x, z, t) {
   }
   function stepCar(dt) {
     const T = getTraffic && getTraffic();
-    if (T && T.setEgo) T.setEgo(S.phase==='arrived'&&S.parkingReady?null:S.p.x, S.p.z, Math.abs(S.v));
+    if (T && T.setEgo) T.setEgo(S.phase==='arrived'&&S.parkingReady?null:S.p.x, S.p.z, Math.abs(S.v),S.p.y);
     if(S.phase==='arrived'&&houstonTour()&&!S.icDrive)return;
     const h0 = S.hd;
     if (S.mode === 'tour' && S.pull) {
@@ -2293,7 +2323,7 @@ function icRealLeft(x, z, t) {
       const ds = Math.min(S.v*dt,Math.max(0,barrier-.35)); if(ds<S.v*dt) S.v=Math.min(S.v,lv); S.s = Math.min(end, S.s + ds * (o.k || 1)); S.odo += ds; /* intercity: map metres per real metre */
       sampleAt(P, S.s, o);
       S.p.set(o.x, o.y, o.z);
-      if(S.icDrive||S.useLaneOffsets)laneStep(T, P, o, dt, v0, gap, lv);
+      if(S.icDrive||S.useLaneOffsets||houstonTour())laneStep(T, P, o, dt, v0, gap, lv);
       else { S.latYaw=0; S._ln=o.ln; S.lane=0; }
       S.hd=tourHeading(P,o.i,S.s,S.v,S.hd,dt);
       if(S._gpsSegment!==P[o.i]){S._gpsSegment=P[o.i];S.info=roadTitle(S._gpsSegment)} S.limit=P[o.i].departure||P[o.i].parking?null:o.ff;
@@ -2302,7 +2332,12 @@ function icRealLeft(x, z, t) {
       if (S.remain < (S.parkingReady?1:3) && S.v < 0.5 && S.phase === 'drive') {
         if(houstonTour()&&!S.icDrive){
           S.v=0;S.phase='arrived';S.remain=0;
-          S.info=S.parkingReady?'Parked at curb':'Stopped · no clear pull-off';
+          if(!S.parkingReady){
+            S.phase='drive';S.info='Looking for a clear parking space';
+            if(S._ffTry>5){stop();note('No clear curb within reach. Tour vehicle removed from traffic.');}
+            return;
+          }
+          S.info='Parked at curb';
           note(S.info+' · '+Math.round(Math.hypot(S.p.x-S.dest.x,S.p.z-S.dest.z))+' m from '+S.dest.n+'.');
         }else if (S.leg === 'out') { S.phase = 'arrived'; S.waitT = 0; const dm = S.dest && S.dest.x != null ? Math.round(Math.hypot(S.dest.x - S.p.x, S.dest.z - S.p.z)) : null; note('Arrived · parked at the curb' + (S.roadName ? ' on ' + S.roadName : '') + (dm != null ? ', about ' + dm + ' m from ' : ' by ') + S.dest.n + ' — ' + destBlurb(S.dest) + ' Heading back in a few seconds.'); }
         else { S.phase = 'home'; note('Back where you started. Surprise me for another Houston run — or tap Music.'); }
@@ -2330,6 +2365,7 @@ function icRealLeft(x, z, t) {
     }
     let dh = S.hd - h0; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
     S.yawRate += ((dt > 0 ? dh / dt : 0) - S.yawRate) * Math.min(1, dt * 6);
+    rollTour(S.obj,S.p,S.hd,S.v,S.yawRate,dt);
     S.obj.position.copy(S.p); S.obj.rotation.set(0, S.hd + (S.mode === 'tour' ? S.latYaw || 0 : 0), 0);
     if (S.obj.userData.moto) { /* lean into turns: tan(lean) = v·yawRate / g */
       const want = -Math.atan(Math.max(-1.2, Math.min(1.2, S.v * S.yawRate / 9.81)));

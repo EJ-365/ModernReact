@@ -1,3 +1,4 @@
+import {liveOak} from './live-oak.js';
 import {clearBay} from './parking.js';
 import {surfaceBays,parkedCars} from './parking.js';
 import {communityPark} from './community-park.js';
@@ -231,12 +232,6 @@ const jitter = (g, amt, seed) => {
 };
 
 function makeTreeGeos() {
-  /* live oak (Houston's signature street tree): broad, low, umbrella crown made of six irregular leaf clumps,
-     wider than tall, with a flatter underside — 180 tris, still one instanced draw */
-  const lobes = [[0, 1.8, 0, 0.9], [0.8, 1.5, 0.3, 0.66], [-0.75, 1.55, -0.25, 0.68], [0.15, 1.5, -0.85, 0.62], [-0.3, 1.45, 0.82, 0.6], [0.1, 2.3, 0.1, 0.56], [0.62, 1.95, -0.55, 0.5], [-0.6, 2.0, 0.5, 0.5], [1.1, 1.35, -0.35, 0.42]];
-  const crown = foliage(lobes.map(([lx, ly, lz, ls], k) => {
-    const g = jitter(new THREE.IcosahedronGeometry(ls, 0).toNonIndexed(), ls * 0.32, 11 + k * 7); g.scale(1.2, 0.72, 1.2); g.translate(lx, ly, lz); return g;
-  }), 0, 1.7, 0, 0.95, 2.75);
   /* loblolly pine (north Houston: Spring, Kingwood, The Woodlands): tall bare trunk, ragged open crown of four drooping whorls */
   const pine = foliage([[2.25, 0.9, 1.0], [2.85, 0.82, 0.95], [3.4, 0.66, 0.9], [3.95, 0.42, 0.8]].map(([ry, rr, hh], k) => {
     const g = jitter(new THREE.ConeGeometry(rr, hh, 7, 1).toNonIndexed(), rr * 0.3, 31 + k * 5); g.rotateY(k * 0.9); g.translate(0, ry, 0); return g;
@@ -276,13 +271,13 @@ function makeTreeGeos() {
   const pl = new THREE.ConeGeometry(0.95, 2.9, 5, 1).toNonIndexed(); pl.translate(0, 2.75, 0);
   const pineLo = foliage([pl], 0, 2.75, 0, 1.3, 4.2, 0.8);
   pineLo.setAttribute('aEver', new THREE.Float32BufferAttribute(new Float32Array(pineLo.attributes.position.count).fill(1), 1));
-  return { crown, crownLo, pine, pineLo, trunk, body, roof };
+  return { crownLo, pine, pineLo, trunk, body, roof };
 }
 
 export function createHoustonLand({ parent, eco=false, k = 1, base = '/data/houston/', offset = 60, slice = 16, radius = 12000, detailRadius = 5200, onHouse = null }) {
   const root = new THREE.Group(); root.name = 'houston-land'; parent.add(root);
   const X = (x) => (x - offset) * k + offset;
-  const geos = makeTreeGeos();
+  const geos = makeTreeGeos(), oak=liveOak();
   // Align painted bays with each parking polygon's longest boundary.
   const parkingCanvas=document.createElement('canvas');
   parkingCanvas.width=parkingCanvas.height=512;
@@ -305,6 +300,7 @@ export function createHoustonLand({ parent, eco=false, k = 1, base = '/data/hous
     parking:new THREE.MeshLambertMaterial({map:parkingMap}),
     land: new THREE.MeshLambertMaterial({ vertexColors: true, map: lawnTexture(), depthWrite: false, polygonOffset:true, polygonOffsetFactor:-.65, polygonOffsetUnits:-2 }),
     water: new THREE.MeshPhongMaterial({ color: 0x395f64, specular:0x081212, shininess:5, polygonOffset: true, polygonOffsetFactor: -.45, polygonOffsetUnits: -1 }),
+    oak: oak.mat.clone(),
     crown: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: leafTexture() }),
     trunk: new THREE.MeshLambertMaterial({ color: 0x5a4632 }),
     body: houseWallMaterial(),
@@ -652,16 +648,16 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
     /* Aerial form uses simpler crowns and keeps the trunks. No bushes / garages /
        driveways / fences or shadow casting */
     const parts = lite ? [
-      instanced(geos.crownLo, mats.crown, oaks, false),
+      instanced(oak.far, mats.oak, oaks, false),
       instanced(geos.pineLo, mats.crown, pines, false),
       instanced(geos.trunk,mats.trunk,oaks.map(o=>({...o,sy:o.sy*1.65})).concat(pines.map(o=>({...o,sy:o.sy*2.4}))),false),
       instanced(geos.body,mats.body,houses,false),
       instanced(geos.roof, mats.roof, roofs, false),
     ] : [
-      instanced(geos.crown, mats.crown, oaks, true),
+      instanced(oak.geo, mats.oak, oaks, true),
       instanced(geos.crownLo, mats.crown, bushes.filter(o=>!window.HTS_LIGHTS2?.onPave(o.x,o.z,.25)), false), /* knee-high shrubs: 8-tri crown, no shadow */
       instanced(geos.pine, mats.crown, pines, true),
-      instanced(geos.trunk, mats.trunk, oaks.map((o) => ({ x: o.x, z: o.z, sx: o.sx, sy: o.sy * 2.2, sz: o.sx, r: 0 }))
+      instanced(geos.trunk, mats.trunk, oaks.map((o) => ({ x: o.x, z: o.z, sx: o.sx, sy: o.sy * 1.65, sz: o.sx, r: 0 }))
         .concat(pines.map((o) => ({ x: o.x, z: o.z, sx: o.sx * 0.9, sy: o.sy * 2.9, sz: o.sx * 0.9, r: 0 }))), false),
       instanced(geos.body, mats.body, houses.concat(garages), true),
       instanced(geos.roof, mats.roof, roofs, true),

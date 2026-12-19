@@ -1,3 +1,4 @@
+import {liveOak} from './live-oak.js';
 import * as THREE from 'three';
 /**
  * The owner's home (16623 Red Gully Dr, Sugar Land) modelled from a photo: two storeys, light vinyl siding
@@ -53,9 +54,11 @@ export function createMyHouse({ parent, x, z, yaw = 0, y = 0.25 }) {
   for (const sx of [-6.6, 6.6]) box(0.1, 1.9, 5.4, fence, sx, 0, -8.5);
   /* the big live oak in the front yard */
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 4.5, 7), M(0x5a4632)); trunk.position.set(7.6, 2.25, 7.6); g.add(trunk);
-  for (const [r, px, py, pz] of [[3.4, 7.6, 6.0, 7.6], [2.6, 5.8, 5.4, 6.8], [2.5, 9.2, 5.2, 8.4]]) {
-    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), M(0x3a5a2a)); c.scale.y = 0.8; c.position.set(px, py, pz); c.castShadow = true; g.add(c);
-  }
+  const oak=liveOak(),leaves=oak.mat.clone();
+  leaves.color.setHex(0x62814c);
+  const canopy=new THREE.Mesh(oak.geo,leaves);
+  canopy.position.set(7.6,.4,7.6);canopy.scale.set(3.5,3.3,3.28);
+  canopy.castShadow=canopy.receiveShadow=true;g.add(canopy);
   const copper=M(0xae6237),gold=new THREE.MeshBasicMaterial({color:0xffc440});
   box(3.3,.14,1.8,copper,1.4,2.62,4.42);
   for(const px of [.02,2.78]){

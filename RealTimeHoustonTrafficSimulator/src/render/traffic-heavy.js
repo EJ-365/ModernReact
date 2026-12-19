@@ -31,6 +31,8 @@ function cyl(list, r, len, x, y, z, axis = 'x', seg = 14) {
 /* one tyre + rim per side at axle z; dual=true adds the inner tyre of a dual-wheel axle */
 function axle(P, z, r, halfW, dual) {
   for (const s of [-1, 1]) {
+    (P.tyre.axles??=[]).push([r,z]);
+    if(dual)P.tyre.axles.push([r,z]);
     cyl(P.tyre, r, 0.3, s * halfW, r, z);
     cyl(P.rim, r * 0.58, 0.32, s * (halfW + 0.005), r, z);
     cyl(P.dark, r * 1.12, 0.04, s * (halfW - 0.2), r, z);
@@ -179,6 +181,7 @@ function geos(id) {
   if (!cache[id]) {
     const P = BUILDERS[id](), out = {};
     for (const k in P) if (P[k].length) out[k] = mergeGeometries(P[k]);
+    out.tyre.userData.axles=P.tyre.axles;
     cache[id] = out;
   }
   return cache[id];
@@ -191,6 +194,8 @@ export function makeTrafficHeavy(id) {
   const paint2 = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.6 });
   for (const k in G) {
     const m = new THREE.Mesh(G[k], k === 'paint' ? paint : k === 'paint2' ? paint2 : M[k]);
+    if(k==='tyre')m.userData.axles=G[k].userData.axles;
+    if(k==='rim')m.userData.staticRim=true;
     m.castShadow = k === 'paint' || k === 'paint2' || k === 'white';
     g.add(m);
   }

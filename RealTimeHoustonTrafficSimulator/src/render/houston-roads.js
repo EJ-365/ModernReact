@@ -1,3 +1,4 @@
+import {clearPiers} from './pier-clearance.js';
 import {circleArcs,circleAt} from './roundabouts.js';
 import {clearBay} from './parking.js';
 import {curbBays,parkedCars} from './parking.js';
@@ -323,7 +324,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
       let next = 12;
       for (let i = 0; i < f.n; i++) if (f.cum[i] >= next && ys[i] > 3.2) {
         next = f.cum[i] + 34;
-        buckets.piers.push([f.pts[2 * i], f.pts[2 * i + 1], ys[i] + cls.y - 1.7, Math.atan2(f.nx[i], f.nz[i]), w]);
+        buckets.piers.push([f.pts[2 * i], f.pts[2 * i + 1], ys[i] + cls.y - 1.7, Math.atan2(-f.nz[i], f.nx[i]), w]);
       }
     }
     stats.ways++;
@@ -339,7 +340,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     return { map, get, piers: [] };
   }
 
-  function flush(set, group) {
+  function flush(set, group, tileNet) {
     for (const b of set.map.values()) {
       if (!b.i.length) continue;
       const mesh = new THREE.Mesh(b.geometry(), mats[b.mat]);
@@ -353,21 +354,24 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     if (set.piers.length) {
       /* multi-column bents: wide freeway decks stand on 2–3 round columns under a hammerhead cap, ramps on one */
       const nCol = (w) => (w > 22 ? 3 : w > 12.5 ? 2 : 1);
-      let C = 0; for (const p of set.piers) C += nCol(p[4]);
+      const safe=clearPiers(set.piers,tileNet||net);
+      const C=safe.reduce((sum,row)=>sum+row.length,0);
+      if(!C)return;
       const im = new THREE.InstancedMesh(pierGeo, mats.pier, set.piers.length), ic = new THREE.InstancedMesh(colGeo, mats.pier, C);
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), t = new THREE.Vector3();
-      let j = 0, jc = 0;
+      let j = 0, jc = 0, pierIndex=0;
       for (const [x, z, top, ang, w] of set.piers) {
+        const offsets=safe[pierIndex++];if(!offsets.length)continue;
         q.setFromAxisAngle(up, ang);
         const colH = Math.max(0.5, top - 1.2), n = nCol(w), d = n === 1 ? Math.min(2.0, 1.1 + w * 0.06) : 1.25;
         const cx = Math.cos(ang), cz = -Math.sin(ang);
-        for (let c = 0; c < n; c++) {
-          const o = n === 1 ? 0 : (c / (n - 1) - 0.5) * w * 0.62;
+        for (const o of offsets) {
           /* columns run 14 m below grade: hidden by flat ground, they reach the bottom of bayou cuts (houston-terrain) */
           t.set(X(x + cx * o), baseY - 14 * kv, Z(z + cz * o)); s.set(d * k, (colH + 14) * kv, d * k); m4.compose(t, q, s); ic.setMatrixAt(jc++, m4);
         }
         t.set(X(x), baseY + colH * kv, Z(z)); s.set(w * 0.9 * k, 1.2 * kv, 1.9 * k); m4.compose(t, q, s); im.setMatrixAt(j++, m4);
       }
+      im.count=j;ic.count=jc;
       for (const m of [im, ic]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); }
     }
   }
@@ -451,7 +455,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
         budget = Math.max(slice, Math.min(90, (t0 - w0) * 0.6));
       }
     }
-    flush(set, group);
+    flush(set, group, tileNet);
   }
 
   const majorGroup = new THREE.Group(); root.add(majorGroup);

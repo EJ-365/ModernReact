@@ -4,7 +4,7 @@ const local=c=>!c.circle&&!c.link&&!/^(motorway|trunk)|_link$/.test(c.h);
 function point(c,i){
  const f=c.f,off=(c.hw-.6-.5*c.laneW)*c.sign*f.m[i];
  return {x:f.pts[2*i]+off*f.nx[i],z:f.pts[2*i+1]+off*f.nz[i],y:c.y0+(f.ys?.[i]||0)+.02,
-  circle:c.circle,ff:c.ff,name:c.name||'',ref:c.ref||'',h:c.h,ln:1,lw:c.laneW,lx:0,lz:0};
+  circle:c.circle,ff:c.ff,name:c.name||'',ref:c.ref||'',h:c.h,ln:c.nl||1,lw:c.laneW,lx:f.nx[i]*c.sign,lz:f.nz[i]*c.sign,nodeX:f.pts[2*i],nodeZ:f.pts[2*i+1]};
 }
 // Index shared vertices, including intersections within a longer OSM way.
 // Reverse search lets one pass compare both directions at several driveways.
@@ -89,7 +89,7 @@ export function streetTour(C,origin,dest,drives=[],blocked=()=>false,wide=false)
   for(let j=0;j<9;j++){
    const t=j/9,u=1-t;
    add({...p,x:u*u*start.x+(1-u*u)*p.x+t*t*r*(q.x-p.x)/len,
-    z:u*u*start.z+(1-u*u)*p.z+t*t*r*(q.z-p.z)/len,departure:true,ff:7});
+    z:u*u*start.z+(1-u*u)*p.z+t*t*r*(q.z-p.z)/len,departure:true,ln:1,ff:7});
   }
   add({...p,x:p.x+r*(q.x-p.x)/len,z:p.z+r*(q.z-p.z)/len});
  }else add(p);

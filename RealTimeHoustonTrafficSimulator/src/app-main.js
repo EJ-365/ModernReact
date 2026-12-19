@@ -151,7 +151,7 @@ function whenHtsReady(fn){
 window.whenHtsReady=whenHtsReady;
 window.addEventListener('error',(ev)=>{
   console.error('[HTS]',ev.message,ev.filename,ev.lineno);
-  if(window._htsNoGl||/HTS_NO_WEBGL|WebGL context/.test(ev.message||'')){if(!window._htsNoGl&&typeof htsNoWebgl==='function')htsNoWebgl();return;}
+  if(window._htsNoGl||/HTS_NO_WEBGL|WebGL context/.test(ev.message||'')){if(!window._htsNoGl&&!window.HTS_CINEMATIC&&typeof htsNoWebgl==='function')htsNoWebgl();return;}
   try{
     const l=document.getElementById('loading');
     if(l)l.innerHTML='<div class="lcopy"><div class="lsign">Traffic Simulation</div><div class="lsub" style="color:#ff8a7a">Boot error — open DevTools console.<br><span style="color:#aeb7c0;font-size:10px">'+(ev.message||'unknown')+'</span></div></div>';
@@ -1091,14 +1091,8 @@ function htsMakeRenderer(){
   /* three 0.185 reads reversedDepthBuffer (with a d); the old reverseDepthBuffer key was silently ignored, so reversed-Z never ran.
      Turning it on hid every world city under the ground (v10.123/124), so it stays OFF by default. ?rz=1 to try it. */
   const _rz=/[?&]rz=1\b/.test(location.search);
-  const tries=[
-    {antialias:!_isWin&&!HTS_PEEK&&!_lowGpu,powerPreference:_lowGpu?'default':'high-performance',reversedDepthBuffer:_rz},
-    {antialias:false,powerPreference:'default',reversedDepthBuffer:_rz},
-    {antialias:false,powerPreference:'low-power',reversedDepthBuffer:false},
-  ];
-  let last=null;
-  for(const t of tries){try{return new THREE.WebGLRenderer({...base,...t});}catch(e){last=e;console.warn('[HTS] WebGL attempt failed',t,e&&e.message);}}
-  const err=new Error('HTS_NO_WEBGL');err.cause=last;throw err;
+  const context=canvas.htsContext;
+  return new THREE.WebGLRenderer({...base,context,antialias:!!context?.getContextAttributes()?.antialias,reversedDepthBuffer:_rz});
 }
 let renderer;
 try{renderer=htsMakeRenderer();}catch(e){htsNoWebgl();throw e;}
@@ -1127,8 +1121,9 @@ try{
 function displaySize(){
   document.getElementById('pixelSize').textContent=canvas.width+' × '+canvas.height+' · '+(clarity.value==='auto'?'Adaptive':'Fixed resolution');
 }
+let recovering=false,restoredLite=false;
 function applyClarity(){
-  const ratio=HTS_PEEK?1:displayRatio(clarity.value,innerWidth,innerHeight,devicePixelRatio,maxEdge,_lowGpu);
+  const ratio=HTS_PEEK?1:displayRatio(clarity.value,innerWidth,innerHeight,devicePixelRatio,maxEdge,_lowGpu||restoredLite);
   window._drBase=ratio;window._drLow=window._drHi=0;
   renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
   canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';
@@ -1148,13 +1143,27 @@ renderer.toneMappingExposure=1.08; /* weather-scaled each frame — clear days b
 canvas.addEventListener('webglcontextlost',(e)=>{
   e.preventDefault();
   console.warn('[HTS] WebGL context lost — waiting for restore');
-  /* remember it: the next load uses the lighter GPU mode. Reload at most once per 3 minutes; reload loops make
-     Chrome block WebGL for the whole site ("Error creating WebGL context") */
-  try{localStorage.setItem('hts-lowgpu',String(Date.now()));}catch(_e){}
-  clearTimeout(window._htsCtxT);window._htsCtxT=setTimeout(()=>{let lost=true;try{lost=renderer.getContext().isContextLost();}catch(_e){}if(lost)htsSafeReload('gpu');},6000);
+  recovering=true;
+  try{localStorage.setItem('hts-lowgpu',String(Date.now()))}catch{}
+  let panel=document.getElementById('gpuRecovery');
+  if(!panel){
+    panel=document.createElement('div');panel.id='gpuRecovery';panel.setAttribute('role','status');
+    panel.style.cssText='position:fixed;top:15%;left:50%;transform:translateX(-50%);z-index:99999;padding:18px;background:#201c18;color:white;border-radius:12px';
+    document.body.append(panel);
+  }
+  panel.textContent='Graphics paused · Waiting for the browser to restore 3D…';
+  clearTimeout(window._htsCtxT);
+  window._htsCtxT=setTimeout(()=>{
+    if(!recovering)return;
+    const b=document.createElement('button');b.className='btn';b.textContent='Restart in lighter mode';
+    b.onclick=()=>location.reload();panel.append(b);
+  },15000);
 },{passive:false});
 canvas.addEventListener('webglcontextrestored',()=>{
   clearTimeout(window._htsCtxT);
+  recovering=false;restoredLite=true;last=performance.now();
+  document.getElementById('gpuRecovery')?.remove();
+  renderer.shadowMap.enabled=false;
   try{
     clarity.value='native';
     try{localStorage.removeItem(clarityKey)}catch{}
@@ -3902,35 +3911,13 @@ const houseClusters=HTS_IS_AUS?[
   mesh.count=placed;gDetail.add(mesh);window.sprawlMat=mat;
 })();
 
-/* ---------------- trees (full multi-blob canopies) ---------------- */
-function canopyGeom(){
-  const parts=[];
-  const blobs=[[0,0.9,0,1],[0.55,0.62,0.2,0.7],[-0.5,0.66,-0.15,0.72],[0.1,0.6,0.55,0.66],[-0.15,0.58,-0.5,0.6]];
-  for(const [bx,by,bz,bs] of blobs){
-    const g=new THREE.IcosahedronGeometry(0.62*bs,0);
-    g.translate(bx*0.5,by,bz*0.5);
-    parts.push(g);
-  }
-  const merged=mergeGeoms(parts.map(g=>{if(!g.getIndex()){const n=g.getAttribute('position').count;const ix=[];for(let i=0;i<n;i++)ix.push(i);g.setIndex(ix);}return g;}));
-  merged.computeVertexNormals();
-  /* baked shading: sunlit crown, shadowed underside */
-  const pos=merged.getAttribute('position');
-  const col=new Float32Array(pos.count*3);
-  let yMin=1e9,yMax=-1e9;
-  for(let i=0;i<pos.count;i++){const y=pos.getY(i);if(y<yMin)yMin=y;if(y>yMax)yMax=y;}
-  for(let i=0;i<pos.count;i++){
-    const k=0.42+0.42*((pos.getY(i)-yMin)/(yMax-yMin));
-    col[i*3]=k;col[i*3+1]=k;col[i*3+2]=k;
-  }
-  merged.setAttribute('color',new THREE.BufferAttribute(col,3));
-  return merged;
-}
+import {liveOak} from './render/live-oak.js';
 (function(){
   const N=HTS_IS_AUS?6200:4200;
   const trunkG=new THREE.CylinderGeometry(0.45,0.62,1,5);trunkG.translate(0,0.5,0);
   const trunks=new THREE.InstancedMesh(trunkG,new THREE.MeshLambertMaterial({color:0x5a4030}),N);
-  const canG=canopyGeom();
-  const cans=new THREE.InstancedMesh(canG,new THREE.MeshLambertMaterial({vertexColors:true}),N);
+  const oak=liveOak();
+  const cans=new THREE.InstancedMesh(oak.geo,oak.mat,N);
   const pineG=new THREE.ConeGeometry(0.62,1.7,7);pineG.translate(0,0.85,0);
   const pines=new THREE.InstancedMesh(pineG,new THREE.MeshLambertMaterial({}),900);
   const d=new THREE.Object3D(),col=new THREE.Color();
@@ -3954,7 +3941,7 @@ function canopyGeom(){
     if(idx>=N)return;
     d.position.set(x,0,z);d.rotation.y=0;d.scale.set(1,h,1);d.updateMatrix();trunks.setMatrixAt(idx,d.matrix);
     const cw=(HTS_IS_AUS?10:8)+rand()*(HTS_IS_AUS?9:7);
-    d.position.set(x,h*0.72,z);d.rotation.y=rand()*TAU;d.scale.set(cw,cw*0.9,cw);d.updateMatrix();cans.setMatrixAt(idx,d.matrix);
+    d.position.set(x,h*.42,z);d.rotation.y=rand()*TAU;d.scale.set(cw*.51,cw*.49,cw*.51);d.updateMatrix();cans.setMatrixAt(idx,d.matrix);
     col.setHex(GREENS[Math.floor(rand()*GREENS.length)]);cans.setColorAt(idx,col);
     idx++;
   }
@@ -13259,7 +13246,7 @@ function detailedTraffic(n,simple=false){
     _lamp.t=v.brake?0xff2a1a:nl?0xd0180e:0x620d0b;
     _lamp.hg=nl?0xffe4ae:v.drl?0x302c24:0;
     _lamp.tg=v.brake?(nl?0xff2410:0x801208):nl?0x8a1408:0;
-    if(!DT.add(st,_lodM,v.police?0xf2f4f6:v.col,v.tcol,_lamp))continue;
+    if(!DT.add(st,_lodM,v.police?0xf2f4f6:v.col,v.tcol,_lamp,d2<180*180||v===follow?v:null,s))continue;
     _keep[i]=0;
     heads2.setMatrixAt(i,_lodZero);tails.setMatrixAt(i,_lodZero);
     bodies.setMatrixAt(i,_lodZero);cabs.setMatrixAt(i,_lodZero);
@@ -14825,9 +14812,9 @@ let last=performance.now(),hudT=0;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)last=performance.now();});
 let firstPaint=false,nextStreetUpdate=0;
 function frame(now){
-  requestAnimationFrame(frame);window._htsLastFrame=performance.now(); /* counts globe/city frames too: the watchdog reloaded every city visit */
+  requestAnimationFrame(frame);window._htsLastFrame=performance.now();if(recovering||document.hidden){last=now;return;} /* counts globe/city frames too: the watchdog reloaded every city visit */
   /* Peek / background tab: skip sim work — keeps homepage + laptop cool */
-  if(document.hidden||renderer.getContext().isContextLost())return;
+  if(renderer.getContext().isContextLost())return;
   if(_lowGpu&&now-(window._lastLiteFrame||0)<31)return;
   window._lastLiteFrame=now;
   if(window.HTS_WORLD_ACTIVE){try{integratedWorld.frame(now);}catch(e){console.warn('[world]',e);integratedWorld.close();}return;}
@@ -15237,7 +15224,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
     setInterval(()=>!document.hidden&&!window.HTS_WORLD_ACTIVE&&land.blocks.update(cam.target.x,cam.target.z,Math.max(cam.radius,camera.position.y)).catch(e=>console.warn('Houston blocks',e)),HTS_PEEK?600:180);
      photos?.patch(land.materials.land);
     /* real-time Houston seasons (experimental): fall colour, bare winter branches, dormant lawns, live snow only */
-    if(!/[?&]noseasons\b/.test(location.search))try{const se=createHoustonSeasons({crownMat:land.materials.crown,landMat:land.materials.land,getWcode:()=>liveWx&&liveWx.wcode});
+    if(!/[?&]noseasons\b/.test(location.search))try{const se=createHoustonSeasons({crownMat:[land.materials.crown,land.materials.oak],landMat:land.materials.land,getWcode:()=>liveWx&&liveWx.wcode});
       window.HTS_SEASONS=se;{const ss=$('seasonSelect');if(ss){ss.value=se.mode;ss.addEventListener('change',()=>se.setMode(ss.value));}}console.log('%cHouston season: '+se.state.name,'color:#cfd6dc');setInterval(()=>se.update(),5*60*1000);}catch(e){console.warn('[HTS] seasons',e&&e.message);}
     {const hd=$('houDrive');if(hd){try{hd.checked=localStorage.getItem('hts.houDrive')==='1';}catch(e){}window.HTS_HOU_DRIVE=hd.checked;
       hd.addEventListener('change',()=>{window.HTS_HOU_DRIVE=hd.checked;try{localStorage.setItem('hts.houDrive',hd.checked?'1':'0');}catch(e){}});}}
@@ -15245,7 +15232,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
     try{const lm=createHoustonLandmarks({parent:scene,geoToWorld,blocked:(x,z,r)=>nearRoadFast(x,z,r?-Math.min(r,30):2),register:(x,z,hw,hd)=>registerBldgFoot(x,z,hw/0.55,hd/0.55)});
       window.HTS_LANDMARKS=lm;
       setInterval(()=>{lm.update(camera.position.x,camera.position.z,Math.max(0,camera.position.y));lm.setNight(window._nightF||0);},400);}catch(e){console.warn('[HTS] landmarks',e&&e.message);}
-    if(HTS_TERR){const M=land.materials;HTS_TERR.patch(M.land,'clip');HTS_TERR.patch(M.parking,'clip');HTS_TERR.patch(M.water,'flat');for(const k of ['crown','trunk','body','flat','roof'])HTS_TERR.patch(M[k],'inst');}
+    if(HTS_TERR){const M=land.materials;HTS_TERR.patch(M.land,'clip');HTS_TERR.patch(M.parking,'clip');HTS_TERR.patch(M.water,'flat');for(const k of ['crown','oak','trunk','body','flat','roof'])HTS_TERR.patch(M[k],'inst');}
     if(!window.RWEDGE)window.RWEDGE=[];
     const ap=createHoustonAirports({parent:scene,k:1,liveryFor,nightMats:window.RWEDGE,
       planeTemplate:makeAirliner(0xff00ff,[0x00ff00,0x9aa2ab,0xff00ff,0x9aa2ab]),planeTemplates:Object.fromEntries(Object.keys(AIRLINER_TYPES).map((t)=>[t,makeAirliner(0xff00ff,[0x00ff00,0x9aa2ab,0xff00ff,0x9aa2ab],t)])),gaTemplate:makeProp(0x00ff00)});

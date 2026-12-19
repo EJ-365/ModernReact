@@ -369,8 +369,7 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
     add(geos.body,porchBulb,bulbs);
     add(tyres,mats.flat,wheels);
     if(!close)for(const t of trees)trunks.push({x:t.x,z:t.z,y:0,sx:t.sx*.64,sz:t.sx*.64,sy:t.sy*1.63,c:0x655242,r:t.r});
-    if(close)add(oak.geo,oak.mat,trees,!eco);
-    else add(geos.crownLo,mats.crown,trees,false);
+    add(close?oak.geo:oak.far,mats.oak,trees,close&&!eco);
     add(geos.crownLo,mats.crown,plants);
     add(geos.trunk,mats.trunk,trunks);
     g.userData={n,level};return g;

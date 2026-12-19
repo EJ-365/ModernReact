@@ -409,7 +409,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     return [1e4, car.v];
   }
   function tryLaneChange(c, lane, i, car, gapF, vF) {
-    if (c.nl < 2 || simT < car.cd || car.rail) return false;
+    if (c.nl < 2 || simT < car.cd || car.rail || Math.abs(car.lat-laneOff(c,car.li))>.35) return false;
     const hx = car.hs && HOU();
     car.cd = simT + (hx ? 1.5 + rand() * 2 : 5 + rand() * 6);
     for (const tl of rand() < 0.5 ? [car.li + 1, car.li - 1] : [car.li - 1, car.li + 1]) {
@@ -420,7 +420,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
       const gb = back ? car.u - back.u - (back.len + car.len) / 2 : 1e4;
       const gf = front ? front.u - car.u - (front.len + car.len) / 2 : 1e4;
       const fv = front ? front.v : c.v0;
-      if (gb < 2+(back?.v||0)*.65 || gf < 2+car.v*.55) continue;
+      if (gb < 2+(back?.v||0)*.65+Math.max(0,(back?.v||0)-car.v)*1.2 || gf < 2+car.v*.65+Math.max(0,car.v-fv)) continue;
       if (hx ? (gb > 1.5 + Math.max(0, (back ? back.v : 0) - car.v) * 0.5 && gf > 1.2 + car.v * 0.3 && (gf > gapF + 3 || fv > vF + 0.5))
         : (gb > IDM.s0 + 3 + Math.max(0, (back ? back.v : 0) - car.v) * 1.5 && gf > IDM.s0 + car.v * 0.7 && (gf > gapF + 8 || fv > vF + 1.5))) {
         lane.splice(i, 1); t.splice(j, 0, car); car.li = tl; stats.laneChanges++;
@@ -438,7 +438,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     const back = j > 0 ? t[j - 1] : null, front = j < t.length ? t[j] : null;
     const gb = back ? car.u - back.u - (back.len + car.len) / 2 : 1e4;
     const gf = front ? front.u - car.u - (front.len + car.len) / 2 : 1e4;
-    if (gb < 2+(back?.v||0)*.7 || gf < 2+car.v*.7) return false;
+    if (gb < 2+(back?.v||0)*.8+Math.max(0,(back?.v||0)-car.v) || gf < 2+car.v*.7+Math.max(0,car.v-(front?.v??car.v))) return false;
     lane.splice(i, 1); t.splice(j, 0, car); car.li = tl; stats.houDives = (stats.houDives || 0) + 1; stats.laneChanges++;
     car.nx = pickNext(c, tl, car); car.cd = simT + 0.8;
     return true;
@@ -545,9 +545,9 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
 
   /* the player's tour car: traffic in the same lane brakes for it instead of driving through it */
   let ego = null;
-  function setEgo(x, z, v) { ego = x == null ? null : { x, z, v: v || 0 }; }
+  function setEgo(x, z, v, y) { ego = x == null ? null : { x, z, y, v: v || 0 }; }
   function egoGap(car) {
-    if (!ego || car._px == null) return 1e4;
+    if (!ego || car._px == null || Math.abs(ego.y-car._py)>3) return 1e4;
     const dx = ego.x - car._px, dz = ego.z - car._pz;
     if (dx * dx + dz * dz > 3600) return 1e4;
     const fwd = dx * car._fx + dz * car._fz, lat = Math.abs(dx * car._fz - dz * car._fx);
@@ -611,9 +611,9 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
           if (!c.circle && !car.approach && hx && !c.street && c.next.some(o=>o.c.link) && car.li > 0 && car._dv !== c && c.L - car.u < 160 && c.L - car.u > 25 && simT > car.cd) {
             car._dv = c; if (rand() < 0.35 && diveRight(c, lane, i, car)) continue;
           }
-          if (!c.circle && !car.approach && gap < (hx ? 70 : 40) && car.v < v0 * (hx ? 0.93 : 0.8) && !(c.stops && car.v < 3) && c.L - car.u > 25 && tryLaneChange(c, lane, i, car, gap, lv)) continue;
+          if (!c.circle && !car.approach && gap < (hx ? 70 : 58) && car.v < v0 * (hx ? 0.93 : 0.8) && !(c.stops && car.v < 3) && c.L - car.u > 25 && tryLaneChange(c, lane, i, car, gap, lv)) continue;
           /* Texas "left lane for passing only": with open road ahead, freeway drivers drift back to the right */
-          if (car.li > 0 && !c.street && gap > 80 && c.L - car.u > 60 && simT > car.cd && rand() < dt * 0.12 && keepRight(c, lane, i, car)) continue;
+          if (car.li > 0 && !c.street && !c.circle && !car.approach && gap > 80 && c.L - car.u > 60 && simT > car.cd && rand() < dt * 0.12 && keepRight(c, lane, i, car)) continue;
           const ss = (hx ? 1.1 : IDM.s0) + Math.max(0, car.v * (hx ? car.hT : IDM.T) + car.v * (car.v - lv) / (2 * Math.sqrt(IDM.a * IDM.b)));
           const g = Math.max(0.1, gap);
           let acc = IDM.a * (1 - Math.pow(car.v / v0, 4) - (ss / g) * (ss / g));
