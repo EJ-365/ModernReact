@@ -1477,7 +1477,13 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
     </select>
   </div>
   <div class="grp" id="houDriveGrp">
-    <div id="schoolStatus" class="sublabel" style="margin:8px 0;color:#efbc66"></div>
+    <label for="schoolMode">School buses</label>
+    <select id="schoolMode" aria-describedby="schoolStatus" style="width:100%">
+      <option value="auto">Auto · HISD calendar</option>
+      <option value="on">On · Every day</option>
+      <option value="off">Off</option>
+    </select>
+    <div role="status" id="schoolStatus" class="sublabel" style="margin:8px 0;color:#efbc66"></div>
     <label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" id="houDrive"> Houston driving style <span class="mini" style="opacity:.7">experimental</span></label>
     <div class="sublabel">Off uses normal driving. On gives about 1 in 4 simulated drivers faster target speeds, shorter gaps and more frequent lane changes. Both modes respect red lights and stop signs.</div>
   </div>

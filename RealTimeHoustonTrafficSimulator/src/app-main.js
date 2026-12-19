@@ -1,3 +1,4 @@
+import {flightTraffic} from './core/flight-traffic.js';
 import {photoAction} from './core/photo-keys.js';
 import {activeBulletin,alertSummary,drift,exposure,channelIndex,rainOutlook} from './core/hazard-weather.js';
 import channels from './core/houston-channels.json';
@@ -1197,7 +1198,7 @@ const cityFill=new THREE.HemisphereLight(0xa57c58,0x1e2735,0.0);scene.add(cityFi
 const gRoads3D=new THREE.Group();scene.add(gRoads3D);
 const gDetail=new THREE.Group();scene.add(gDetail);
 
-/* ---------------- atmospheric sky dome (follows camera target so find/zoom never leaves the sky) ---------------- */
+import {createSky} from './render/sky.js';
 const skyRoot=new THREE.Group();scene.add(skyRoot);
 const skyUni={
   top:{value:new THREE.Color(0x4a9aef)}, bot:{value:new THREE.Color(0xd6ecff)},
@@ -1205,27 +1206,7 @@ const skyUni={
   sunDir:{value:new THREE.Vector3(0,1,0)},
   glowCol:{value:new THREE.Color(0xffe8b8)}, glowI:{value:0.85},
 };
-const sky=new THREE.Mesh(new THREE.SphereGeometry(WS!==1?240000:16000,32,20),
-  new THREE.ShaderMaterial({side:THREE.BackSide,fog:false,depthWrite:false,uniforms:skyUni,
-    vertexShader:`varying vec3 vD;void main(){vec4 w=modelMatrix*vec4(position,1.0);
-      vD=normalize(w.xyz-cameraPosition);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`uniform vec3 top;uniform vec3 bot;uniform vec3 haze;
-      uniform vec3 sunDir;uniform vec3 glowCol;uniform float glowI;varying vec3 vD;
-      void main(){
-        vec3 d=normalize(vD);
-        float h=max(d.y,0.0);
-        vec3 c=mix(bot,top,pow(h,0.62));
-        float s=max(dot(d,sunDir),0.0);
-        /* low sun: the sky on the sun's side of the horizon glows warmer and brighter (forward scattering) */
-        float lowSun=1.0-smoothstep(0.05,0.45,sunDir.y);
-        c=mix(c,bot*1.12+glowCol*0.12,pow(s,2.5)*lowSun*(1.0-h)*0.55);
-        /* soft haze band, no hard line where the sky meets the ground fog */
-        c=mix(haze,c,smoothstep(-0.03,0.2,d.y));
-        c+=glowCol*glowI*(pow(s,7.0)*0.5+pow(s,90.0)*0.9+pow(s,900.0)*1.6);
-        gl_FragColor=vec4(c,1.0);
-        #include <colorspace_fragment>
-      }`}));
-sky.renderOrder=-100;skyRoot.add(sky);
+const sky=createSky(skyUni);skyRoot.add(sky);
 
 /* stars */
 (function(){const n=1200,pos=new Float32Array(n*3);
@@ -7243,7 +7224,8 @@ window.HOTRINGS=[];
 
 /* ---------------- METRORail Red Line (Downtown <-> Med Center) ---------------- */
 const _rpRail={px:0,pz:0,py:0,tx:0,tz:0};
-window.RAIL=HTS_HAS_PACK?null:(function(){
+let metroLayer;
+window.RAIL=(HTS_HAS_PACK||(HTS_CITY_ID==='houston'&&WS!==1))?null:(function(){
   const pts=[[95,10],[60,190],[-10,390],[-90,570],[-190,705],[-272,812]];
   const s=sampleCurve(pts,false,12);
   gDetail.add(new THREE.Mesh(ribbonGeom(s,5.5,0.86,0,false,0),
@@ -7495,29 +7477,31 @@ function makeVehicle(road,s,speedMph){
 }
 function vehBumpLen(v){return v.type.len*VS;}
 /* Houston v2 traffic car: same look as makeVehicle, no bikes in freeway/arterial lanes */
-/* METRORail in-street running: Red (Fulton · N Main · Main · Fannin), Green (Harrisburg), Purple (Scott) */
-const LRT_RX=/^(Main|North Main|Fannin|Fulton|Harrisburg|Scott) (Street|Boulevard)$/;
-const LRT_BOX=(()=>{try{const a=geoToWorld(29.84,-95.42),b=geoToWorld(29.66,-95.28);
-  return [Math.min(a.x,b.x),Math.max(a.x,b.x),Math.min(a.z,b.z),Math.max(a.z,b.z)];}catch(e){return null;}})();
-const LRT_T=VEH_TYPES.find((t)=>t.id==='lrt'),BUS_T=VEH_TYPES.find((t)=>t.id==='bus');
+const BUS_T=VEH_TYPES.find((t)=>t.id==='bus');
 let schoolActive=false,schoolMinute=-1;
+const schoolMode=document.getElementById('schoolMode');
+if(schoolMode){
+  try{
+    const saved=localStorage.getItem('hts.schoolMode');
+    if(['auto','on','off'].includes(saved))schoolMode.value=saved;
+  }catch{}
+  schoolMode.addEventListener('change',()=>{
+    try{localStorage.setItem('hts.schoolMode',schoolMode.value)}catch{}
+    schoolMinute=-1;
+    updateSchoolService(window.HTS_TRAFFIC2);
+  });
+}
 function updateSchoolService(T){
   const now=Date.now(),minute=Math.floor(now/60000);
   if(minute===schoolMinute)return;
   schoolMinute=minute;
-  const active=schoolDay(now);
+  const mode=schoolMode?.value||'auto',day=schoolDay(now);
+  schoolActive=mode==='on'||(mode==='auto'&&day===true);
+  if(!schoolActive)T?.removeSchoolBuses();
   const status=document.getElementById('schoolStatus');
-  if(status)status.textContent='School buses · '+(active?'In service':active===false?'No classes':'Outside calendar')+' · HISD 2026–27';
-  if(schoolActive&&!active){
-    for(const c of T.active)for(const lane of c.lanes)for(const v of lane)if(v.school){
-      v.school=false;v.col=0xeff1eb;v.metro='METRO local · simulated';
-    }
-  }
-  schoolActive=active===true;
+  if(status)status.textContent=mode==='off'?'School buses off':schoolActive?'In service · Buses join as traffic spawns':day===false?'No classes today':'Outside the HISD 2026–27 calendar';
 }
 function mkCar2(h,c,li){
-  if(c&&LRT_BOX&&HTS_CITY_ID==='houston'&&li===c.nl-1&&!c.link&&rand()<0.07&&LRT_RX.test(c.name)&&c.x1>LRT_BOX[0]&&c.x0<LRT_BOX[1]&&c.z1>LRT_BOX[2]&&c.z0<LRT_BOX[3])
-    return {type:LRT_T,len:LRT_T.len*VS,aggr:0.8,rail:LRT_RX,brake:false,v:0,hl:pickHeadlight(LRT_T),drl:true,col:0xe4e6e9};
   let t=pickType();
   const fw=/^(motorway|trunk)/.test(h);
   /* cyclists and scooters only on neighbourhood streets, riding at their own pace */
@@ -13253,8 +13237,13 @@ const _keep=new Uint8Array(MAX_INST),_simpleRef=new Array(MAX_INST);
 function _compactInst(im,n,stride){const a=im.instanceMatrix.array,c=im.instanceColor?im.instanceColor.array:null;let j=0;
   for(let i=0;i<n;i++){if(!_keep[i])continue;if(j!==i){a.copyWithin(j*16*stride,i*16*stride,(i+1)*16*stride);if(c)c.copyWithin(j*3*stride,i*3*stride,(i+1)*3*stride);}j++;}
   return j;}
-function detailedTraffic(n){
+function detailedTraffic(n,simple=false){
   DT.begin();
+  if(simple){
+    DT.end();
+    for(let i=0;i<n;i++)_simpleRef[i]=vehRef[i];
+    return n;
+  }
   const nf=window._htsNightF||0,cp=camera.position;
   for(let i=0;i<n;i++){_keep[i]=1;const v=vehRef[i];if(!v||!v.type||v._px==null)continue;
     const dx=v._px-cp.x,dy=v._py-cp.y,dz=v._pz-cp.z,d2=dx*dx+dy*dy+dz*dz;
@@ -13285,7 +13274,7 @@ function detailedTraffic(n){
   return j;
 }
 const _col=new THREE.Color();
-function drawVeh(idx,v,px,pz,deckY,fx,fz,heading,sc,detail){
+function drawVeh(idx,v,px,pz,deckY,fx,fz,heading,sc,detail,skipLights=false){
   const t=v.type;if(idx===0)rigN=0;
   const isSemi=t.id==='semi',isTall=isSemi||t.id==='box'||t.id==='bus'||t.id==='van'||t.id==='lrt';
   const isTwoWheel=t.id==='moto'||t.id==='scooter'||t.id==='bike';
@@ -13333,6 +13322,7 @@ function drawVeh(idx,v,px,pz,deckY,fx,fz,heading,sc,detail){
   dummy.rotation.set(0,heading,0);if(sc!==1)dummy.scale.multiplyScalar(sc);dummy.updateMatrix();
   cabs.setMatrixAt(idx,dummy.matrix);
   cabs.setColorAt(idx,_col);
+  if(skipLights)return;
   /* Wheels/extras can drop for FPS — headlights/tails always placed (night needs them) */
   if(detail!==false||v.police){
     let ex=0,ey=0,ez=0,sx2=0,sy2=0,sz2=0;
@@ -13441,7 +13431,8 @@ function moveVehicles(dt,nightF){
   const brakeGlow=clamp(0.45+nightF*0.55,0,1);
   const v2Owns=WS!==1&&!!window.HTS_TRAFFIC2;
   /* Lite = drop wheels/extras only. Headlights still drawn every night frame. */
-  const vehLite=(_fpsAvg<(_isWin?44:40)&&(clarity.value==='auto'||cam.radius>=800))||cam.radius>(WS===1?3200:3000);
+  const flight=flightTraffic(window.HTS_TOUR,_fpsAvg,_lowGpu);
+  const vehLite=flight?.simple||(_fpsAvg<(_isWin?44:40)&&(clarity.value==='auto'||cam.radius>=800))||cam.radius>(WS===1?3200:3000);
   const nightLights=nightF>0.18;
   /* v10.8.6 motion: no off-screen teleport respawns, smooth lane lerp, simple wrap */
   /* Houston v2 owns cars — skip the empty legacy roads×lanes walk */
@@ -13619,29 +13610,30 @@ function moveVehicles(dt,nightF){
     const T2=window.HTS_TRAFFIC2;
     if(T2)updateSchoolService(T2);
     const tourOn=window.HTS_TOUR&&HTS_TOUR.active;
-    const planeHi=tourOn&&HTS_TOUR.state&&HTS_TOUR.state.kind==='plane'&&HTS_TOUR.state.p&&HTS_TOUR.state.p.y>90;
+    const planeHi=flight&&!flight.visible;
     const peekFlight=HTS_PEEK&&window._htsPeek&&_htsPeek.mode==='flight';
     /* Plane cruise / peek flight: skip ground traffic — big FPS win */
     const needCars=!planeHi&&!peekFlight&&(vehFade>0.01||tourOn||!!follow||!!followPlane);
-    if(!planeHi&&!peekFlight&&(needCars||mapT<0.9))T2.tick(dt,cam.target.x,cam.target.z,cam.radius);
+    const centerX=flight?.x??cam.target.x,centerZ=flight?.z??cam.target.z;
+    if(!planeHi&&!peekFlight&&(needCars||mapT<0.9))T2.tick(dt,centerX,centerZ,flight?Math.min(1200,flight.radius*.6):cam.radius);
     if(needCars&&vehFade>0.01){
       /* Wider draw cull so suburb streets under the camera still show cars */
       /* when more cars are in range than instances, shrink the ring so the ones nearest the view are drawn (not arbitrary far ones) */
-      const cullR=Math.max(900,Math.max(1400,cam.radius*1.35+480)*_vehCullK);
+      const cullR=flight?flight.radius*_vehCullK:Math.max(900,Math.max(1400,cam.radius*1.35+480)*_vehCullK);
       /* exploring from above: draw cars a little larger so they read at a glance (driving/tours stay true size) */
-      const visK=(tourOn||follow||followPlane)?1:clamp(cam.radius/850,1,1.8);
+      const visK=flight?flight.scale:(tourOn||follow||followPlane)?1:clamp(cam.radius/850,1,1.8);
       const idx0=idx;
       T2.forEach((v)=>{
         if(idx>=MAX_INST)return;
         vehRef[idx]=v;renderedSpeedSum+=v.v;renderedVeh++;
-        drawVeh(idx,v,v._px,v._pz,v._py,v._fx,v._fz,v._hd,v._sc*visK,!vehLite);
+        drawVeh(idx,v,v._px,v._pz,v._py,v._fx,v._fz,v._hd,v._sc*visK,!vehLite,flight?.simple&&!nightLights);
         idx++;
-      },dt,{cx:cam.target.x,cz:cam.target.z,r2:cullR*cullR});
+      },dt,{cx:centerX,cz:centerZ,r2:cullR*cullR});
       if(idx>=MAX_INST)_vehCullK=Math.max(0.25,_vehCullK*0.9);
       else if(idx-idx0<(MAX_INST-idx0)*0.8)_vehCullK=Math.min(1,_vehCullK*1.03);
     }
   }
-  const simN=detailedTraffic(idx);
+  const simN=detailedTraffic(idx,flight?.simple);
   bodies.count=simN;cabs.count=simN;
   speedSum=renderedSpeedSum;totalVeh=renderedVeh;
   /* Soft fade only at very wide overview — freeways keep bright car lights */
@@ -13650,7 +13642,7 @@ function moveVehicles(dt,nightF){
   poolMat.opacity=clamp(nightF*0.72,0,0.72)*vehFade*lightZoom;
   // Publish only populated GPU ranges; capacity is sized for the busiest freeway.
   heads2.count=tails.count=nightLights||!vehLite?simN:0;
-  pools.count=nightLights||!vehLite?idx:0;
+  pools.count=flight?.simple?0:(nightLights||!vehLite?idx:0);
   wheels.count=vehLite?0:simN*4;
   extras.count=vehLite?0:idx;
   rigWheels.count=vehLite||!idx?0:rigN;
@@ -13662,6 +13654,9 @@ function moveVehicles(dt,nightF){
   }
   headMat2.opacity=nightLights?clamp(0.55+nightF*0.45,0,1)*lightZoom:0.7*lightZoom;
   tailMat.opacity=nightLights?clamp(0.5+brakeGlow*0.5,0,1)*Math.max(0.4,lightZoom):clamp(brakeGlow*0.35,0,0.35);
+  if(flight){
+    headMat2.opacity*=.62;tailMat.opacity*=.72;poolMat.opacity*=.4;
+  }
   /* HDR: lamps run hotter than white at night so the bloom gives real headlight / brake-light glow */
   headMat2.color.copy(_headBase).multiplyScalar(1+1.8*nightF);
   tailMat.color.copy(_tailBase).multiplyScalar(1+1.4*Math.max(nightF,brakeGlow*0.6));
@@ -13704,8 +13699,8 @@ function envUpdate(dt,h){
   _fc.lerp(_gb,cl*0.78+rainF*0.12);
   /* Warm night haze — city-lights atmosphere instead of pure black void */
   _fc.lerp(_nightFog,nightF*0.55);
-  skyUni.haze.value.copy(_fc); /* near the fog colour so far ground melts into the sky */
-  scene.fog.color.copy(_fc);
+  skyUni.haze.value.copy(_fc);
+
   const baseFogFar=lerp(2600,16000,wxBlend.fogK)*lerp(1,0.82,rainF);
   const fogLerp=liveMode?0.05:clamp(0.08+timeScale/6000,0.08,0.35);
   if(htsRain)htsRain.updateFog(scene.fog,wxBlend,liveWx,baseFogFar,nightF);
@@ -13742,7 +13737,7 @@ function envUpdate(dt,h){
   sunGlare.position.copy(sp);
   /* glare only when you actually look toward the sun — it used to wash over the map from above */
   {const _vd=camera.getWorldDirection(_glV||( _glV=new THREE.Vector3())),_sd=_glS||(_glS=new THREE.Vector3());_sd.copy(sp).sub(camera.position).normalize();
-   sunGlare.material.opacity=sunDisc.material.opacity*0.026*clamp((_vd.dot(_sd)-0.76)/0.22,0,1);}
+   sunGlare.material.opacity=sunDisc.material.opacity*(window.HTS_TOUR?.active&&window.HTS_TOUR.state.kind==='plane' ? .006 : .026)*clamp((_vd.dot(_sd)-0.76)/0.22,0,1);}
   keyCol(SUN_COL,h,_sc);sun.color.copy(_sc);
   /* Clear day ≈ full sun; partly cloudy softens; overcast/rain nearly diffuse-only */
   sun.intensity=1.58*keyNum(SUN_INT,h)*lerp(1,0.16,cl)*lerp(1,0.7,rainF);
@@ -13869,6 +13864,7 @@ function envUpdate(dt,h){
     }
   }
   skyUni.haze.value.lerp(_cityGlow,nightF*0.28*(1-wxBlend.cloud*0.35));
+  scene.fog.color.copy(skyUni.haze.value);
   for(const road of roads)if(road.signMats)road.signMats.emissiveIntensity=nightF*0.55;
   {
     const lowSun2=clamp(1-Math.abs(Math.sin(clamp((h-6.4)/14,-0.3,1.3)*Math.PI))*1.5,0,1);
@@ -14919,6 +14915,8 @@ function frame(now){
       vehFade=!inOSM?clamp(1-(mapT-0.4)/0.34,0,1):0;
     }
   }
+  const lowPlane=window.HTS_TOUR?.active&&window.HTS_TOUR.state.kind==='plane'&&window.HTS_TOUR.state.p.y<1800;
+  if(lowPlane&&!inOSM)vehFade=1;
   moveVehicles(dt,nightF);
   if(!HTS_PEEK){
     updateIncidents(dt);
@@ -14943,6 +14941,7 @@ function frame(now){
     if(userWorld&&userPin.visible)userPin.scale.setScalar(window.HTS_TOUR?.active?0.55:clamp(cam.radius*.038,.65,36));
     updateCrowds(dt,cam.radius,simH);
     updateRail(dt);
+    metroLayer?.update(simH,window.simDayOffset,nightF,camera.position,liveMode);
     for(let i=0;i<patrolBadges.length;i++){
       const v=PATROLS[i];
       const ok=v&&!v._dead&&v._px!==undefined&&!inOSM;
@@ -15060,7 +15059,7 @@ function frame(now){
   const mapOp=mapT*0.72;
   if(on)for(const m of mapMats)m.opacity=mapOp;
   /* Night: lift midtones slightly (Google city night) — don’t crush façades to ink */
-  renderer.toneMappingExposure=lerp(lerp(1.12,1.03,nightF),0.9,mapT)
+  renderer.toneMappingExposure=lerp(lerp(1.12,1.03,nightF),0.9,mapT)*(airborne?lerp(.91,.97,nightF):1)
     *lerp(1,0.72,wxBlend.layersLive&&wxBlend.cLow!=null?clamp(Math.max(wxBlend.cLow,wxBlend.cMid*0.65,wxBlend.cHigh*0.25),0,1):wxBlend.cloud)*lerp(1,0.9,wxBlend.rain);
   const showDetail=!inOSM&&mapT<0.98;
   if(gDetail.visible!==showDetail)gDetail.visible=showDetail;
@@ -15084,7 +15083,7 @@ function frame(now){
   const showParts=vShow&&(closeDetail||!(_fpsAvg<(_isWin?48:38)||cam.radius>partsHideR));
   /* headlights/tails are one cheap instanced draw each — never drop them at night; daytime DRLs only when zoomed in */
   const showCarLights=vShow&&(nightF>0.18||cam.radius<(_isWin?2200:3200));
-  const showPools=showCarLights&&nightF>0.22&&_fpsAvg>=(_isWin?48:40)&&cam.radius<(_isWin?1800:2800);
+  const showPools=(!airborne||camera.position.y<220)&&showCarLights&&nightF>0.22&&_fpsAvg>=(_isWin?48:40)&&cam.radius<(_isWin?1800:2800);
   if(bodies.visible!==vShow){bodies.visible=vShow;cabs.visible=vShow;for(const k in DT.sets)for(const m of DT.sets[k].meshes)m.visible=vShow;}
   if(wheels.visible!==showParts){wheels.visible=showParts;extras.visible=showParts;}
   if(heads2.visible!==showCarLights){heads2.visible=showCarLights;tails.visible=showCarLights;}
@@ -15226,6 +15225,9 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
   const hr=createHoustonRoads({parent:scene,eco:_lowGpu,k:UNITS_PER_MILE/1609.344,baseY:0.25});
   window.HTS_ROADS2=hr;finishCity?.finish(hr.materials.surface,true);
   if(WS!==1){
+    if(!HTS_PEEK)import('./render/metro.js').then(({createMetro})=>{
+      metroLayer=createMetro(scene,geoToWorld);
+    }).catch(e=>console.warn('[HTS] METRORail',e));
     const land=createHoustonLand({
       parent:scene,k:1,eco:_lowGpu||HTS_PEEK,
       radius:HTS_PEEK||_lowGpu?5400:(_isWin?7800:9400),
@@ -15825,22 +15827,29 @@ function htsSaveSnapshot(){
 }
 (function photoMode(){
   const hint=document.createElement('div');hint.id='photoHint';
-  hint.innerHTML='<span>Photo mode</span><select id="stillSize" aria-label="PNG resolution"><option value="0">Screen</option><option value="3840">4K · 16:9</option><option value="7680">8K · slow</option></select><button type="button" id="photoSave">Save PNG</button><button type="button" id="photoExit">Exit</button><small>P exit · Shift+P save · &lt; Previous · &gt; Next</small>';
+  hint.innerHTML='<span>Photo mode</span><select id="stillSize" aria-label="PNG resolution"><option value="0">Screen</option><option value="3840">4K · 16:9</option><option value="7680">8K · slow</option></select><button type="button" id="photoSave">Save PNG</button><button type="button" id="photoExit">Exit</button><button id="photoPrev" type="button" aria-label="Previous" title="Previous (comma)">&lt;</button><button id="photoNext" type="button" aria-label="Next" title="Next (period)">&gt;</button><small id="photoFeedback" role="status">P exit · Shift+P save</small>';
   document.body.appendChild(hint);
   let fadeT=0;
   const wake=()=>{hint.classList.remove('dim');clearTimeout(fadeT);fadeT=setTimeout(()=>hint.classList.add('dim'),2600);};
-  const set=(on)=>{document.body.classList.toggle('photo-mode',on);if(on)wake();window.dispatchEvent(new Event('resize'));};
+  const set=(on)=>{document.body.classList.toggle('photo-mode',on);if(on){document.activeElement?.blur?.();wake();}window.dispatchEvent(new Event('resize'));};
   window.HTS_PHOTO={toggle:()=>set(!document.body.classList.contains('photo-mode')),snap:()=>{window._htsSnap=true;}};
   hint.addEventListener('mousemove',wake);
-  addEventListener('keydown',e=>{
-    const action=photoAction(e,document.body.classList.contains('photo-mode'));
-    if(!action)return;
-    const button=document.querySelector('#tourYt:not(.spot) [data-yt-'+action+']');
-    if(!button||button.disabled)return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    button.click();
+  const feedback=document.getElementById('photoFeedback');
+  let resetHint;
+  function mediaControl(action){
+    const label=window.HTS_TOUR?.mediaControl?.(action);
+    feedback.textContent=label||'Open the tour player first';
+    clearTimeout(resetHint);
+    resetHint=setTimeout(()=>{feedback.textContent='P exit · Shift+P save'},2100);
     wake();
+  }
+  document.getElementById('photoPrev').onclick=()=>mediaControl('prev');
+  document.getElementById('photoNext').onclick=()=>mediaControl('next');
+  document.getElementById('stillSize').addEventListener('change',e=>e.target.blur());
+  addEventListener('keydown',e=>{
+    const action=photoAction(e,document.body.classList.contains('photo-mode'),window.HTS_TOUR?.state?.mode!=='free');
+    if(!action)return;
+    e.preventDefault();e.stopImmediatePropagation();mediaControl(action);
   },true);
   document.getElementById('photoSave').addEventListener('click',()=>{window._htsSnap=true;});
   document.getElementById('photoExit').addEventListener('click',()=>set(false));

@@ -2,6 +2,7 @@
 // Local classifications are visual estimates when striping tags are absent.
 export function roadPaint(r){
   const width=Number(r.w)||7;
+  if(r.j)return [width/2,Math.max(1,+r.l||1),5];
   const one=!!r.o&&!['0','no','-1'].includes(r.o);
   const total=+r.l>=2?+r.l:one&&width>=6.5?Math.max(2,Math.round((width-1.2)/3.6)):(+r.l||2);
   const count=one?total:Math.max(1,Math.floor(total/2));
@@ -52,7 +53,7 @@ export function applyRoadPaint(mat){
       }
       float paintWhite=0.,paintYellow=0.;
       if(kind>.5){
-        float stripe=kind>2.5?.19:.145;
+        float stripe=kind>4.5?.13:(kind>2.5?.17:.14);
         float offsetM=hw-.6;
         if(kind>1.5){
           paintWhite=htsPaint(across-offsetM,stripe,aaX);
@@ -65,24 +66,24 @@ export function applyRoadPaint(mat){
           float spacing=offsetM*(oneDir?2.:1.)/lanes;
           float lateral=oneDir?across+offsetM:abs(across);
           float j=clamp(floor(lateral/spacing+.5),1.,lanes-1.);
-          float period=kind>3.5?6.1:12.2;
+          float period=kind>4.5?4.0:(kind>3.5?6.1:12.2);
           float dash=abs(fract(along/period+.375)-.5)*period;
           float blur=clamp(aaZ*.5,.015,period*.11);
           float mask=1.-smoothstep(period*.125-blur,period*.125+blur,dash);
           paintWhite=max(paintWhite,htsPaint(lateral-j*spacing,stripe,aaX)*mix(mask,.25,smoothstep(1.,6.,aaZ)));
         }
-        if(kind>2.5){
+        if(kind>2.5 && kind<4.5){
           float joint=abs(fract(along/5.5+.5)-.5)*5.5;
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.285,.26)*diffuse, .29);
           diffuseColor.rgb*=1.-.21*htsPaint(joint,.042,aaZ);
         }
       }
-      float visibilityM=1.-smoothstep(.65,2.7,aaX);
+      float visibilityM=1.-smoothstep(.48,2.3,max(aaX,.22*aaZ));
       vec3 whiteInk=vec3(.85,.83,.76),yellowInk=vec3(.99,.60,.045);
       vec3 ink=mix(whiteInk,yellowInk,step(paintWhite,paintYellow));
       float lineMask=max(paintWhite,paintYellow)*visibilityM;
-      diffuseColor.rgb=mix(diffuseColor.rgb,ink,lineMask*.96);
-      totalEmissiveRadiance+=ink*lineMask*roadNight*.14;
+      diffuseColor.rgb=mix(diffuseColor.rgb,ink,lineMask*.90);
+      totalEmissiveRadiance+=ink*lineMask*roadNight*.10;
     `);
   };
 }

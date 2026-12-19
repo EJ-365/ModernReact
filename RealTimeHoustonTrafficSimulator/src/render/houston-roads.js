@@ -1,3 +1,4 @@
+import {circleArcs,circleAt} from './roundabouts.js';
 import {clearBay} from './parking.js';
 import {curbBays,parkedCars} from './parking.js';
 import {uptown,streetOaks} from './uptown.js';
@@ -56,6 +57,7 @@ function makeMaterials() {
     g.fillStyle = 'rgba(40,40,40,0.28)'; g.fillRect(0, h - 6, w, 6);
   });
   return {
+    yieldMark:new THREE.MeshLambertMaterial({color:0xdcdad0,side:THREE.DoubleSide}),
     curb: new THREE.MeshLambertMaterial({map:concrete,color:0xe3dfda}),
     surface: new THREE.MeshLambertMaterial({ map: asphalt, vertexColors: true, emissive: 0x000000, emissiveIntensity: 0 }),
     deck: new THREE.MeshLambertMaterial({ map: concrete, color: 0x8e8c86, side: THREE.DoubleSide }),
@@ -225,7 +227,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     const w = r.w, hw = w / 2;
     /* per-vertex width scale: ends blend smoothly to the width of the way they continue into (see taperEnds) */
     const sc = new Float32Array(f.n).fill(1);
-    if (r.wa || r.wb) {
+    if (!r.j&&(r.wa || r.wb)) {
       const L = f.cum[f.n - 1] || 1, ease = (t) => t * t * (3 - 2 * t);
       for (let i = 0; i < f.n; i++) {
         const c = f.cum[i];
@@ -261,7 +263,30 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     const asphalt=buckets('surface'),[half,count,kind]=roadPaint(r);
     for(let i=0;i<f.n*2;i++)asphalt.layout.push(half,count,kind);
     strip(asphalt, -hw, hw, 0, 1 / 7, 1 / 7, tmpC);
-    if(!elevated && (r.h==='residential'||r.h==='living_street'||r.h==='unclassified')){
+    if(r.j&&!elevated){
+      const lip=buckets('curb');
+      strip(lip,-hw-.85,-hw+.12,.095,1/3,1/3);
+      wall(lip,-hw+.12,0,.095);
+    }
+    if(!r.j&&!elevated){
+      for(const sign of [1,-1]){
+        if(sign<0&&r.o)continue;
+        const i=sign===1?f.n-1:0,j=i-sign;
+        const x=f.pts[2*i],z=f.pts[2*i+1],width=circleAt(x,z);
+        if(!width)continue;
+        const dx=x-f.pts[2*j],dz=z-f.pts[2*j+1],L=Math.hypot(dx,dz);
+        const back=width/2+1.5;
+        if(L<back+1)continue;
+        const paint=buckets('yieldMark'),left=r.o?-hw:0;
+        for(let a=left+.55;a<hw-.32;a+=.78){
+          const b=paint.vc;
+          for(const [side,dist] of [[a-.28,back],[a+.28,back],[a,back+.83]])
+            paint.vert(X(x-(dx*dist+dz*side)/L),yAt(i)+.035*kv,Z(z+(dx*side-dz*dist)/L),0,1,0,0,0);
+          paint.i.push(b,b+1,b+2);
+        }
+      }
+    }
+    if(!r.j&&!elevated && (r.h==='residential'||r.h==='living_street'||r.h==='unclassified')){
       const lip=buckets('curb');
       for(const side of [-1,1]){
         const edge=hw*side;
@@ -418,7 +443,8 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
       const prof = profile(r, e, heights ? heights.H : null);
       const cx = Math.floor(r.p[0] / CHUNK), cz = Math.floor(r.p[1] / CHUNK);
       const bk = set.get(cx + ',' + cz); bk.piers = set.piers; bk.major = !tileNet; bk.tileNet = tileNet;
-      emitWay(r, prof, bk);
+      if(r.j&&!prof){for(const arc of circleArcs(r))emitWay(arc,null,bk)}
+      else emitWay(r, prof, bk);
       if (performance.now() - t0 > budget) {
         const w0 = performance.now(); await new Promise((res) => setTimeout(res, 0)); t0 = performance.now();
         /* slow device (long frames between slices): build more per slice so loading isn't stretched over minutes */

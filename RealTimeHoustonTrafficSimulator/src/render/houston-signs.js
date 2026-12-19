@@ -1,3 +1,4 @@
+import {circleAt} from './roundabouts.js';
 /**
  * Houston road signage from the real OSM network (true scale, metres).
  * - Green freeway guide signs on cantilever posts at every exit (motorway_link leaving a
@@ -332,7 +333,7 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
       let signal=false;
       for(let i=-12;i<=12&&!signal;i+=2)for(let j=-12;j<=12;j+=2)
         if(controlled.has(nodeKey(u.x+i,u.z+j))){signal=true;break;}
-      const stop = !signal && ru <= 2 && (rv > ru || (!vEnd && v !== maj && rv >= ru) || v === maj);
+      const stop = !circleAt(u.x,u.z) && !signal && ru <= 2 && (rv > ru || (!vEnd && v !== maj && rv >= ru) || v === maj);
       if(stop) controls.push({x:u.x,z:u.z,tx:-u.ux/L,tz:-u.uz/L,name:u.r.n});
       out.push({
         x: u.x + nx * off + (u.ux / L) * 3, z: u.z + nz * off + (u.uz / L) * 3,

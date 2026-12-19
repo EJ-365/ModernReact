@@ -1,3 +1,4 @@
+import {tourYieldGap} from './render/roundabouts.js';
 import {streetTour} from './route/street-tour.js';
 import {navigation,roadTitle} from './route/tour-gps.js';
 import {curbPath} from './route/houston-parking.js';
@@ -1454,7 +1455,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   }
   function setView(v) {
     if ((v === 'drone'||v==='steady') && S.view === v) v = 'chase'; /* Drone follow toggles */
-    S.droneAge=0;S.droneScale=null;
+    S.droneAge=0;S.droneScale=null;S.droneYaw=null;S.droneLift=0;
     droneLabel(v==='drone'?'Drone follow':v==='steady'?'Steady follow':null);
     S.view = v; renderHud();
     window._followOff = { x: 0, z: 0 };
@@ -2280,8 +2281,9 @@ function icRealLeft(x, z, t) {
       S.limit = o.ff;
       /* live-traffic speed target refreshed twice a second, not every frame */
       if (!S._cm || (S._cmT -= dt) <= 0 || S._cm.ff !== o.ff || S._cm.cr !== S.cruise) { S._cm = { v: cruiseMps(o.ff, o.x, o.z), ff: o.ff, cr: S.cruise }; S._cmT = 0.5; }
-      const v0 = Math.min(S._cm.v, curveLimit(P, o.i),P[o.i].parking?2.2:P[o.i].departure?3.5:Infinity);
+      const v0 = Math.min(S._cm.v, curveLimit(P, o.i),P[o.i].circle?6.6:P[o.i].parking?2.2:P[o.i].departure?3.5:Infinity);
       let [gap, lv] = leaderAhead(T, S.p.x, S.p.z, S.hd, 200);
+      const yieldGap=tourYieldGap(T,P,o.i,S.s);if(yieldGap<gap){gap=yieldGap;lv=0}
       const barrier=gap; const moto = !!(S.obj && S.obj.userData.moto); let vCap = 1e9;
       if (moto) { const f = motoFilter(T, P, o, gap, lv); if (f) { gap = f[0]; lv = f[1]; vCap = Math.min(22, f[2] + 4.5); } } else S.filter = false;
       // IDM holds 3 m behind a virtual obstacle. Put it beyond the parking target.
@@ -2869,10 +2871,28 @@ function icRealLeft(x, z, t) {
         S.droneScale=bounds.isEmpty()?28:Math.max(8,bounds.max.z-bounds.min.z,bounds.max.x-bounds.min.x);
       }
       S.droneAge=(S.droneAge||0)+Math.max(0,Math.min(dt,.1));
-      droneFrame(S.droneAge,S.view==='steady',car,S.droneScale,hdv,v3);
+      const orbit=S.view==='drone';
+      if(S.droneYaw==null)S.droneYaw=hdv;
+      const delta=hdv-S.droneYaw;
+      S.droneYaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*(orbit?1.35:4)));
+      droneFrame(S.droneAge,!orbit,car,S.droneScale,S.droneYaw,v3);
+      if(car&&orbit){
+        let lift=0;
+        for(const t of [.35,.6,.85,1]){
+          if(window.footHitsBldg?.(S.p.x+v3.x*t,S.p.z+v3.z*t)){
+            lift=Math.max(0,15/t-v3.y);break;
+          }
+        }
+        S.droneLift+=(lift-S.droneLift)*(1-Math.exp(-dt*(lift>S.droneLift?3:.8)));
+        v3.y+=S.droneLift;
+      }
       camera.position.copy(S.p).add(v3);
       look.copy(S.p);if(car)look.y+=1;
-      fov=car?51:54;near=.3;
+      if(orbit){
+        const lead=Math.min(car?5:12,Math.abs(S.v)*.25);
+        look.x+=Math.sin(S.droneYaw)*lead;look.z+=Math.cos(S.droneYaw)*lead;
+      }
+      fov=orbit?59:car?51:54;near=.3;
     } else if (S.view === 'side' || S.view === 'wing') {
       if (ob) ob.visible = true;
       const d = car ? 4.6 : ((ob && ob.userData.sideD) || 15);
@@ -2896,7 +2916,7 @@ function icRealLeft(x, z, t) {
     camera.lookAt(look);
     camera.userData.tourNearT = performance.now();
     /* high above the ground a tiny near plane wastes depth precision and the ground layers flicker: push it out with altitude */
-    if (!car) { const agl = Math.max(0, camera.position.y); near = Math.max(near, Math.min(S.view === 'driver' || S.view === 'cockpit' ? 3 : Math.max(0.3, camera.position.distanceTo(S.p) * 0.35), agl * 0.012)); near = Math.round(near * 4) / 4 || near; }
+    if (!car) { const agl = Math.max(0, camera.position.y); near = Math.max(near, Math.min(S.view === 'driver' || S.view === 'cockpit' ? 3 : Math.max(0.3, camera.position.distanceTo(S.p) * 0.35), agl * 0.018)); near = Math.round(near * 4) / 4 || near; }
     if (Math.abs(camera.near - near) > 0.01 || camera.fov !== fov) { camera.near = near; camera.fov = fov; camera.updateProjectionMatrix(); }
   }
   function updateLights() {
@@ -2921,13 +2941,13 @@ function icRealLeft(x, z, t) {
       const t = (performance.now() * 0.001) % 1.3;
       const dbl = (t < 0.06) || (t > 0.14 && t < 0.2);
       const beaconOn = Math.floor(performance.now() * 0.002) % 2 === 1;
-      if (ud.strobe && ud.strobe.opacity !== undefined) ud.strobe.opacity = dbl ? (0.25 + 0.55 * nf) : 0;
+      if (ud.strobe && ud.strobe.opacity !== undefined) ud.strobe.opacity = dbl ? (0.15 + 0.42 * nf) : 0;
       if (ud.beacon && ud.beacon.opacity !== undefined) ud.beacon.opacity = beaconOn ? (0.25 + 0.45 * nf) : 0.04;
       if (ud.nav) {
         const low = S.p.y < 90;
         for (const [m, kind] of ud.nav) {
           if (kind === 'nav') m.opacity = 0.2 + 0.8 * Math.max(nf, 0.35);
-          else if (kind === 'st') m.opacity = dbl ? (0.45 + 0.55 * nf) : 0;
+          else if (kind === 'st') m.opacity = dbl ? (0.25 + 0.4 * nf) : 0;
           else m.opacity = low ? (0.2 + 0.8 * nf) : nf * 0.35;
         }
       }
@@ -3078,5 +3098,5 @@ function icRealLeft(x, z, t) {
     }
     return 0;
   }
-  return { start, stop, update, setView, crash: startCrash, land: startLanding, planeEtaSec, get active() { return !!S.mode; }, state: S, get ground() { return ground; } };
+  return { start, stop, update, setView, mediaControl:music.mediaControl, crash: startCrash, land: startLanding, planeEtaSec, get active() { return !!S.mode; }, state: S, get ground() { return ground; } };
 }

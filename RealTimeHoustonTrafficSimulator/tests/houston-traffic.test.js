@@ -110,6 +110,7 @@ function streetRun(){
 }
 test('late loaded STOP requires a full pause before leaving',()=>{
   const {T,c,car,stopSigns}=streetRun();
+  T.addTile('after-stop',[way([500,0,1000,0],{h:'primary',n:'Oak',l:1,w:5,o:'yes'})]);
   stopSigns.push({x:500,z:0,tx:1,tz:0,name:'Oak'});
   car.u=470;car.v=8;
   let stopped=0;
@@ -216,4 +217,69 @@ test('a stopped lead car reconsiders a blocked branch without disappearing',()=>
    T.tick(.05,490,0,100);
  }
  assert.equal(car.c,open);assert.ok(open.lanes[0].includes(car));
+});
+test('green light holds a driver until the exit has enough room',()=>{
+ const {T,c,car}=streetRun();
+ T.setSignals([[250,0]]);
+ const line=c.stops[0];line.off=0;
+ Object.assign(car,{u:line.u-4,v:0});
+ const queued={...car,u:258,v:0};
+ c.lanes[0].push(queued);
+ for(let i=0;i<30;i++){
+   queued.u=258;queued.v=0;
+   T.tick(.05,250,0,600);
+   assert.ok(car.u+car.len/2<=line.u);
+ }
+ queued.u=310;
+ for(let i=0;i<80;i++)T.tick(.05,250,0,600);
+ assert.ok(car.u>250);
+});
+test('signal arm is perpendicular to its stop-line segment on a bend',()=>{
+ const T=createHoustonTraffic({net:[way([0,0,100,0,200,100,300,100],{h:'primary',l:1,w:6,o:'yes'})],rand:seeded(2),mkCar:()=>({len:5})});
+ T.setSignals([[200,100]]);T.tick(.01,200,100,600);
+ let seen=false;
+ T.signalsNear(200,100,100,(x,y,z,ix,iz,tx,tz)=>{
+   seen=true;assert.ok(Math.abs(ix*tx+iz*tz)<1e-6);
+ });
+ assert.ok(seen);
+});
+test('queue on a straight continuation allows an empty parallel lane',()=>{
+ const {T,c,car}=streetRun();
+ const road=way([500,0,1000,0],{h:'primary',l:2,w:9,o:'yes'});
+ T.addTile('straight',[road]);
+ car.u=470;car.v=5;
+ for(let i=0;i<14;i++)T.tick(.05,490,0,100);
+ const target=T.carriageways.find(d=>d.w===road);
+ const block=target.lanes[0][0];target.lanes[0].splice(1);target.lanes[1].splice(0);
+ car.nx=target;
+ for(let i=0;i<180&&car.c===c;i++){
+   block.u=2;block.v=0;T.tick(.05,490,0,100);
+ }
+ assert.equal(car.c===target,true);assert.equal(car.li,1);
+});
+test('a school bus waits outside an occupied T junction then joins the cross street',()=>{
+ const {T,c,car}=streetRun();
+ Object.assign(car,{school:true,len:13,u:452,v:8});
+ const road=way([500,-200,500,0,500,200],{h:'primary',l:1,w:12,o:'yes'});
+ T.addTile('junction',[road]);
+ for(let i=0;i<14;i++)T.tick(.05,490,0,100);
+ const target=T.carriageways.find(d=>d.w===road),lane=target.lanes[0];
+ const block=lane[0];lane.splice(1);
+ for(let i=0;i<200;i++){
+   block.u=200;block.v=0;T.tick(.05,490,0,100);
+   assert.ok(car.u+car.len/2<=494);
+ }
+ assert.ok(car.c===c&&car.v<.2);
+ for(let i=0;i<240&&car.c===c;i++){lane.length=0;T.tick(.05,490,0,100)}
+ assert.ok(car.c===target&&lane.includes(car));
+});
+test('turning off school service removes only school buses from traffic counts',()=>{
+ const {T,c,car}=streetRun();
+ const before=T.stats.cars;
+ car.school=true;
+ const ordinary={...car,school:false,metro:'local'};
+ c.lanes[0].push(ordinary);
+ T.removeSchoolBuses();T.removeSchoolBuses();
+ assert.equal(T.stats.cars,before-1);
+ assert.ok(!c.lanes[0].includes(car)&&c.lanes[0].includes(ordinary));
 });

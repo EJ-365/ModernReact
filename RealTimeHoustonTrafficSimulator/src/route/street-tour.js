@@ -1,10 +1,10 @@
 import {nearbyStarts} from './departure.js';
 const key=(x,z)=>Math.round(x*2)*1000000+Math.round(z*2);
-const local=c=>!c.link&&!/^(motorway|trunk)|_link$/.test(c.h);
+const local=c=>!c.circle&&!c.link&&!/^(motorway|trunk)|_link$/.test(c.h);
 function point(c,i){
  const f=c.f,off=(c.hw-.6-.5*c.laneW)*c.sign*f.m[i];
  return {x:f.pts[2*i]+off*f.nx[i],z:f.pts[2*i+1]+off*f.nz[i],y:c.y0+(f.ys?.[i]||0)+.02,
-  ff:c.ff,name:c.name||'',ref:c.ref||'',h:c.h,ln:1,lw:c.laneW,lx:0,lz:0};
+  circle:c.circle,ff:c.ff,name:c.name||'',ref:c.ref||'',h:c.h,ln:1,lw:c.laneW,lx:0,lz:0};
 }
 // Index shared vertices, including intersections within a longer OSM way.
 // Reverse search lets one pass compare both directions at several driveways.

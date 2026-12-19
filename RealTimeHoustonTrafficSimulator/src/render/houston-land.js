@@ -575,6 +575,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
       for (const r of streets) for (let i = 2; i < r.p.length; i += 2) sLen += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]);
       const keep = Math.min(1, (MAX_HOUSES * 0.95) / Math.max(1, sLen * 0.125));
       outer: for (const r of streets) {
+        if(r.j)continue;
         const p = r.p, inner0 = Math.hypot(p[0] - offset, p[1] - offset) < LOOP_R;
         /* inside the Loop ~1 street in 5 has rebuilt as 3-storey townhome rows (Heights, Montrose, Midtown, EaDo, Rice Military) */
         const town = inner0 && rnd() < 0.22;

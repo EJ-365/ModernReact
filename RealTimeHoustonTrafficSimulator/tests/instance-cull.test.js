@@ -72,3 +72,16 @@ test('disable restores every instance', () => {
   const m = new THREE.Matrix4(), p = new THREE.Vector3();
   for (const i of [0, 777, 1999]) { mesh.getMatrixAt(i, m); p.setFromMatrixPosition(m); assert.equal(p.x, i * 20); }
 });
+test('unchanged visibility skips uploads and returning restores original slots',()=>{
+ const {mesh,camera,cull}=setup();
+ settle(cull,10000);
+ const m=mesh.instanceMatrix.version, c=mesh.instanceColor.version;
+ camera.position.z=10;settle(cull,10000);
+ assert.equal(mesh.instanceMatrix.version,m);
+ assert.equal(mesh.instanceColor.version,c);
+ camera.position.x=15000;settle(cull,10000);
+ assert.ok(mesh.instanceMatrix.array[12]>0);
+ camera.position.x=0;settle(cull,10000);
+ assert.equal(mesh.instanceMatrix.array[12],0);
+ assert.equal(mesh.instanceColor.array[0],0);
+});

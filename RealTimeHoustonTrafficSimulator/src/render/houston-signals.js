@@ -30,6 +30,13 @@ export function createHoustonSignals({ parent, traffic, max = 1600, range = 1500
   const d = new THREE.Object3D();
   const stats = { heads: 0 };
 
+  const heads=[pole,arm,head,lamp,back];
+  function upload(attribute,count){
+    if(!count)return;
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0,count*attribute.itemSize);
+    attribute.needsUpdate=true;
+  }
   function update(camX, camZ, camDist) {
     root.visible = camDist < showBelow;
     if (!root.visible) return;
@@ -41,7 +48,7 @@ export function createHoustonSignals({ parent, traffic, max = 1600, range = 1500
         d.rotation.set(0,Math.atan2(tx,tz),0);
         d.position.set(x,py+.045,z);d.scale.set(span,1,.43);d.updateMatrix();bars.setMatrixAt(nb++,d.matrix);
         if(st!=='stop'){
-          const width=2*hw-1,steps=Math.floor(width/.96);
+          const width=2*hw-1,steps=Math.max(1,Math.floor(width/.96));
           for(let j=0;j<steps&&nz<max*8;j++){
             const u=.9+(j+.5)*width/steps;
             d.position.set(px+tz*u+tx*2.45,py+.048,pz-tx*u+tz*2.45);
@@ -62,9 +69,9 @@ export function createHoustonSignals({ parent, traffic, max = 1600, range = 1500
       lamp.setColorAt(n, COL[st]);
       n++;
     },true);
-    bars.count=nb;zebra.count=nz;bars.instanceMatrix.needsUpdate=zebra.instanceMatrix.needsUpdate=true;
-    for (const o of [pole, arm, head, lamp, back]) { o.count = n; o.instanceMatrix.needsUpdate = true; }
-    lamp.instanceColor.needsUpdate = true;
+    bars.count=nb;zebra.count=nz;upload(bars.instanceMatrix,nb);upload(zebra.instanceMatrix,nz);
+    for (const o of heads) { o.count = n; upload(o.instanceMatrix,n); }
+    upload(lamp.instanceColor,n);
     stats.heads = n;
   }
   return { root, update, stats };

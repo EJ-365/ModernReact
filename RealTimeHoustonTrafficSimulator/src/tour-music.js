@@ -5,8 +5,6 @@
  */
 
 const TRACKS = [
-  /* Added Dec 18, 2026: Bank Alert, per Ejay */
-  { g: 'afrobeat', id: 'ZWSYCp-46h8', title: 'Bank Alert', a: 'P-Square' },
   /* Added Dec 13, 2026: 2 Noisemakers songs only, per Ejay */
   { g: 'pop', id: 'gKLePHt6_HQ', title: '5000 years (五千年的烟火)', a: '嘿人李逵Noisemakers' },
   { g: 'pop', id: 'EhJZlv2BKnM', title: '白月光与朱砂痣 - 中英文版', a: '嘿人李逵Noisemakers' },
@@ -67,6 +65,7 @@ const TRACKS = [
   { g: 'electronic', id: 'HhZaHf8RP6g', title: 'Veridis Quo', a: 'Daft Punk' },
   { g: 'electronic', id: 'BX0lKSa_PTk', title: 'Miss You', a: 'Oliver Tree & Robin Schulz' },
   { g: 'afrobeat', id: 'Hn7Z_b8T4vg', title: 'Yaya', a: 'Davido ft. Aya Nakamura' },
+  { g: 'afrobeat', id: 'ZWSYCp-46h8', title: 'Bank Alert', a: 'P-Square' },
   { g: 'afrobeat', id: 'PRMTpRs2AQY', title: 'Treasure', a: 'Ayra Starr' },
   { g: 'afrobeat', id: '9a8UP-mxfzA', title: 'More Money', a: 'Teni' },
   { g: 'pop', id: 'O2CIAKVTOrc', title: 'Hold My Hand', a: 'Lady Gaga' },
@@ -2565,6 +2564,16 @@ export function createTourMusic() {
   }
 
   return {
+    mediaControl(action){
+      if(!wrap||!['prev','next'].includes(action))return '';
+      if(wrap.classList.contains('spot'))return 'Use Spotify controls';
+      if(window.HTS_RADIO?.on){
+        wrap.querySelector('[data-yt-'+action+']')?.click();
+        return window.HTS_RADIO.station||'Radio';
+      }
+      if(action==='prev')playPrev();else playNext();
+      return track?.title?.slice(0,32)||'No previous track';
+    },
     showTourPanel(show){tourPanel=show;syncMount()},
     setOn, playRandom, playNext, playPrev, stop, setGenre, setDriverMode, setAutoNext,
     pinToDriverSlot, clearDriverPin, subscribe,

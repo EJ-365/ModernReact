@@ -162,7 +162,7 @@ export function buildPath(seq, a, b) {
         x: f.pts[2 * i] + f.nx[i] * f.m[i] * off,
         z: f.pts[2 * i + 1] + f.nz[i] * f.m[i] * off,
         y: c.y0 + (f.ys ? f.ys[i] : 0) + 0.02,
-        ff: c.ff,
+        circle:c.circle,ff: c.ff,
         ref: c.ref || '',
         name: c.name || '',
         h: c.h || '',

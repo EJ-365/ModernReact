@@ -30,6 +30,7 @@ const GradeShader = {
     uSat: { value: 1.08 },
     uContrast: { value: 1.06 },
     uVig: { value: 0.22 },
+    uFlight: { value: 0 },
     uGrain: { value: 0.022 },
     uTime: { value: 0 },
     uLift: { value: new THREE.Vector3(0.98, 1.0, 1.03) },
@@ -40,7 +41,7 @@ const GradeShader = {
     void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform vec2 uRes;
-    uniform float uSat, uContrast, uVig, uGrain, uTime;
+    uniform float uSat, uContrast, uVig, uGrain, uTime, uFlight;
     uniform vec3 uLift, uGain;
     varying vec2 vUv;
     float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
@@ -56,6 +57,8 @@ const GradeShader = {
       c *= mix(uLift, uGain, lw);
       vec2 q = vUv - 0.5; q.x *= uRes.x / max(1.0, uRes.y);
       c *= 1.0 - uVig * smoothstep(0.45, 1.15, length(q));
+      // Compress only bright highlights, keeping the hue of lamps and signs.
+      c /= 1.0 + uFlight * 0.28 * max(0.0, max(c.r,max(c.g,c.b))-0.65);
       c *= 1.0 + (hash(vUv * uRes + uTime) - 0.5) * uGrain;
       gl_FragColor = vec4(c, t.a);
     }`,
@@ -295,12 +298,18 @@ export function createCinematic(opts) {
       bloomPass.strength = lerp(0.055, 0.19, n) + w * 0.085 * n + g * 0.04;
       bloomPass.radius = lerp(0.35, 0.52, n) + w * 0.14;
     }
+    const flying=globalThis.HTS_TOUR?.active&&globalThis.HTS_TOUR.state?.kind==='plane';
+    if(bloomPass){
+      bloomPass.enabled=!flying||n>.2;
+      if(flying){bloomPass.threshold+=.32;bloomPass.strength*=.45;bloomPass.radius*=.65}
+    }
     if (gradePass) {
       const u = gradePass.uniforms;
       u.uSat.value = lerp(lerp(1.1, 1.02, n), 0.86, Math.max(w, g * 0.7));
       u.uContrast.value = lerp(lerp(1.07, 1.1, n), 0.98, g * 0.8);
       u.uVig.value = lerp(0.12, 0.22, n); /* the HUD already has a soft CSS vignette */
-      u.uGrain.value = lerp(0.018, 0.04, n);
+      u.uFlight.value=flying?1:0;
+      u.uGrain.value = flying?0:lerp(0.018, 0.04, n);
       const cool = Math.max(g * 0.6, w * 0.5);
       u.uLift.value.set(lerp(lerp(0.98, 0.9, n), 0.96, cool), lerp(1.0, 0.97, n), lerp(lerp(1.03, 1.1, n), 1.06, cool));
       u.uGain.value.set(lerp(lerp(1.04, 1.07, n), 0.99, cool), 1.0, lerp(lerp(0.95, 0.92, n), 1.02, cool));

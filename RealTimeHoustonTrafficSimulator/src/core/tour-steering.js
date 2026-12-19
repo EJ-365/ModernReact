@@ -56,10 +56,12 @@ export function followLane(path){
 // Continuous camera motion in vehicle coordinates. No timed jumps between shots.
 export function droneFrame(t,steady,car,length,yaw,out){
   const scale=car?1:Math.max(8,Math.min(80,length));
-  const angle=yaw+Math.PI+(steady?0:t*(car?.17:.115));
-  const radius=scale*(car?(steady?13:19+4*Math.sin(t*.33)):1.38);
+  // Continuous 60-second reveal: trail, track alongside, rise wide, descend.
+  const phase=t*Math.PI/30,wide=.5-.5*Math.cos(phase);
+  const angle=yaw+Math.PI+(steady?0:phase-.26*Math.sin(phase*2));
+  const radius=scale*(car?(steady?13:20+33*wide):(steady?1.38:1.32+.98*wide));
   out.x=Math.sin(angle)*radius;
   out.z=Math.cos(angle)*radius;
-  out.y=scale*(car?(steady?9:10+4*Math.sin(t*.27)):(steady?.38:.42+.18*Math.sin(t*.23)));
+  out.y=scale*(car?(steady?9:12+38*wide+.9*Math.sin(phase*3)):(steady?.38:.45+.82*wide));
   return out;
 }

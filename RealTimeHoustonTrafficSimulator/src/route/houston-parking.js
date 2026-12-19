@@ -5,7 +5,7 @@ export function curbPath(path,blocked=()=>false){
  for(let i=path.length-1;i>0;i--){
   const b=path[i],a=path[i-1];
   if(end.s-b.s>350)break;
-  if(a.departure||a.y>2||/^(motorway|trunk)|_link$/.test(a.h))continue;
+  if(a.circle||a.departure||a.y>2||/^(motorway|trunk)|_link$/.test(a.h))continue;
   const len=Math.hypot(b.x-a.x,b.z-a.z);
   if(len<6)continue;
   const dx=(b.x-a.x)/len,dz=(b.z-a.z)/len;

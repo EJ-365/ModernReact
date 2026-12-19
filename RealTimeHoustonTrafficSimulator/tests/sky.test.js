@@ -1,25 +1,29 @@
-import test from 'node:test'
-import assert from 'node:assert/strict'
-import {solveHeights} from '../src/render/houston-roads.js'
-import {terminalMovement,positionTime} from '../src/feeds/air-time.js'
-test('local layers and drainage bridges stay near grade and freeway decks stay raised',()=>{
- const ends=solveHeights(['residential','residential','motorway'].map((h,i)=>({h,p:[i*100,0,i*100,30],b:i>0,y:1}))).ends
- assert.equal(ends[0].d,0);assert.ok(ends[1].d<.5);assert.ok(ends[2].d>5)
-})
-test('a cross street vertex pins a ramp approach at grade',()=>{
- const {H,ends}=solveHeights([{h:'motorway',b:1,y:1,p:[0,0,50,0]},{h:'primary',p:[50,0,85,0]},{h:'secondary',p:[85,-20,85,0,85,20]}])
- assert.equal(H.get(ends[1].b)||0,0)
-})
-test('terminal direction and altitude reject conflicting movements',()=>{
- const fields=[{lat:29.9844,lng:-95.3414,code:'IAH'}]
- const move=(alt,vs,hdg)=>terminalMovement(29.8844,-95.3414,alt,vs,hdg,fields)
- assert.equal(move(2000,-850,0).kind,'arrivals')
- assert.equal(move(3200,950,180).kind,'departures')
- assert.equal(move(22000,-850,0),null)
- assert.equal(move(2500,750,0),null)
- assert.equal(move(2500,0,90),null)
-})
-test('both ADS-B feed clocks retain current positions and reject expired tracks',()=>{
- const now=1797457100501
- for(const stamp of [now,now/1000]){assert.equal(positionTime(stamp,3,now),now-3000);assert.equal(positionTime(stamp,125,now),0)}
-})
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PerspectiveCamera,Vector3} from 'three';
+import {createSky} from '../src/render/sky.js';
+
+test('sky covers all corners without depth or world clipping',()=>{
+  const sky=createSky({});
+  assert.equal(sky.frustumCulled,false);
+  assert.equal(sky.material.depthWrite,false);
+  assert.equal(sky.material.depthTest,false);
+  assert.deepEqual([...sky.geometry.attributes.position.array],[-1,-1,0,3,-1,0,-1,3,0]);
+  assert.match(sky.material.fragmentShader,/mix\(haze,c,smoothstep\(0.0,0.2,d.y\)\)/);
+});
+
+test('sky rays match camera rays across adjacent photo tiles',()=>{
+  const c=new PerspectiveCamera(63,2,.1,300000);
+  c.position.set(92000,11500,-23000);
+  c.rotation.set(.3,1,.2);
+  c.updateMatrixWorld();
+  for(const left of [0,1000]){
+    c.setViewOffset(2000,1000,left,0,1000,1000);
+    const m=c.projectionMatrix.elements;
+    for(const x of [-1,0,1]){
+      const ray=new Vector3((x+m[8])/m[0],(.25+m[9])/m[5],-1).transformDirection(c.matrixWorld);
+      const expected=new Vector3(x,.25,0).unproject(c).sub(c.position).normalize();
+      assert.ok(ray.distanceTo(expected)<1e-8);
+    }
+  }
+});

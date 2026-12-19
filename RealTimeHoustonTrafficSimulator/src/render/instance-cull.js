@@ -33,6 +33,7 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
   const banned = new WeakSet();
   let lastScan = 0;
   let queue = [];
+  const cameraPos = new THREE.Vector3();
   const lastCam = new THREE.Vector3(1e9, 1e9, 1e9);
   let lastFog = 0, lastH = 0;
   const stats = { meshes: 0, total: 0, drawn: 0, restored: 0 };
@@ -133,15 +134,16 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
     const far = fogFar / sx, k = pxK * (rec.glow ? 4 : 1);
     const a = o.instanceMatrix.array, src = rec.mat, c = rec.col, ca = o.instanceColor && o.instanceColor.array;
     const cx = rec.cx, cy = rec.cy, cz = rec.cz, rr = rec.rr, idx = rec.idx;
-    let n = 0;
+    let changed=false, n = 0;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < N; i++) {
       const dx = cx[i] - px, dy = cy[i] - py, dz = cz[i] - pz;
       const r = rr[i];
-      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r;
-      if (d > far) continue;
-      if (d > 0 && r * k < d) continue; /* below ~1 px on screen */
-      if (n !== i) {
+      const reach = r + Math.min(far,r*k);
+      if (dx*dx + dy*dy + dz*dz > reach*reach) continue;
+
+      if (idx[n] !== i) {
+        changed=true;
         const so = i * 16, dn = n * 16;
         for (let j = 0; j < 16; j++) a[dn + j] = src[so + j];
         if (c) { ca[n * 3] = c[i * 3]; ca[n * 3 + 1] = c[i * 3 + 1]; ca[n * 3 + 2] = c[i * 3 + 2]; }
@@ -153,7 +155,8 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
       if (Y - r < y0) y0 = Y - r; if (Y + r > y1) y1 = Y + r;
       if (Z - r < z0) z0 = Z - r; if (Z + r > z1) z1 = Z + r;
     }
-    if (n === 0 && o.count === 0) return;
+    // Reuse compact buffers when camera motion leaves the same instances visible.
+    if (!changed && n===o.count && rec.myVersion>=0) return;
     o.count = n; rec.myCount = n;
     const im = o.instanceMatrix;
     if (im.clearUpdateRanges) { im.clearUpdateRanges(); im.addUpdateRange(0, Math.max(16, n * 16)); }
@@ -198,8 +201,7 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
     const now = performance.now();
     if (now - lastScan >= scanEveryMs) { lastScan = now; scan(now); }
     if (!regs.size) return;
-    camera.updateMatrixWorld();
-    const cp = camera.getWorldPosition(_v.set(0, 0, 0)).clone();
+    const cp = camera.getWorldPosition(cameraPos);
     const H = (typeof innerHeight !== "undefined" && innerHeight) || 800;
     const pxK = H / (Math.tan((camera.fov || 55) * Math.PI / 360) * 1.1); /* keep if projected size ≥ ~1.1 px */
     const moveTol = Math.max(6, Math.abs(cp.y) * 0.02);
