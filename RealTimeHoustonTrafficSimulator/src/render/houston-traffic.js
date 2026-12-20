@@ -1,6 +1,6 @@
 import {directionalLanes} from './road-paint.js';
 import {signal} from './indicators.js';
-import {assignBlocks,blockGap,isolated} from './obstructions.js';
+import {assignBlocks,blockGap,isolated,stalledQueue} from './obstructions.js';
 import {circleFull,circulatingTraffic,circleAt} from './roundabouts.js';
 /**
  * Houston v2 traffic: cars drive the real OSM major network (the same ways houston-roads renders),
@@ -402,8 +402,15 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     const pref=Math.min(car.li,nx.nl-1),first=nx.lanes[pref][0];
     if(!first||first.v>2||first.u>car.len+8||nx.nl<2||car.c.circle||nx.circle||
        car.c.L-car.u>45||car.c.t1[0]*nx.t0[0]+car.c.t1[1]*nx.t0[1]<.85)return pref;
-    if(pref+1<nx.nl&&!nx.lanes[pref+1].length)return pref+1;
-    if(pref>0&&!nx.lanes[pref-1].length)return pref-1;
+    // A vehicle 100 m downstream should not lock an entire receiving lane.
+    for(const li of [pref+1,pref-1]){
+      if(li<0||li>=nx.nl||!mergeClear(car.c,car,li,true))continue;
+      const lead=nx.lanes[li][0];
+      if(lead&&lead.u<(lead.len+car.len)/2+Math.max(15,car.v*1.6))continue;
+      if(nx.obstacles&&blockGap(nx,li,0,car.len)<30)continue;
+      if(car.c.lanes[li]?.some(v=>v!==car&&car.c.L-v.u<Math.max(12,v.v*1.8)))continue;
+      return li;
+    }
     return pref;
   }
   function leaderPlain(car, lane, i) {
@@ -564,11 +571,13 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     if (!nx || !nx.active || !nx.lanes) { lane.pop(); cnt(c, -1); stats.removed++; return; }
     const over = car.u - c.L, pref = receivingLane(car,nx);
     for (const li of [pref, pref + 1, pref - 1]) {
+      if(li!==pref&&(nx.obstacles&&blockGap(nx,li,0,car.len)<25||!mergeClear(c,car,li,true)))continue;
       if (li < 0 || li >= nx.nl) continue;
       const t = nx.lanes[li], first = t[0];
       if (first && first.u - over < (first.len + car.len) / 2 + 0.8) continue;
       lane.pop();
       if (nx.street !== c.street) { cnt(c, -1); cnt(nx, 1); }
+      if(li!==Math.min(car.li,nx.nl-1))signal(car,Math.min(car.li,nx.nl-1),li);
       car.retryAt=undefined; car.waitFrom=null; car.c = nx; car.li = li; car.u = over; car.si = 0; car.sk = 0; car.nx = pickNext(nx, li, car);
       t.unshift(car);
       return;
@@ -633,7 +642,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
             if(alt&&!alt.obstacles)car.nx=alt;
           }
           if(car.v<.35)car.stopTime=(car.stopTime||0)+dt;else car.stopTime=0;
-          let stalled=ahead&&ahead.stopTime>5&&isolated(ahead,lane,i+1);
+          let stalled=ahead&&gap<45&&stalledQueue(lane,i+1);
           // Look through a short queue only when its head is an isolated
           // obstruction. Let drivers behind it merge before reaching the tail.
           if(!stalled&&c.nl>1&&ahead&&ahead.v<1&&gap<24&&!car.approach){

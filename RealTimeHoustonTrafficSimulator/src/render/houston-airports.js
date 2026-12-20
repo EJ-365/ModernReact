@@ -1,3 +1,4 @@
+import {gatePoses,wallPoint,aircraftHeight} from './gates.js';
 import {fieldSpots,fieldCandidates} from '../route/airport-parking.js';
 import {roofFinish} from './roof-finish.js';
 /**
@@ -126,6 +127,39 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
   }
   const nearRing = (r, x, z) => { let b = 1e9; for (let i = 0; i < r.length; i += 2) b = Math.min(b, Math.hypot(r[i] - x, r[i + 1] - z)); return b; };
   function fieldOf(d, x, z) { return d.aerodromes.find((a) => inRing(a.r, x, z)); }
+  function facilities(data){
+    const boxes=[],pose=new THREE.Object3D();
+    const part=(x,y,z,w,h,l,yaw,col)=>{pose.position.set(X(x),y*k,X(z));pose.rotation.set(0,yaw,0);pose.scale.set(w*k,h*k,l*k);pose.updateMatrix();boxes.push([pose.matrix.clone(),col])};
+    for(const it of data.hangars){
+      const r=it.r,h=Math.max(6,it.h||12);
+      let len=0,edge;
+      for(let i=2;i<r.length;i+=2){
+        const dx=r[i]-r[i-2],dz=r[i+1]-r[i-1],L=Math.hypot(dx,dz);
+        if(L>len){len=L;edge=[(r[i]+r[i-2])/2,(r[i+1]+r[i-1])/2,dx/L,dz/L]}
+      }
+      if(len<14)continue;
+      const [x,z,u,v]=edge,sign=inRing(r,x-v*.4,z+u*.4)?-1:1;
+      const yaw=Math.atan2(-v,u),w=Math.min(46,len*.76),a=Math.min(11,h*.76);
+      const panel=(off,y,t,width,height,color)=>part(x+u*off-sign*v*t,y,z+v*off+sign*u*t,width,height,.12,yaw,color);
+      panel(0,a/2+.2,.09,w,a,0x77828b);
+      panel(0,a*.75,.17,w,.85,0x334d5d);
+      panel(0,a+.4,.21,w+1,.4,0xd6d9d6);
+      for(let j=-2;j<=2;j++)panel(j*w/4,a/2+.2,.26,.16,a,0xbfc5c6);
+    }
+    for(const it of data.terminals){
+      const r=it.r,[x0,z0,x1,z1]=ringBox(r),y=Math.max(6,it.h||12)+.56;
+      for(let x=x0+8;x<x1;x+=32)for(let z=z0+8;z<z1;z+=31){
+        if(!inRing(r,x,z)||wallPoint(r,x,z).d<6)continue;
+        part(x,y+.7,z,6,1.4,3.3,0,0xd1d4d5);
+        for(const dx of [-1.4,1.4])part(x+dx,y+1.44,z,2.15,.1,2.25,0,0x556068);
+      }
+    }
+    if(!boxes.length)return;
+    const batch=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshLambertMaterial(),boxes.length);
+    const color=new THREE.Color();
+    boxes.forEach(([matrix,tint],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color.setHex(tint))});
+    batch.receiveShadow=true;root.add(batch);
+  }
   function jetBridges(lines) {
     if (!lines.length) return;
     const tube = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.bridge, lines.length);
@@ -145,25 +179,19 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
   function parkPlanes(d) {
     if (!planeTemplate || !d.terminals.length) return 0;
     const spots = [];
-    for (const s of d.stands || []) {
-      const x = s[0], z = s[1];
-      let best = 1e9, tr = null;
-      for (const t of d.terminals) { const dd = nearRing(t.r, x, z); if (dd < best) { best = dd; tr = t; } }
-      if (best > 160) continue;
-      let hx, hz;
-      if (s.length === 4) { hx = s[2] - s[0]; hz = s[3] - s[1]; }
-      else { let cx = 0, cz = 0; for (let i = 0; i < tr.r.length; i += 2) { cx += tr.r[i]; cz += tr.r[i + 1]; } cx /= tr.r.length / 2; cz /= tr.r.length / 2; hx = cx - x; hz = cz - z; }
-      const px = s.length === 4 ? s[2] : x, pz = s.length === 4 ? s[3] : z;
-      if (spots.some((q) => Math.hypot(q[0] - px, q[1] - pz) < 40)) continue;
+    for(const {x:px,z:pz,hd,room} of gatePoses(d)){
+      if(!d.aprons.some(a=>inRing(a.r,px,pz))||
+        d.terminals.some(t=>inRing(t.r,px,pz))||
+        d.runways.some(w=>segNear(w.p,px,pz,w.w/2+24)))continue;
       /* real gates are rarely all occupied at once: keep roughly 3 in 5 */
       if (((Math.imul(Math.round(px) | 0, 2246822519) ^ Math.round(pz)) >>> 0) % 5 >= 3) continue;
       const f = fieldOf(d, px, pz);
       occupied.push([px,pz]);
-      spots.push([px, pz, Math.atan2(hx, hz), f ? f.iata || '' : '']);
+      spots.push([px,pz,hd,f?.iata||'',room]);
     }
-    if (!spots.length) return 0;
+    if (!spots.length) return parkGA(d);
     const o = new THREE.Object3D(), col = new THREE.Color();
-    const SC = 1.5;
+    const SC = .87;
     /* mixed fleet: IAH gates with room get widebodies (777/787/A350/747/A380), the rest 737s and A320s */
     const groups = {};
     spots.forEach((sp, i) => {
@@ -171,18 +199,18 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
       if (planeTemplates) {
         const r2 = (Math.imul(i + 7, 2246822519) >>> 0) / 4294967296;
         let room = 1e9; for (const q of spots) if (q !== sp) room = Math.min(room, Math.hypot(q[0] - sp[0], q[1] - sp[1]));
-        ty = sp[3] === 'IAH' && room >= 70 && r2 < 0.4 ? ['b777', 'b787', 'a350', 'b747', 'b787', 'b777', 'a380'][(r2 * 1000 | 0) % 7]
+        ty = sp[3] === 'IAH' && sp[4]>=39 && room >= 80 && r2 < 0.4 ? ['b777', 'b787', 'a350', 'b747', 'b787', 'b777', 'a380'][(r2 * 1000 | 0) % 7]
           : sp[3] === 'HOU' ? (r2 < 0.85 ? 'b737' : 'a320') : (r2 < 0.55 ? 'b737' : 'a320');
         if (!planeTemplates[ty]) ty = '';
       }
       (groups[ty] || (groups[ty] = [])).push(i);
     });
     for (const [ty, idx] of Object.entries(groups)) {
-    const tpl = ty ? planeTemplates[ty] : planeTemplate, gd = ((tpl.userData && tpl.userData.gearDrop) || 5.25) / 5.25;
+    const tpl = ty ? planeTemplates[ty] : planeTemplate;
     const meshes = bakeFleet(tpl, idx.length);
     idx.forEach((i, li) => {
       const [x, z, hd, iata] = spots[i];
-      o.position.set(X(x), 3.1 * gd * SC * k, X(z)); o.rotation.set(0, hd, 0); o.scale.setScalar(SC * k); o.updateMatrix();
+      o.position.set(X(x), aircraftHeight(tpl,SC)*k, X(z)); o.rotation.set(0, hd, 0); o.scale.setScalar(SC * k); o.updateMatrix();
       for (const im of Object.values(meshes)) im.setMatrixAt(li, o.matrix);
       const r = (Math.imul(i + 1, 2654435761) >>> 0) / 4294967296;
       const cs = iata === 'HOU' ? (r < 0.8 ? 'SWA' : r < 0.9 ? 'DAL' : 'AAL') : iata === 'IAH' ? (r < 0.62 ? 'UAL' : ['AAL', 'DAL', 'SWA', 'SKW', 'UAE', 'BAW', 'DLH', 'AFR', 'KLM', 'QTR', 'AMX', 'VIV', 'FDX', 'ACA'][(r * 1000 | 0) % 14]) : 'SKW';
@@ -203,7 +231,7 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
       const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
       for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
       g.applyMatrix4(m.matrixWorld);
-      const key = hex === 0x00ff00 ? 'body' : hex === 0xff00ff ? 'fin' : 'rest';
+      const key = (hex === 0x00ff00 || ((hex&0xff00ff)===0 && (hex&0xff00)>0x8000)) ? 'body' : hex === 0xff00ff ? 'fin' : 'rest';
       if (key === 'rest') { c.setHex(hex); const cl = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < cl.length; i += 3) { cl[i] = c.r; cl[i + 1] = c.g; cl[i + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); }
       parts[key].push(g);
     });
@@ -211,6 +239,7 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
     for (const [key, list] of Object.entries(parts)) {
       if (!list.length) continue;
       const im = new THREE.InstancedMesh(mergeGeometries(list), new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: key === 'rest' }), n);
+      for(const geo of list)geo.dispose();
       im.castShadow = true; im.receiveShadow = true; meshes[key] = im; root.add(im);
     }
     return meshes;
@@ -241,7 +270,7 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
     const GA_TRIM = [0x1d3f7a, 0xb3261e, 0x2b5ea8, 0x1f7a3a, 0x6b6f75, 0xd9861f, 0x1a1a1a];
     spots.forEach(([x, z, hd], i) => {
       /* sit on the gear above the apron slab (fuselage is centred on its axis) */
-      o.position.set(X(x), 1.5 * k, X(z)); o.rotation.set(0, hd, 0); o.scale.setScalar(1.15 * k); o.updateMatrix();
+      o.position.set(X(x), aircraftHeight(gaTemplate,1.15)*k, X(z)); o.rotation.set(0, hd, 0); o.scale.setScalar(1.15 * k); o.updateMatrix();
       for (const im of Object.values(meshes)) im.setMatrixAt(i, o.matrix);
       if (meshes.body) meshes.body.setColorAt(i, col.setHex(GA_COLS[i % GA_COLS.length]));
       if (meshes.fin) meshes.fin.setColorAt(i, col.setHex(GA_TRIM[(i * 7 + 3) % GA_TRIM.length]));
@@ -530,6 +559,7 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
     for (const n of Object.keys(L)) add(L[n][0], L[n][1], mats[n]);
     extrude(d.terminals, mats.facade);
     extrude(d.hangars, mats.hangarSide);
+    facilities(d);
     jetBridges(d.bridges || []);
     const parked = parkPlanes(d);
     available=fieldSpots(d,occupied);

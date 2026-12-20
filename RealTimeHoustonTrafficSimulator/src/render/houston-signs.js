@@ -1,3 +1,4 @@
+import {pavement,corner,upstream} from './sign-clearance.js';
 import {circleAt} from './roundabouts.js';
 /**
  * Houston road signage from the real OSM network (true scale, metres).
@@ -79,7 +80,7 @@ export function planFreewaySigns(roads) {
   for (const r of roads) {
     if (r.h !== 'motorway_link' || !r.p || r.p.length < 4) continue;
     const p = r.p, k0 = nodeKey(p[0], p[1]);
-    const from = (byNode.get(k0) || []).find((o) => o.r !== r && o.r.h === 'motorway');
+    const from = (byNode.get(k0) || []).find(o=>o.end&&o.r.h==='motorway');
     if (!from) continue;
     /* follow the ramp (≤ 6 hops) to the first named non-link road */
     let cur = r, dest = null;
@@ -91,8 +92,13 @@ export function planFreewaySigns(roads) {
       cur = nxt.find((o) => /_link$/.test(o.h)) || null;
     }
     if (!dest) continue;
-    const dx = p[2] - p[0], dz = p[3] - p[1], L = Math.hypot(dx, dz) || 1;
-    exits.push({ x: p[0], z: p[1], ux: dx / L, uz: dz / L, w: from.r.w, text: ['EXIT', shortName(dest.n || dest.r).slice(0, 22), dest.r && dest.n ? dest.r.split(';')[0] : ''], bridge: !!(from.r.b || from.r.y > 0) });
+    const nasa=/NASA Bypass/i.test(dest.n||'')&&/I[ -]?45/.test(from.r.r||'');
+    const label=nasa?'NASA Bypass':shortName(dest.n||dest.r).slice(0,24);
+    const sub=nasa?'Space Center Houston':(dest.r&&dest.n?dest.r.split(';')[0]:'');
+    const near=upstream(from.r,65,byNode,nodeKey);
+    const advance=upstream(from.r,402,byNode,nodeKey);
+    if(near)exits.push({...near,text:['EXIT',label,sub]});
+    if(advance)exits.push({...advance,text:['EXIT   ¼ MILE',label,sub],advance:true});
   }
   const seen = new Map();
   for (const r of roads) {
@@ -196,9 +202,11 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
   for (const im of [poles, bigPoles]) { im.count = 0; im.frustumCulled = false; root.add(im); }
   let plan = null; const live = new Map(); const blades = new Map(); const bladeTiles = new Set();
   let majorNodes = null; let polesDirty = true;
+  let mainPaved=()=>false;
   const controls=[], controlled=new Set();
   const ready = Promise.all([fetch(roadsMajorUrl).then(r=>r.json()),fetch(base+'signals.json').then(r=>r.json()).catch(()=>null)]).then(([d,lights])=>{
     for(const [x,z] of lights?.s||[])controlled.add(nodeKey(x,z));
+    mainPaved=pavement(d.roads);
     plan = planFreewaySigns(d.roads);
     plan.speed = planSpeedSigns(d.roads);
     plan.welcome = planWelcome(d.roads);
@@ -228,12 +236,15 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
 
   function makeExit(s) {
     const g = new THREE.Group();
-    const nx = -s.uz, nz = s.ux, off = s.w / 2 + 2.5, H = 7.2;
-    const px = s.x + nx * off - s.ux * 60, pz = s.z + nz * off - s.uz * 60; /* 60 m before the gore */
-    const yaw = Math.atan2(s.ux, s.uz) + Math.PI;
-    addPole(g, px, pz, H, true);
-    const arm = new THREE.Mesh(armGeo, postMat); arm.scale.set(7, 1, 1); arm.position.set(px - nx * 3.5, H - 0.4, pz - nz * 3.5); arm.rotation.y = Math.atan2(-nz, nx) * -1 + Math.PI / 2; g.add(arm);
-    g.add(panel(s.text, 'guide', 6.4, 3.2, px - nx * 4, H + 0.9, pz - nz * 4, yaw));
+    const nx=-s.uz,nz=s.ux,off=s.w/2+2.8;
+    const px=s.x+nx*off,pz=s.z+nz*off;
+    const deck=window.HTS_ROADS2?.heightAt?.(s.x,s.z,s.deck)||s.deck||0;
+    const yaw=Math.atan2(s.ux,s.uz)+Math.PI,H=deck+7.9;
+    addPole(g,px,pz,H,true);
+    const arm=new THREE.Mesh(armGeo,postMat);
+    arm.scale.set(9,1,1);arm.position.set(px-nx*4.5,H-.35,pz-nz*4.5);
+    arm.rotation.y=Math.atan2(-nz,nx);g.add(arm);
+    g.add(panel(s.text,'guide',8,3.65,px-nx*5,H+.7,pz-nz*5,yaw));
     return g;
   }
   function makeShield(s) {
@@ -319,6 +330,8 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
         const k = nodeKey(p[i], p[i + 1]); let a = ends.get(k); if (!a) ends.set(k, (a = [])); a.push({ r, x: p[i], z: p[i + 1], ux: p[j] - p[i], uz: p[j + 1] - p[i + 1] });
       }
     }
+    const localPaved=pavement(roads);
+    const blocked=(x,z)=>localPaved(x,z)||mainPaved(x,z)||window.HTS_LIGHTS2?.onPave?.(x,z,.3);
     for (const [k, a] of ends) {
       const u = a.find((o) => o.r.n);
       if (!u) continue;
@@ -327,7 +340,7 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
       const t = through.get(k), maj = majorNodes && majorNodes.get(k);
       const v = vEnd ? vEnd.r : (t && t.n && t.n !== u.r.n ? t : (maj && maj.n !== u.r.n ? maj : null));
       if (!v) continue;
-      const L = Math.hypot(u.ux, u.uz) || 1, nx = u.uz / L, nz = -u.ux / L, off = (u.r.w || 7) / 2 + 2.2; /* driver's right on the approach */
+      const L = Math.hypot(u.ux, u.uz) || 1;
       const ru = RANK[u.r.h] ?? 1, rv = RANK[v.h] ?? 1;
       /* two-way stop: the minor approach yields to the busier street (or the T-junction stem yields to the through street) */
       let signal=false;
@@ -335,8 +348,10 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
         if(controlled.has(nodeKey(u.x+i,u.z+j))){signal=true;break;}
       const stop = !circleAt(u.x,u.z) && !signal && ru <= 2 && (rv > ru || (!vEnd && v !== maj && rv >= ru) || v === maj);
       if(stop) controls.push({x:u.x,z:u.z,tx:-u.ux/L,tz:-u.uz/L,name:u.r.n});
+      const point=corner(u,v.w||7,blocked);
+      if(!point)continue;
       out.push({
-        x: u.x + nx * off + (u.ux / L) * 3, z: u.z + nz * off + (u.uz / L) * 3,
+        ...point,
         a: shortName(u.r.n).slice(0, 20), b: shortName(v.n).slice(0, 20), yaw: Math.atan2(u.ux, u.uz) + Math.PI / 2,
         stop, syaw: Math.atan2(u.ux, u.uz),
       });
@@ -359,6 +374,13 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
       for (const [i, s] of plan.welcome.entries()) { const d = Math.hypot(s.x - camX, s.z - camZ); if (d < 2400) want.push([d * 0.5, 'w' + i, s]); }
       if (show) for (const [i, s] of plan.speed.entries()) { const d = Math.hypot(s.x - camX, s.z - camZ); if (d < 1600) want.push([d + 400, 'v' + i, s]); }
       want.sort((a, b) => a[0] - b[0]);
+      // Recheck after nearby streets stream in, including speed and welcome signs.
+      for(let i=want.length-1;i>=0;i--){
+        const [,id,s]=want[i],kind=id[0];
+        const off=s.w/2+({e:2.8,w:7,s:3,v:2.4}[kind]);
+        const x=s.x-s.uz*off,z=s.z+s.ux*off;
+        if(mainPaved(x,z)||window.HTS_LIGHTS2?.onPave?.(x,z,null))want.splice(i,1);
+      }
       const keep = new Set(want.slice(0, maxSigns).map((w) => w[1]));
       for (const [id, g] of live) if (!keep.has(id)) { dispose(g); root.remove(g); live.delete(id); }
       for (const [, id, s] of want.slice(0, maxSigns)) if (!live.has(id)) { const g = id[0] === 'e' ? makeExit(s) : id[0] === 's' ? makeShield(s) : id[0] === 'w' ? makeWelcome(s) : makeSpeed(s); live.set(id, g); root.add(g); polesDirty = true; }
@@ -370,7 +392,7 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
       bw.sort((a, b) => a[0] - b[0]);
       let ns = 0;
       bw.forEach(([, , o], i) => {
-        const ok = i < maxBlades && (!o.b.stop || ns++ < maxStops);
+        const ok = i < maxBlades && !window.HTS_LIGHTS2?.onPave?.(o.b.x,o.b.z,.3) && (!o.b.stop || ns++ < maxStops);
         if (ok) { if (!o.g) { o.g = makeBlade(o.b); root.add(o.g); polesDirty = true; } } else if (o.g) { dispose(o.g); root.remove(o.g); o.g = null; }
       });
       if (polesDirty) rebuildPoles();

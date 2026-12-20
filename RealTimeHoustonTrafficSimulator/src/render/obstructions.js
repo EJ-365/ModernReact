@@ -49,3 +49,25 @@ export function passTarget(lane,count,clear){
  for(const next of [lane+1,lane-1])if(next>=0&&next<count&&clear(next))return next;
  return lane;
 }
+
+// A stationary freeway tail can hide the vehicle blocking the lane.
+// Leave normal stop-and-go traffic alone, including lines at ramp meters.
+export function stalledQueue(lane,i){
+ const tail=lane[i],c=tail?.c;
+ if(!c||tail.v>.35||!(tail.stopTime>5)||tail.approach||tail.entry||c.circle)return null;
+ if(isolated(tail,lane,i))return tail;
+ if(c.h!=='motorway'&&c.h!=='trunk')return null;
+ for(let j=i+1;j<lane.length&&j<=i+24;j++){
+   const v=lane[j];
+   if(v.v>.35||!(v.stopTime>=7)||v.approach||v.entry||v.mergeFor||v.u-tail.u>175)return null;
+   if(c.stops?.some(st=>st.u>=tail.u-2&&st.u<v.u+30))return null;
+   if(!isolated(v,lane,j))continue;
+   if(v.nx?.circle||v.nx?.link&&c.L-v.u<22)return null;
+   if(c.L-v.u<25&&v.nx?.lanes){
+     const lead=v.nx.lanes[Math.min(v.li||0,v.nx.lanes.length-1)]?.[0];
+     if(lead&&lead.u<25)return null;
+   }
+   return v;
+ }
+ return null;
+}

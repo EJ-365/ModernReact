@@ -1,5 +1,5 @@
 import {signal as laneSignal,flashing} from './render/indicators.js';
-import {isolated,passTarget} from './render/obstructions.js';
+import {stalledQueue,passTarget} from './render/obstructions.js';
 import {rollTour} from './render/rolling.js';
 import {tourYieldGap} from './render/roundabouts.js';
 import {streetTour} from './route/street-tour.js';
@@ -1747,7 +1747,7 @@ function icRealLeft(x, z, t) {
     clearObj();
     window._followOff = { x: 0, z: 0 };
     S.kind = kind; S.mode = mode; S.dest = dest; S.destTz = (dest && dest.tz) || null; S.view = 'chase'; S.v = 0; S.pitch = 0; S.roll = 0; S.s = 0; S._si = 0; S.progBase = 0; S.route = null; S._eta = null; S._etaF = 0; S._cm = null; S.phase = ''; S.odo = 0; S.vy = 0; S.taxi = null; S.pull = null;
-    S.turnSide=0;S.bypass=null;S.detourAfter=0;S.taxiChecked=false;S.checkedBay=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
+    S.turnSide=0;S.stalledFor=0;S.bypass=null;S.detourAfter=0;S.taxiChecked=false;S.checkedBay=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
     const cx = origin.x, cz = origin.z;
     S.origin = { x: cx, z: cz }; S.leg = 'out'; S.waitT = 0; S.orbT = 0;
     if (kind === 'car') {
@@ -2118,7 +2118,11 @@ function icRealLeft(x, z, t) {
         if (along < 1 || along - 2.65 - (car.len||4)/2 > gap) continue;
         if (Math.abs(dx * fz - dz * fx) > latW || (car._fx * fx + car._fz * fz) < 0.75) continue;
         const space=along-2.65-(car.len||4)/2;
-        if(space<gap){gap=space;lv=car.v;obstruction=car.stopTime>5&&isolated(car,lane,i)?car:null;}
+        if(space<gap){gap=space;lv=car.v;obstruction=stalledQueue(lane,i);
+          if(obstruction&&obstruction!==car){
+            // Keep the near bumper as the braking limit, even when the obstruction is farther up.
+            obstruction={c,tail:car,head:obstruction,span:obstruction.u-car.u};
+          }}
       }
     }
     let nearestStop=null,stopDistance=Infinity;
@@ -2221,8 +2225,9 @@ function icRealLeft(x, z, t) {
     const remain = S.remain != null ? S.remain : 1e9;
     const at = (k) => [o.x + o.lx * (ln - 1 - k) * lw, o.z + o.lz * (ln - 1 - k) * lw];
     const beforeLane=S.lane;
-    const stalled=outer&&obstruction&&ln>1&&gap<Math.max(45,S.v*5)&&
+    const stalled=(outer||S.useLaneOffsets)&&obstruction&&ln>1&&gap<Math.max(45,S.v*5)&&
       !P[o.i].parking&&!P[o.i].circle&&!P[o.i].departure&&remain>28;
+    if(S.bypass&&obstruction?.tail&&S.bypass.block.tail===obstruction.tail)S.bypass.block=obstruction;
     if(S.bypass&&obstruction?.radius&&S.bypass.block.x===obstruction.x&&S.bypass.block.z===obstruction.z)S.bypass.block=obstruction;
     if(S.bypass&&(S.bypass.lanes!==ln||S.s>S.bypass.until||
       (obstruction&&S.bypass.block!==obstruction&&Math.abs(S.latCur-(ln-1-S.lane)*lw)<.22)))S.bypass=null;
@@ -2233,7 +2238,7 @@ function icRealLeft(x, z, t) {
       });
       S._lcT=.45;
       if(next!==S.lane){
-        S.bypass={lanes:ln,until:S.s+Math.max(22,gap+20),block:obstruction};
+        S.bypass={lanes:ln,until:S.s+Math.max(22,gap+(obstruction.span||0)+20),block:obstruction};
         S.lane=next;S._lcT=3;
       }
     }
@@ -2373,9 +2378,11 @@ function icRealLeft(x, z, t) {
       const v0 = Math.min(S._cm.v, curveLimit(P, o.i),P[o.i].circle?6.6:P[o.i].parking?2.2:P[o.i].departure?3.5:Infinity);
       let [gap, lv,obstruction] = leaderAhead(T, S.p.x, S.p.z, S.hd, 200);
       const yieldGap=tourYieldGap(T,P,o.i,S.s);if(yieldGap<gap){gap=yieldGap;lv=0;obstruction=null}
-      if(obstruction&&o.ln===1&&gap<125&&!P[o.i].departure&&!P[o.i].parking&&detour(T,obstruction))return;
+      S.stalledFor=obstruction&&S.v<.35?(S.stalledFor||0)+dt:0;
+      if(obstruction&&(o.ln===1||S.stalledFor>18)&&gap<125&&!P[o.i].departure&&!P[o.i].parking&&detour(T,obstruction))return;
       const barrier=gap; const moto = !!(S.obj && S.obj.userData.moto); let vCap = 1e9;
       if (moto) { const f = motoFilter(T, P, o, gap, lv); if (f) { gap = f[0]; lv = f[1]; vCap = Math.min(22, f[2] + 4.5); } } else S.filter = false;
+      if(obstruction?.tail&&S.bypass?.block.tail===obstruction.tail)S.bypass.block=obstruction;
       if(obstruction&&S.bypass&&gap>.6&&S.bypass.block===obstruction){
         // Close part of the usual 3 m standstill buffer while steering out.
         vCap=Math.min(vCap,1.1);gap+=2.45;

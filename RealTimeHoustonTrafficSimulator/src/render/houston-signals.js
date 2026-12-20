@@ -58,11 +58,27 @@ export function createHoustonSignals({ parent, traffic, max = 1600, range = 1500
       }
       if(st==='stop')return;
       if (n >= max) return;
+      // Move the mast to clear the intersecting road. Keep the signal head
+      // over its original lane and leave the stop line in place.
       const L = Math.min(Math.max(2.5, hw * 1.1), 9);
+      const hx=px+ix*L,hz=pz+iz*L,hy=py+5.25;
+      const paved=globalThis.HTS_LIGHTS2?.onPave;
+      let supported=true;
+      if(paved){
+        let clear=false;
+        for(const back of [0,2,4,6,9,12]){
+          const x=px-ix*1.8-tx*back,z=pz-iz*1.8-tz*back;
+          if(!paved(x,z,py)){px=x;pz=z;clear=true;break}
+        }
+        if(!clear){
+          const x=px+ix*(2*hw+2.5),z=pz+iz*(2*hw+2.5);
+          if(!paved(x,z,py)){px=x;pz=z}else supported=false;
+        }
+      }
       d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1);
-      d.position.set(px, py, pz); d.updateMatrix(); pole.setMatrixAt(n, d.matrix);
-      d.position.set(px, py + 6.1, pz); d.rotation.y = Math.atan2(ix, iz); d.scale.set(1, 1, L); d.updateMatrix(); arm.setMatrixAt(n, d.matrix);
-      const hx = px + ix * L, hz = pz + iz * L, hy = py + 5.25;
+      d.position.set(px, py, pz); if(!supported)d.scale.setScalar(0); d.updateMatrix(); pole.setMatrixAt(n, d.matrix);
+      d.position.set(px, py + 6.1, pz); d.rotation.y = Math.atan2(hx-px, hz-pz); d.scale.set(1, 1, Math.hypot(hx-px,hz-pz));if(!supported)d.scale.setScalar(0); d.updateMatrix(); arm.setMatrixAt(n, d.matrix);
+
       d.position.set(hx, hy, hz); d.rotation.y = Math.atan2(tx, tz); d.scale.set(1, 1, 1); d.updateMatrix(); head.setMatrixAt(n, d.matrix);
       d.position.set(hx+tx*.145,hy,hz+tz*.145);d.updateMatrix();back.setMatrixAt(n,d.matrix);
       d.position.set(hx - tx * 0.17, hy + DY[st], hz - tz * 0.17); d.updateMatrix(); lamp.setMatrixAt(n, d.matrix);
