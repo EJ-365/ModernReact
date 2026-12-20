@@ -2422,6 +2422,70 @@
     "w": 45,
     "ref": "05R/23L"
    }
+  },
+  {
+   "id": "honolulu",
+   "name": "Honolulu",
+   "country": "United States",
+   "region": "Hawaii",
+   "tz": "Pacific/Honolulu",
+   "lat": 21.307,
+   "lng": -157.858,
+   "drive": true,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "HNL",
+    "name": "Daniel K. Inouye International",
+    "lat": 21.325222,
+    "lng": -157.925188,
+    "hdg": 90.0,
+    "len": 3767,
+    "rwy": [
+     [
+      21.325245,
+      -157.943378
+     ],
+     [
+      21.325199,
+      -157.906998
+     ]
+    ],
+    "w": 61,
+    "ref": "08L/26R"
+   },
+   "localOnly": true
+  },
+  {
+   "id": "anchorage",
+   "name": "Anchorage",
+   "country": "United States",
+   "region": "Alaska",
+   "tz": "America/Anchorage",
+   "lat": 61.2175,
+   "lng": -149.9,
+   "drive": true,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "ANC",
+    "name": "Ted Stevens Anchorage International",
+    "lat": 61.167846499999996,
+    "lng": -150.00776,
+    "hdg": 90.0,
+    "len": 3780,
+    "rwy": [
+     [
+      61.167812,
+      -150.042871
+     ],
+     [
+      61.167881,
+      -149.972649
+     ]
+    ],
+    "w": 61,
+    "ref": "07R/25L"
+   },
+   "localOnly": true
   }
  ]
 }

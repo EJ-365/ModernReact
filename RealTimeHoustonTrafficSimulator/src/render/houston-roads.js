@@ -1,3 +1,4 @@
+import {curbStreet} from './residential-parking.js';
 import {alignStripes} from './road-details.js';
 import {clearPiers} from './pier-clearance.js';
 import {circleArcs,circleAt} from './roundabouts.js';
@@ -297,13 +298,14 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
         const length=f.cum[f.n-1],trim=Math.max(5,hw+1.7);
         const walk=r.sidewalk??(r.h==='residential'?'both':'no');
         if(length>2*trim+3&&!r.b&&!r.tunnel&&['yes','both',side>0?'right':'left'].includes(walk)){
+          const verge=curbStreet(r)?1.85:1.05;
           let prev=-1;
           for(let j=1;j<f.n;j++){
             const a=f.cum[j-1],b=f.cum[j];
             if(b<=trim||a>=length-trim||b<=a)continue;
             const row=d=>{
               const t=(d-a)/(b-a),start=lip.vc;
-              for(const width of (side>0?[1.05,2.6]:[2.6,1.05])){
+              for(const width of (side>0?[verge,verge+1.55]:[verge+1.55,verge])){
                 const off=i=>side*(hw*sc[i]+width)*f.m[i];
                 const x=i=>pts[2*i]+f.nx[i]*off(i),z=i=>pts[2*i+1]+f.nz[i]*off(i);
                 lip.vert(X(x(j-1)*(1-t)+x(j)*t),yAt(j-1)*(1-t)+yAt(j)*t+.055*kv,Z(z(j-1)*(1-t)+z(j)*t),0,1,0,width/3,d/3);

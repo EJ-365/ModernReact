@@ -1,9 +1,9 @@
 import * as T from 'three';
 import states from './states.json' with {type:'json'};
 export const regions=states.map(([name,lat,lng])=>({name,lat,lng,state:true}));
-const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const norm=s=>s.replace(/[ʻ’']/g,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export function matches(cities,q,scope){
- const query=norm(q.trim());
+ const raw=norm(q.trim()),query=raw==='ak'?'alaska':raw==='hi'?'hawaii':raw;
  const pool=scope==='states'?regions:scope==='cities'?cities:[...cities,...regions];
  return pool.filter(c=>norm(c.state?c.name:[c.name,c.region,c.country,c.apt.code].join(' ')).includes(query))
    .sort((a,b)=>Number(norm(b.name)===query)-Number(norm(a.name)===query)||a.name.localeCompare(b.name));

@@ -1,3 +1,4 @@
+import {streetIndex,planCurb,drawCurb} from './residential-parking.js';
 import {residentialStyle} from './houston-neighborhoods.js';
 import {roofOverview} from './roof-overview.js';
 import {palmCrown} from './royal-palm.js';
@@ -33,7 +34,7 @@ export function yardDepth(dist,d,road,r){
 // One 4 km download holds sixteen independently culled neighbourhoods.
 // Coordinates are metres in the same frame as roads. Frontage direction
 // points to the closest road edge, not to an assumed grid.
-export function neighbourhoods({root,geos,mats,instanced,base,eco}){
+export function neighbourhoods({root,geos,mats,instanced,base,eco,localTile}){
   const oak=liveOak();
   const fronds=palmCrown(),frondMat=new T.MeshLambertMaterial({side:T.DoubleSide});
   const stem=new T.CylinderGeometry(.16,.32,1,8).translate(0,.5,0);
@@ -89,7 +90,8 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
       a[p+4]/20000,a[p+5]*.1,(a[p+6]<<16>>16)/10000,(a[p+7]&8191)*.01,a[p+7]>>>13]);
   }
 
-  function build(rows,level){
+  function build(rows,level,index){
+    const fronts=[];
     const palms=[],stems=[],g=new T.Group(),lit=[],bulbs=[],wheels=[],home=[],top=[],solid=[],plants=[],trunks=[],trees=[],lawns=[],pads=[],far=[];
     const close=level===2,mid=level>=1;
     let n=0;
@@ -304,6 +306,13 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
       }
       put(lawns,0,L*.5-.7,.145,w+2.8,1,d+L+1.4,green);
       const driveX=side*w*.265;
+      let frontage;
+      if(index){
+        const tone=(Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663))>>>0;
+        const edge=d*.5+L;
+        fronts.push(frontage={x:x+si*edge,z:z+co*edge,r,driveX,tone,
+          candidate:!estate&&w>=11.7&&L>=7.5&&L<22&&Math.cos(road-r)>.998&&tone%5===0});
+      }
       put(solid,driveX,d*.5+L*.5,.165,Math.min(w*.39,4),.075,L,0x9b968a);
       if(L>8&&w>7.8&&rand()<.58){
         const v=d*.5+3.5,paint=pick([0x3d505e,0xd8d9d8,0x2c3135,0x762a24,0xf2eee4,0x8a8d90]);
@@ -321,8 +330,14 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
           for(const vz of [-1.44,1.44])put(wheels,driveX+side*.87,v+vz,.56,1,1,1,0x191a1b);
         }
       }
+      const walkStart=solid.length;
       put(solid,0,d*.5+L-1.25,.18,w+1.2,.085,1.4,0xc4beae);
       put(solid,0,d*.5+L-2,.19,w+1.2,.12,.14,0x9d9a90);
+      if(frontage?.candidate)frontage.setBackWalk=()=>{
+        for(let k=walkStart;k<walkStart+2;k++){
+          solid[k].x-=1.45*si;solid[k].z-=1.45*co;
+        }
+      };
       put(solid,0,d*.5+1,.22,w*.39,.31,2.1,0xb1a692);
       put(solid,0,d*.5+1,2.87,w*.43,.2,2.35,roof);
       if(!estate||L<=4.8)for(const k of [-1,1]){
@@ -351,6 +366,10 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
       }
       for(let k=0;k<3;k++)put(plants,-side*(.25+k*.09)*w,d*.5+.7,0,.58,.57,.59,pick(leaves));
     }
+    const cars=planCurb(index,fronts,(x,z,tx,tz)=>
+      window.HTS_OSM_CITY?.occupied?.(x,z,1.12)||
+      window.HTS_LIGHTS2?.onPave?.(x-tz*2.4,z+tx*2.4,.3),trunks);
+    for(const car of cars)drawCurb(car,solid,wheels,pads);
     const add=(geometry,material,list,cast=false)=>{
       if(!list.length)return;
       const m=instanced(geometry,material,list,cast);
@@ -372,7 +391,7 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
     add(close?oak.geo:oak.far,mats.oak,trees,close&&!eco);
     add(geos.crownLo,mats.crown,plants);
     add(geos.trunk,mats.trunk,trunks);
-    g.userData={n,level};return g;
+    g.userData={n,level,parallel:cars.length};return g;
   }
   function remove(id){
     const g=active.get(id);if(!g)return;
@@ -403,11 +422,14 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco}){
       for(const {i,j,id,level} of work.sort((a,b)=>a.dd-b.dd).slice(0,6)){
         const rows=await get(i,j);
         if(!available(Math.floor(i/4)+'_'+Math.floor(j/4)))continue;
-        const group=build(rows,level);remove(id);active.set(id,group);root.add(group);
+        const index=level===2&&rows.length&&localTile?
+          streetIndex(await localTile(Math.floor(i/4)+'_'+Math.floor(j/4))):null;
+        const group=build(rows,level,index);remove(id);active.set(id,group);root.add(group);
         if(performance.now()-t>16)break;
       }
       const more=await overview(x,z,r,available,(i,j)=>get(i*4,j*4,true),active);
       if(!more&&!work.length&&!failed.size)settled={x,z,r};
+      stats.parallel=0;for(const g of active.values())stats.parallel+=g.userData.parallel;
       stats.loaded=active.size;stats.drawn=[...active.values()].reduce((a,g)=>a+g.userData.n,0);
     }finally{running=false}
   }

@@ -109,8 +109,8 @@ export function sedan(color = 0xb3202a) {
   const hl = new THREE.MeshBasicMaterial({ color: 0xfff6d8 });
   const tl = new THREE.MeshBasicMaterial({ color: 0xff2020 });
   for (const s of [0.62, -0.62]) { add(new THREE.BoxGeometry(0.42, 0.14, 0.05), hl, s, 0.74, -2.31); add(new THREE.BoxGeometry(0.42, 0.14, 0.05), tl, s, 0.74, 2.31); }
-  const beam = new THREE.SpotLight(0xfff2d0, 0, 90, 0.5, 0.6, 1.2); beam.position.set(0, 0.8, -2.2); beam.target.position.set(0, 0, -30);
+  const beam = new THREE.SpotLight(0xfff2d0, 0, 36, 0.48, 0.88, 1.3); beam.position.set(0, 0.8, -2.2); beam.target.position.set(.6, 0, -18);
   g.add(beam); g.add(beam.target);
-  g.userData = { beam };
+  g.userData = { beam, wheels:g.children.filter(o=>o.material===dark), owned:[paint,glass,hl,tl] };
   return g;
 }

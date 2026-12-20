@@ -1,3 +1,4 @@
+import {pineClusters} from './pine.js';
 import {boulevardRow} from './road-details.js';
 import {liveOak} from './live-oak.js';
 import {clearBay} from './parking.js';
@@ -233,10 +234,7 @@ const jitter = (g, amt, seed) => {
 };
 
 function makeTreeGeos() {
-  /* loblolly pine (north Houston: Spring, Kingwood, The Woodlands): tall bare trunk, ragged open crown of four drooping whorls */
-  const pine = foliage([[2.25, 0.9, 1.0], [2.85, 0.82, 0.95], [3.4, 0.66, 0.9], [3.95, 0.42, 0.8]].map(([ry, rr, hh], k) => {
-    const g = jitter(new THREE.ConeGeometry(rr, hh, 7, 1).toNonIndexed(), rr * 0.3, 31 + k * 5); g.rotateY(k * 0.9); g.translate(0, ry, 0); return g;
-  }), 0, 3.1, 0, 1.7, 4.4, 1.2);
+  const pine=foliage(pineClusters(),0,2.9,0,1.45,4.2,1.2);
   pine.setAttribute('aEver', new THREE.Float32BufferAttribute(new Float32Array(pine.attributes.position.count).fill(1), 1));
   const trunk = new THREE.CylinderGeometry(0.09, 0.13, 1, 5, 1, true); /* no caps: top is inside the crown, base on the ground */ trunk.translate(0, 0.5, 0);
   const body = new THREE.BoxGeometry(1, 1, 1); body.translate(0, 0.5, 0);
@@ -269,8 +267,7 @@ function makeTreeGeos() {
     return jitter(g,.16,5+i);
   }),0,1.6,0,.68,2.7,1.35);
   crownLo.setAttribute('aEver',new THREE.Float32BufferAttribute(new Float32Array(crownLo.attributes.position.count).fill(1),1));
-  const pl = new THREE.ConeGeometry(0.95, 2.9, 5, 1).toNonIndexed(); pl.translate(0, 2.75, 0);
-  const pineLo = foliage([pl], 0, 2.75, 0, 1.3, 4.2, 0.8);
+  const pineLo=foliage(pineClusters(true),0,2.9,0,1.45,4.2,.9);
   pineLo.setAttribute('aEver', new THREE.Float32BufferAttribute(new Float32Array(pineLo.attributes.position.count).fill(1), 1));
   return { crownLo, pine, pineLo, trunk, body, roof };
 }
@@ -510,7 +507,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
     if (!pr) { pr = fetch(base + 'tiles/local/' + k + '.json').then((r) => r.json()).catch(() => null); _lt.set(k, pr); if (_lt.size > 48) _lt.delete(_lt.keys().next().value); }
     return pr;
   }
-  const blocks=neighbourhoods({root,geos,mats,instanced,base,eco});
+  const blocks=neighbourhoods({root,geos,mats,instanced,base,eco,localTile});
   const footDone = new Set(); /* register lot footprints once per tile, not on every LOD rebuild */
   async function buildDetail(key, t, lite = false) {
     let onRoad=()=>false;
@@ -657,7 +654,8 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
     for (const o of trees) {
       if(!clearTree(o))continue;
       const pz = Math.min(1, Math.max(0, (-o.z - 14000) / 20000)) * 0.75;
-      if (pz > 0 && hash((o.x * 7.1 + o.z * 3.3) | 0) < pz) { o.c = PINE_COLS[(hash((o.x | 0) ^ 0x5bd1) * PINE_COLS.length) | 0]; o.sy *= 1.35; pines.push(o); }
+      if (pz > 0 && hash((o.x * 7.1 + o.z * 3.3) | 0) < pz) { o.c = PINE_COLS[(hash((o.x | 0) ^ 0x5bd1) * PINE_COLS.length) | 0]; const v=hash((o.x*13-o.z*17)|0);
+        o.sy*=.82+.19*v;o.sx*=.96+.18*v;o.sz*=1.12-.16*v;pines.push(o); }
       else {
         if(Math.hypot(o.x,o.z)<12500){
           const q=hash((o.x*53+o.z*17)|0);
@@ -672,18 +670,29 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
     }
     /* Aerial form uses simpler crowns and keeps the trunks. No bushes / garages /
        driveways / fences or shadow casting */
+    // Write trunk transforms directly, without copying each tree into another object.
+    const count=oaks.length+pines.length;
+    const stems=count?new THREE.InstancedMesh(geos.trunk,mats.trunk,count):null;
+    if(stems){
+      const matrix=new THREE.Matrix4();let j=0;
+      for(const row of [oaks,pines])for(const o of row){
+        const evergreen=row===pines;
+        const radius=o.sx*k*(evergreen ? .58 : 1);
+        matrix.makeScale(radius,o.sy*k*(evergreen?2.48:1.65),radius);
+        matrix.setPosition(X(o.x),o.y||0,X(o.z));
+        stems.setMatrixAt(j++,matrix);
+      }
+      stems.receiveShadow=true;stems.computeBoundingSphere();detail.add(stems);
+    }
     const parts = lite ? [
       instanced(oak.far, mats.oak, oaks, false),
       instanced(geos.pineLo, mats.crown, pines, false),
-      instanced(geos.trunk,mats.trunk,oaks.map(o=>({...o,sy:o.sy*1.65})).concat(pines.map(o=>({...o,sy:o.sy*2.4}))),false),
       instanced(geos.body,mats.body,houses,false),
       instanced(geos.roof, mats.roof, roofs, false),
     ] : [
       instanced(oak.geo, mats.oak, oaks, true),
       instanced(geos.crownLo, mats.crown, bushes.filter(clearTree), false), /* knee-high shrubs: 8-tri crown, no shadow */
       instanced(geos.pine, mats.crown, pines, true),
-      instanced(geos.trunk, mats.trunk, oaks.map((o) => ({ x: o.x, z: o.z, sx: o.sx, sy: o.sy * 1.65, sz: o.sx, r: 0 }))
-        .concat(pines.map((o) => ({ x: o.x, z: o.z, sx: o.sx * 0.9, sy: o.sy * 2.9, sz: o.sx * 0.9, r: 0 }))), false),
       instanced(geos.body, mats.body, houses.concat(garages), true),
       instanced(geos.roof, mats.roof, roofs, true),
       instanced(geos.body, mats.flat, flats, false),

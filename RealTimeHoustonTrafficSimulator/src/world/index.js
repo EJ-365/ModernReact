@@ -193,7 +193,9 @@ function wireSearch() {
     ui.results.style.display = list.length && document.activeElement === ui.search ? 'block' : 'none';
   };
   const go = (c) => { ui.search.value = ''; ui.results.style.display = 'none'; ui.search.blur(); if(c?.state){
-      const fly=()=>{globe.flyTo(c.lat,c.lng,c.name==='Alaska'?4200:1700,1.6);toast(c.name+' · United States')};
+      const fly=()=>{const hub=CITIES.find(city=>city.localOnly&&city.region===c.name);
+      if(hub){selectCity(hub,true);return;}
+      globe.flyTo(c.lat,c.lng,c.name==='Alaska'?4200:c.name==='Hawaii'?950:1700,1.6);toast(c.name+' · United States')};
       if(mode==='globe')fly();else toGlobe(fly);
     }else if(c)selectCity(c,true); };
   ui.scope.onchange=()=>{ui.search.value='';sel=0;ui.search.focus();render()};
@@ -557,7 +559,7 @@ function renderCard() {
     <div class="acts">
       ${mode === 'globe' ? `<button class="wbtn pri" data-a="visit">${c.full ? 'Open Houston' : 'Visit ' + c.name}</button>` : ''}
       ${city ? `<button class="wbtn pri" data-a="fly">Fly to…</button>` : ''}
-      ${city ? `<button class="wbtn" data-a="drive" ${c.drive ? '' : 'disabled title="Driving is available in the Americas"'}>Drive to Houston</button>` : ''}
+      ${city && !drive && !flight ? `<button class="wbtn" data-a="drive" ${c.drive ? '' : 'disabled title="Driving is available in the Americas"'}>${c.localOnly?'Drive around '+c.name:'Drive to Houston'}</button>` : ''}
       ${city ? `<button class="wbtn" data-a="apt">Airport</button>` : ''}
       ${mode === 'globe' && !c.full ? `<button class="wbtn" data-a="from">Fly from here</button>` : ''}
     </div>
@@ -616,7 +618,7 @@ async function cardAction(a) {
     startFlight(d, t);
   } else if (a === 'apt' && cs) {
     const w = cs.geo.toW(cs.apt.lat, cs.apt.lng); Object.assign(orbit, { tx: w.x, tz: w.z, r: 3800, phi: 0.85 });
-  } else if (a === 'drive' && c.drive && !c.full && window.HTS_INTERCITY_DRIVE) {
+  } else if (a === 'drive' && c.drive && !c.localOnly && !c.full && window.HTS_INTERCITY_DRIVE) {
     window.HTS_INTERCITY_DRIVE(c.id).catch((e) => toast(e.message));
   } else if (a === 'drive' && cs && c.drive) {
     try { drive = new Drive(cs, { x: orbit.tx, z: orbit.tz }); mode = 'city'; toast('Driving on ' + (drive.road.name || 'the nearest main road') + ' · ← → pick turns', 3500); }

@@ -5,12 +5,26 @@
  */
 
 const TRACKS = [
-  /* Readded Dec 19, 2026: new batch per Ejay, duplicates checked, none in Astra v10.147.0 folder */
+  /* Added Dec 19, 2026: screenshot songs missing from Astra v10.149.0 folder, previous batch readded, plus 10 random Spotify Liked Songs; duplicates checked and skipped, IDs verified via oEmbed */
+  { g: 'pop', id: 'HURNimJnwvE', title: 'Until I See You', a: 'Logan Pringle, Angel' },
+  { g: 'pop', id: 'Al5l_dlzQ5Y', title: 'Another Day in Paradise', a: 'dreamsoda' },
+  { g: 'electronic', id: 'PsjM5jTt3Lc', title: 'Another Day in Paradise - Slowed', a: 'Stayunseen, Sebinx' },
+  { g: 'afrobeat', id: 'ZEoCJkLEpBg', title: 'Friday Night', a: 'Nasboi' },
   { g: 'rock', id: '3eT464L1YRA', title: 'Heaven', a: 'Bryan Adams' },
   { g: 'pop', id: '1Xfdjqa5dfY', title: 'Wait a Minute!', a: 'Willow Smith' },
   { g: 'rock', id: '04mfKJWDSzI', title: 'On Melancholy Hill', a: 'Gorillaz' },
   { g: 'afrobeat', id: 'ZWSYCp-46h8', title: 'Bank Alert', a: 'P-Square' },
   { g: 'electronic', id: 'WAJbZjBErjU', title: 'Tie Me Down', a: 'Gryffin ft. Elley Duhé' },
+  { g: 'afrobeat', id: 'z4uCWI48mnY', title: 'Black Heart - Instrumental', a: 'LeoKarlo' },
+  { g: 'afrobeat', id: 'Me3E21FY4p0', title: 'Life Is Eazi', a: 'Mr Eazi, Olamide, Phyno' },
+  { g: 'afrobeat', id: 'WMRfgQf6q7s', title: 'ON GOD', a: 'Shatta Wale' },
+  { g: 'electronic', id: 'MdQd9W_4I4Q', title: 'Leanin - Slowed', a: 'CorMill' },
+  { g: 'afrobeat', id: 'tMKspuWBB4Y', title: 'Born to Win', a: 'Timaya' },
+  { g: 'afrobeat', id: 'MwjIdIXH2RU', title: 'Motherland - Instrumental', a: 'LeoKarlo' },
+  { g: 'classics', id: 'SyenaRJyy00', title: 'ICARUS', a: 'Tony Ann' },
+  { g: 'afrobeat', id: 'od2lX2tJ3Zg', title: 'Balance', a: 'Timaya' },
+  { g: 'afrobeat', id: 'Lsoa24HdeIs', title: 'Romeo Must Die (RMD)', a: 'Ruger, BNXN' },
+  { g: 'hiphop', id: 'Kd0lmVisaFM', title: 'Perfect Time', a: 'Roddy Ricch' },
   /* Added Dec 13, 2026: 2 Noisemakers songs only, per Ejay */
   { g: 'pop', id: 'gKLePHt6_HQ', title: '5000 years (五千年的烟火)', a: '嘿人李逵Noisemakers' },
   { g: 'pop', id: 'EhJZlv2BKnM', title: '白月光与朱砂痣 - 中英文版', a: '嘿人李逵Noisemakers' },

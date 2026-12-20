@@ -1,3 +1,5 @@
+import {pineClusters} from './render/pine.js';
+import {mergeGeometries as mergePineParts} from 'three/addons/utils/BufferGeometryUtils.js';
 import {flightTraffic} from './core/flight-traffic.js';
 import {photoAction} from './core/photo-keys.js';
 import {activeBulletin,alertSummary,drift,exposure,channelIndex,rainOutlook} from './core/hazard-weather.js';
@@ -3918,7 +3920,8 @@ import {liveOak} from './render/live-oak.js';
   const trunks=new THREE.InstancedMesh(trunkG,new THREE.MeshLambertMaterial({color:0x5a4030}),N);
   const oak=liveOak();
   const cans=new THREE.InstancedMesh(oak.geo,oak.mat,N);
-  const pineG=new THREE.ConeGeometry(0.62,1.7,7);pineG.translate(0,0.85,0);
+  const pineG=mergePineParts(pineClusters());
+  const stems=new THREE.InstancedMesh(trunkG,trunks.material,900);
   const pines=new THREE.InstancedMesh(pineG,new THREE.MeshLambertMaterial({}),900);
   const d=new THREE.Object3D(),col=new THREE.Color();
   /* Live-oak / pine greens — saturated but not neon under ACES */
@@ -3933,8 +3936,11 @@ import {liveOak} from './render/live-oak.js';
     const h=7+rand()*9;
     if(pine){
       if(pidx>=900)return;
-      d.position.set(x,0,z);d.scale.set(6+rand()*3,(12+rand()*8),6+rand()*3);d.updateMatrix();
+      d.position.set(x,0,z);d.rotation.y=h*2.4;
+
+      d.scale.set(3+rand()*1.5,3.5+rand()*2.2,3+rand()*1.5);d.updateMatrix();
       pines.setMatrixAt(pidx,d.matrix);
+      d.scale.set(.46,d.scale.y*2.45,.46);d.updateMatrix();stems.setMatrixAt(pidx,d.matrix);
       col.setHex(PINEG[Math.floor(rand()*PINEG.length)]);pines.setColorAt(pidx,col);
       pidx++;return;
     }
@@ -4015,7 +4021,7 @@ import {liveOak} from './render/live-oak.js';
   let tries=0;
   const fillMax=HTS_IS_AUS?14000:9000;
   while(idx<N-1&&tries++<fillMax)put((rand()-.5)*10000*WS,(rand()-.5)*10000*WS,false);
-  trunks.count=idx;cans.count=idx;pines.count=pidx;
+  trunks.count=idx;cans.count=idx;pines.count=stems.count=pidx;if(pidx)gDetail.add(stems);
   gDetail.add(trunks);gDetail.add(cans);gDetail.add(pines);
 })();
 
@@ -9328,7 +9334,7 @@ let _icL=null;
 /* a new build replaced the lazy chunks while this page was open: reload once instead of failing (e.g. Fly to…) */
 addEventListener('vite:preloadError',(e)=>{try{if(sessionStorage.getItem('htsChunkReload'))return;sessionStorage.setItem('htsChunkReload','1');setTimeout(()=>sessionStorage.removeItem('htsChunkReload'),30000);}catch(_){}e.preventDefault();location.reload();});
 /* Tour → By car → "Drive to another city": the same tour car on real highways (US, Canada, Mexico) */
-const DRIVE_IDS=WORLD_CAT.cities.filter(c=>c.drive&&!c.full).map(c=>c.id);
+const DRIVE_IDS=WORLD_CAT.cities.filter(c=>c.drive&&!c.localOnly&&!c.full).map(c=>c.id);
 {const dsel=document.getElementById('tourDrive');
   if(dsel){for(const id of DRIVE_IDS){const c=WORLD_CAT.cities.find(q=>q.id===id);if(!c)continue;const o=document.createElement('option');o.value=c.id;o.textContent=c.name+' · '+c.country;dsel.appendChild(o);}
     dsel.addEventListener('change',()=>{const v=dsel.value;window.HTS_DRIVE_PENDING=null;if(!v)return;
