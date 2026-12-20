@@ -14,7 +14,7 @@ export function alignStripes(roads,ends,key){
    while(r&&r.stripeStart==null){
      r.stripeStart=dist;
      for(let i=2;i<r.p.length;i+=2)dist+=Math.hypot(r.p[i]-r.p[i-2],r.p[i+1]-r.p[i-1]);
-     dist%=12.2;
+     dist%=r.h==='motorway'&&/\bHOV\b/i.test((r.n||'')+' '+(r.r||''))?122:12.2;
      r=next.get(r);
    }
  }

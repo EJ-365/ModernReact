@@ -48,8 +48,10 @@ const LANDMARKS = [
   ['Cynthia Woods Mitchell Pavilion', 30.1614, -95.4642], ['Baybrook Mall', 29.5444, -95.1496], ['Willowbrook Mall', 29.9600, -95.5390],
   ['Pearland Town Center', 29.5530, -95.3939], ['Houston Premium Outlets', 29.9971, -95.7571], ['Typhoon Texas', 29.7794, -95.8040],
   ['Galveston Pleasure Pier', 29.2866, -94.7899], ['Deerbrook Mall', 30.0094, -95.2698],
+  ['Downtown Aquarium · Ferris Wheel',29.7638,-95.36816],
 ];
 const DEST_BLURB = {
+  'Downtown Aquarium · Ferris Wheel':'The Diving Bell Ferris Wheel rises 100 feet above the midway on Bagby Street.',
   'Downtown Houston': 'Skyline loop — tunnels below, neon above.',
   'Galleria / Uptown': 'Post Oak glitter and the Waterwall nearby.',
   'Texas Medical Center': 'World’s largest medical city — keep it smooth.',
@@ -81,7 +83,7 @@ function droneLabel(n) {
   el.textContent = n ? 'DRONE · ' + n.toUpperCase() + '  (press the view again to turn off)' : '';
   el.style.display = n ? '' : 'none';
 }
-const CAR_STYLES = [['sedan', 'Sedan'], ['suv', 'SUV'], ['pickup', 'Pickup'], ['coupe', 'Coupe'], ['van', 'Van'], ['ev', 'EV sedan'], ['hatch', 'Hatchback'], ['muscle', 'Muscle car'], ['cyber', 'Electric truck'], ['sport', 'Sports car'], ['super', 'Supercar'], ['moto', 'Motorbike']];
+const CAR_STYLES = [['sedan', 'Sedan'], ['suv', 'SUV'], ['pickup', 'Pickup'], ['coupe', 'Coupe'], ['van', 'Van'], ['ev', 'EV sedan'], ['hatch', 'Hatchback'], ['muscle', 'Muscle car'], ['cyber', 'Tesla Cybertruck'], ['challenger','Dodge Challenger'], ['charger','Dodge Charger'], ['raptor','Ford F-22 Raptor'], ['sport', 'Sports car'], ['super', 'Supercar'], ['moto', 'Motorbike']];
 const PLANE_STYLES = [['prop', 'Cessna'], ['jet', 'Jet'], ['heli', 'Helicopter'], ['fighter', 'F-16 fighter'], ['b2', 'B-2 Spirit'], ['c130', 'C-130 Hercules']];
 /* tour aircraft picker: [id, name, family]; family drives physics/cockpit/audio, id picks the airliner model */
 const AIRCRAFT = [['b737', 'Boeing 737-800', 'jet'], ['b747', 'Boeing 747-8', 'jet'], ['b777', 'Boeing 777-300ER', 'jet'], ['b787', 'Boeing 787-9 Dreamliner', 'jet'],
@@ -229,7 +231,7 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m);
     me.position.set(x, y, z); me.rotation.set(rx, ry, rz); g.add(me); return me;
   };
-  const pick = style === 'pickup', coupe = style === 'coupe' || style === 'muscle' || style === 'sport' || style === 'super', sporty = style === 'sport' || style === 'super';
+  const pick = style === 'pickup'||style==='raptor', coupe = style==='challenger'|| style === 'coupe' || style === 'muscle' || style === 'sport' || style === 'super', sporty = style === 'sport' || style === 'super';
   /* side-profile stations (m): nose/tail overhang, ground clearance, beltline, hood/trunk height, windscreen base, roof front/back,
      rear-window base, roof height, width, axle positions and wheel radius — based on real sedans, SUVs, pickups, vans and GT/supercars */
   const PS = {
@@ -244,6 +246,9 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     hatch: { Lf: 2.0, Lr: 2.15, gc: 0.15, belt: 0.92, hood: 0.82, trunk: 1.0, wsB: 0.85, rf: 0.15, rb: -1.7, rwB: -1.95, roof: 1.46, W: 1.79, zF: 1.32, zR: -1.32, r: 0.32 },
     muscle: { Lf: 2.4, Lr: 2.38, gc: 0.13, belt: 0.86, hood: 0.82, trunk: 0.9, wsB: 0.7, rf: -0.15, rb: -0.8, rwB: -1.7, roof: 1.38, W: 1.92, zF: 1.36, zR: -1.36, r: 0.36 },
     cyber: { Lf: 2.85, Lr: 2.85, gc: 0.3, belt: 1.15, hood: 1.1, trunk: 1.15, wsB: 0.9, rf: 0.3, rb: -0.5, rwB: -2.4, roof: 1.9, W: 2.03, zF: 1.9, zR: -1.9, r: 0.44 },
+    challenger:{Lf:2.52,Lr:2.5,gc:.14,belt:.96,hood:.89,trunk:.99,wsB:.71,rf:-.01,rb:-.83,rwB:-1.65,roof:1.43,W:1.96,zF:1.47,zR:-1.47,r:.36},
+    charger:{Lf:2.55,Lr:2.54,gc:.15,belt:.95,hood:.83,trunk:1,wsB:1,rf:.17,rb:-.85,rwB:-1.88,roof:1.47,W:1.92,zF:1.52,zR:-1.53,r:.36},
+    raptor:{Lf:2.96,Lr:2.93,gc:.34,belt:1.28,hood:1.25,trunk:1.26,wsB:1.2,rf:.51,rb:-.95,rwB:-1.05,roof:2,W:2.16,zF:1.88,zR:-1.83,r:.45},
     super: { Lf: 2.35, Lr: 2.3, gc: 0.1, belt: 0.74, hood: 0.54, trunk: 0.84, wsB: 1.15, rf: 0.2, rb: -0.4, rwB: -1.9, roof: 1.12, W: 2.05, zF: 1.45, zR: -1.4, r: 0.36 },
   };
   const P = PS[style] || PS.sedan, { Lf, Lr, gc, belt, hood, trunk, wsB, rf, rb, rwB, roof, W, zF, zR, r } = P, ar = r + 0.12;
@@ -265,8 +270,8 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     ext(sh, W - 0.18, paint, 0.09, 0.07);
     /* tinted greenhouse narrower than the body (tumblehome), painted roof, pillars */
     const gh = new THREE.Shape();
-    gh.moveTo(rwB, belt - 0.03); gh.quadraticCurveTo(rwB + (rb - rwB) * 0.45, roof - 0.02, rb, roof);
-    gh.lineTo(rf, roof); gh.quadraticCurveTo(rf + (wsB - rf) * 0.3, roof - 0.01, wsB, belt - 0.03); gh.lineTo(rwB, belt - 0.03);
+    gh.moveTo(rwB, belt - 0.03); if(style==="cyber")gh.lineTo(rb,roof);else gh.quadraticCurveTo(rwB + (rb - rwB) * 0.45, roof - 0.02, rb, roof);
+    gh.lineTo(rf, roof); if(style==="cyber")gh.lineTo(wsB,belt-.03);else gh.quadraticCurveTo(rf + (wsB - rf) * 0.3, roof - 0.01, wsB, belt - 0.03); gh.lineTo(rwB, belt - 0.03);
     ext(gh, W * 0.78 - 0.1, tint, 0.05, 0.04);
     const rs = new THREE.Shape(); rs.moveTo(rb + 0.06, roof - 0.05); rs.lineTo(rb + 0.1, roof + 0.02); rs.lineTo(rf - 0.08, roof + 0.02); rs.lineTo(rf - 0.04, roof - 0.05); rs.lineTo(rb + 0.06, roof - 0.05);
     ext(rs, W * 0.78 - 0.06, paint, 0.03, 0.02);
@@ -379,8 +384,40 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     }
     /* lamps sit proud of the rounded nose/tail (the bevelled body skin reaches ~7 cm past the profile) */
     box(.505,.16,.062,black,x,hY,zNose+.083);
-    box(0.44, 0.085, 0.08, head, x, hY, zNose + 0.1);
+    if(style==='challenger'){
+      for(const offset of [-.111,.111]){
+        const ring=new THREE.Mesh(new THREE.RingGeometry(.058,.081,20),head);
+        ring.position.set(x+offset,hY,Lf+.132);g.add(ring);
+      }
+    }else box(.44,style==='cyber'?.042:.085,.08,head,x,hY,Lf+.1);
     box(0.46, 0.11, 0.08, tail, x, tY, zTail - 0.1);
+  }
+  if(style==='charger'||style==='challenger'){
+    box(W*.92,.19,.04,black,0,tY,-Lr-.094);
+    for(const side of [-1,1]){
+      box(.075,.055,.78,plastic,side*.32,hood+.099,Lf-.72);
+      box(.046,.11,.14,black,side*.63,trunk+.105,-Lr+.22);
+    }
+    box(1.62,.045,.19,plastic,0,trunk+.17,-Lr+.22);
+    if(style==='charger')for(const dy of [-.054,.054])box(.97,.029,.04,tail,0,tY+dy,-Lr-.117);
+    else box(.9,.15,.04,black,0,hY,Lf+.1);
+  }
+  if(style==='cyber'){
+    box(W*.58,.042,.04,head,0,hY,Lf+.112);
+    box(W*.62,.05,.04,tail,0,tY,-Lr-.118);
+    for(const side of [-1,1])box(.045,.135,zF-zR-2*ar,plastic,side*W*.505,gc+.1,.01);
+  }
+  if(style==='raptor'){
+    box(1.18,.47,.09,plastic,0,hY-.115,Lf+.112);
+    for(const x of [-.29,0,.29])box(.11,.047,.046,amber||chrome,x,hY+.05,Lf+.15);
+    for(const side of [-1,1]){
+      box(.17,.086,2.56,black,side*1.09,gc-.04,0);
+      box(.044,.29,1.04,plastic,side*1.084,belt-.23,-2.24,.12);
+      for(const z of [zF,zR]){
+        const flare=new THREE.Mesh(new THREE.RingGeometry(ar-.012,ar+.086,20,1,0,Math.PI),plastic);
+        flare.position.set(side*(W/2+.023),r,z);flare.rotation.y=side*Math.PI/2;g.add(flare);
+      }
+    }
   }
   /*
    * Player headlights: glowing lenses + soft road pools + SpotLights.
@@ -1304,7 +1341,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       const opts = C.cities.filter((q) => q.apt && q.id !== at).sort((a, b) => a.name.localeCompare(b.name)).map((q) => '<option value="' + q.id + '"' + (q.id === S.flyTo ? ' selected' : '') + '>' + q.name + ' (' + q.apt.code + ')</option>').join('');
       return '<span style="flex-basis:100%;height:0"></span><select data-flyto style="max-width:170px">' + opts + '</select><button data-flyon="1" class="on" title="Take off again from ' + here.apt.code + ' with the same aircraft">Take off from ' + here.apt.code + '</button>';
     }
-    const styles = (S.kind === 'car' ? CAR_STYLES : PLANE_STYLES).map(([id, n]) => '<button data-style="' + id + '" class="' + ((S.kind === 'car' ? S.carStyle : S.planeStyle) === id ? 'on' : '') + '">' + n + '</button>').join('');
+    const styles = (S.kind === 'car' ? CAR_STYLES : PLANE_STYLES).map(([id, n]) => '<button type="button" aria-pressed="'+((S.kind==='car'?S.carStyle:S.planeStyle)===id)+'" data-style="' + id + '" class="' + ((S.kind === 'car' ? S.carStyle : S.planeStyle) === id ? 'on' : '') + '">' + n + '</button>').join('');
     const cols = (S.kind === 'car' ? CAR_COLORS : PLANE_COLORS).map((c) => {
       const on = (S.kind === 'car' ? S.carColor : S.planeColor) === c;
       return '<button type="button" class="sw' + (on ? ' on' : '') + '" data-col="' + c + '" style="background:#' + c.toString(16).padStart(6, '0') + '" title="' + (S.kind === 'car' ? 'Paint' : 'Main colour') + '"></button>';
@@ -1335,7 +1372,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       + (S.kind === 'plane' && S.mode === 'tour' && window.HTS_WORLD_PENDING && window.HTS_WORLD_PENDING.dest === S.dest ? '<span style="color:#8a96a3;align-self:center;margin-left:6px">Land at</span><b style="align-self:center;margin-left:4px">' + window.HTS_WORLD_PENDING.apt + '</b>' : '')
       + (S.kind === 'plane' && S.mode === 'tour' && !(window.HTS_WORLD_PENDING && window.HTS_WORLD_PENDING.dest === S.dest) ? '<span style="color:#8a96a3;align-self:center;margin-left:6px">Land at</span><select data-land="1" style="background:#1b232c;color:#dbe6f0;border:1px solid #34404c;border-radius:7px;padding:4px">' + aptList().map((a) => '<option value="' + a.code + '"' + (a.code === S.landApt ? ' selected' : '') + '>' + a.code + '</option>').join('') + '</select><button data-landnow="1">Land now</button>' : '')
       + (S.mode === 'free' ? '<span style="color:#8a96a3;align-self:center;margin-left:6px">' + (S.kind === 'car' ? 'W/S throttle · A/D steer' : 'W/S pitch · A/D bank · Q/E yaw · Shift/X throttle') + '</span>' : '') + '</div>'
-      + '<div class="row" style="margin-top:6px;flex-wrap:wrap"><span style="color:#8a96a3">' + (S.kind === 'car' ? 'Vehicle</span>' + styles : 'Aircraft</span><b style="align-self:center;margin:0 4px">' + acName() + '</b>') + '<span style="color:#8a96a3;margin-left:4px">' + (S.kind === 'car' ? 'Color' : 'Main') + '</span>' + cols + accs
+      + '<div class="row" style="margin-top:6px;flex-wrap:wrap"><span style="color:#8a96a3">' + (S.kind === 'car' ? 'Garage</span><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));width:100%;gap:4px;max-height:145px;overflow:auto">' + styles + '</div>' : 'Aircraft</span><b style="align-self:center;margin:0 4px">' + acName() + '</b>') + '<span style="color:#8a96a3;margin-left:4px">' + (S.kind === 'car' ? 'Color' : 'Main') + '</span>' + cols + accs
       + '<span class="snd"><button type="button" class="mute' + (S.soundOn ? '' : ' on') + '" data-mute="1" title="Mute engine sound (M)">' + (S.soundOn ? 'Sound' : 'Muted') + '</button>'
       + (S.kind === 'plane' ? '<button type="button" class="' + (S.radioOn ? 'on' : '') + '" data-radio="1" title="ATC radio chatter">Radio</button>' : '')
       + '<button type="button" class="' + (S.musicOn ? 'on' : '') + '" data-music="1" title="Shuffle music · ' + music.trackCount + ' songs">Music</button>'
@@ -1402,7 +1439,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       if (!startLanding({ force: true })) note('Could not start landing — check the airport list.');
     });
     hud.querySelectorAll('[data-style]').forEach((b) => b.addEventListener('click', () => {
-      if (S.kind === 'car') S.carStyle = b.getAttribute('data-style');
+      if (S.kind === 'car') {S.carStyle = b.getAttribute('data-style');if(S.carStyle==='raptor'||S.carStyle==='cyber')S.carColor=S.carStyle==='raptor'?0x68727d:0xb4b9bc;}
       else S.planeStyle = b.getAttribute('data-style');
       persistVeh(); spawnVehicle();
       if (S.mode === 'tour') spawnEscorts();
@@ -1747,7 +1784,7 @@ function icRealLeft(x, z, t) {
     clearObj();
     window._followOff = { x: 0, z: 0 };
     S.kind = kind; S.mode = mode; S.dest = dest; S.destTz = (dest && dest.tz) || null; S.view = 'chase'; S.v = 0; S.pitch = 0; S.roll = 0; S.s = 0; S._si = 0; S.progBase = 0; S.route = null; S._eta = null; S._etaF = 0; S._cm = null; S.phase = ''; S.odo = 0; S.vy = 0; S.taxi = null; S.pull = null;
-    S.turnSide=0;S.stalledFor=0;S.bypass=null;S.detourAfter=0;S.taxiChecked=false;S.checkedBay=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
+    S.turnSide=0;S.waitOrigin=null;S.stalledFor=0;S.bypass=null;S.detourAfter=0;S.taxiChecked=false;S.checkedBay=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
     const cx = origin.x, cz = origin.z;
     S.origin = { x: cx, z: cz }; S.leg = 'out'; S.waitT = 0; S.orbT = 0;
     if (kind === 'car') {
@@ -2101,7 +2138,7 @@ function icRealLeft(x, z, t) {
   const o = {}, v3 = new THREE.Vector3(), look = new THREE.Vector3();
   /* nearest simulated car ahead in our lane, and red/amber stop lines ahead → IDM virtual leaders */
   function leaderAhead(T, px, pz, hd, maxD, latW = 1.7) {
-    let gap = maxD, lv = 30, obstruction=null;
+    let gap = maxD, lv = 30, obstruction=null, leader=null;
     const fx = Math.sin(hd), fz = Math.cos(hd);
     if (T && T.active) for (const c of (T.nearby?.(px,pz,maxD)||T.active)) {
       if (px < c.x0 - maxD || px > c.x1 + maxD || pz < c.z0 - maxD || pz > c.z1 + maxD || !c.lanes) continue;
@@ -2109,7 +2146,7 @@ function icRealLeft(x, z, t) {
         const dx=p.x-px,dz=p.z-pz,along=dx*fx+dz*fz;
         if(along<=0||Math.abs(p.y-S.p.y)>2.5||Math.abs(dx*fz-dz*fx)>latW||p.fx*fx+p.fz*fz<.75)continue;
         const space=along-p.radius-2.65;
-        if(space<gap){gap=space;lv=0;obstruction=p}
+        if(space<gap){gap=space;lv=0;leader=null;obstruction=p}
       }
       for (const lane of c.lanes) for (let i=0;i<lane.length;i++) {
         const car=lane[i];
@@ -2118,7 +2155,7 @@ function icRealLeft(x, z, t) {
         if (along < 1 || along - 2.65 - (car.len||4)/2 > gap) continue;
         if (Math.abs(dx * fz - dz * fx) > latW || (car._fx * fx + car._fz * fz) < 0.75) continue;
         const space=along-2.65-(car.len||4)/2;
-        if(space<gap){gap=space;lv=car.v;obstruction=stalledQueue(lane,i);
+        if(space<gap){gap=space;lv=car.v;leader=car;obstruction=stalledQueue(lane,i);
           if(obstruction&&obstruction!==car){
             // Keep the near bumper as the braking limit, even when the obstruction is farther up.
             obstruction={c,tail:car,head:obstruction,span:obstruction.u-car.u};
@@ -2135,13 +2172,13 @@ function icRealLeft(x, z, t) {
         return;
       }
       if (state === 'y' && along < (S.v * S.v) / (2 * 3.5)) return; /* too close to stop on amber: go */
-      if (along - 1.5 < gap) { gap = along - 1.5; lv = 0;obstruction=null; }
+      if (along - 1.5 < gap) { gap = along - 1.5; lv = 0;obstruction=null;leader=null; }
     },true);
     // Only the next sign owns the stop timer. A second sign down the
     // same street must not reset the driver's dwell every frame.
     if(nearestStop&&stopDistance-1.5<gap&&!T.canLeaveStop(nearestStop,S,stopDistance-1.5,S.v))
       return [stopDistance-1.5,0];
-    return [gap, lv,obstruction];
+    return [gap, lv,obstruction,leader];
   }
   function idm(v, v0, gap, lv, a = 2.2) {
     const b = 3.2, s0 = 3, Th = 1.3;
@@ -2158,7 +2195,7 @@ function icRealLeft(x, z, t) {
     try {
       const T = getTraffic && getTraffic();
       if (T && T.speedNear && x != null) {
-        const live = T.speedNear(x, z, 120);
+        const live = T.speedNear(x, z, 120, S.hd, S.p.y);
         if (live && live.n >= 2 && live.ratio > 0.1) {
           const probe = limit * Math.min(1.08, Math.max(0.22, live.ratio));
           mph = Math.min(limit * 1.02, Math.max(12, probe * 0.75 + mph * 0.25));
@@ -2348,7 +2385,7 @@ function icRealLeft(x, z, t) {
     const parked=parkingRoute(lane,T.carriageways,obstructedCurb);
     if(parked===lane||parked.at(-1).s>S.remain*2+1300)return false;
     S.progBase=tourProgress();S.route=parked;S.parkingReady=true;S.checkedBay=false;
-    S.s=S._si=S.latCur=S.prevLanes=0;S.lane=null;S.bypass=null;S._eta=null;
+    S.s=S._si=S.latCur=S.prevLanes=0;S.lane=null;S.waitOrigin=null;S.bypass=null;S._eta=null;
     S.tripLen=S.remain=parked.at(-1).s;
     note('Taking a detour around a blocked road.');return true;
   }
@@ -2376,16 +2413,26 @@ function icRealLeft(x, z, t) {
       /* live-traffic speed target refreshed twice a second, not every frame */
       if (!S._cm || (S._cmT -= dt) <= 0 || S._cm.ff !== o.ff || S._cm.cr !== S.cruise) { S._cm = { v: cruiseMps(o.ff, o.x, o.z), ff: o.ff, cr: S.cruise }; S._cmT = 0.5; }
       const v0 = Math.min(S._cm.v, curveLimit(P, o.i),P[o.i].circle?6.6:P[o.i].parking?2.2:P[o.i].departure?3.5:Infinity);
-      let [gap, lv,obstruction] = leaderAhead(T, S.p.x, S.p.z, S.hd, 200);
-      const yieldGap=tourYieldGap(T,P,o.i,S.s);if(yieldGap<gap){gap=yieldGap;lv=0;obstruction=null}
-      S.stalledFor=obstruction&&S.v<.35?(S.stalledFor||0)+dt:0;
+      let [gap, lv,obstruction,leader] = leaderAhead(T, S.p.x, S.p.z, S.hd, 200);
+      const yieldGap=tourYieldGap(T,P,o.i,S.s);if(yieldGap<gap){gap=yieldGap;lv=0;obstruction=null;leader=null}
+      // Track actual progress, even when the nearest car is merely the tail
+      // of a queue, its identity changes or the lane-change attempt stalls.
+      if((!leader&&!obstruction)||gap>24||S.waitOrigin==null||Math.abs(S.s-S.waitOrigin)>1.5){
+        S.waitOrigin=S.s;S.stalledFor=0;S.nextRecovery=15;
+      }else S.stalledFor+=dt;
+      if(leader&&S.stalledFor>=S.nextRecovery&&!P[o.i].parking&&!P[o.i].circle){
+        S.nextRecovery=S.stalledFor+3;
+        if(T?.recoverQueue?.(leader)){
+          S.bypass=null;S._lcT=0;
+        }
+      }
       if(obstruction&&(o.ln===1||S.stalledFor>18)&&gap<125&&!P[o.i].departure&&!P[o.i].parking&&detour(T,obstruction))return;
       const barrier=gap; const moto = !!(S.obj && S.obj.userData.moto); let vCap = 1e9;
       if (moto) { const f = motoFilter(T, P, o, gap, lv); if (f) { gap = f[0]; lv = f[1]; vCap = Math.min(22, f[2] + 4.5); } } else S.filter = false;
       if(obstruction?.tail&&S.bypass?.block.tail===obstruction.tail)S.bypass.block=obstruction;
-      if(obstruction&&S.bypass&&gap>.6&&S.bypass.block===obstruction){
+      if(obstruction&&S.bypass&&gap>.35&&S.bypass.block===obstruction){
         // Close part of the usual 3 m standstill buffer while steering out.
-        vCap=Math.min(vCap,1.1);gap+=2.45;
+        vCap=Math.min(vCap,1.1);gap+=2.85;
       }
       // IDM holds 3 m behind a virtual obstacle. Put it beyond the parking target.
       const stopGap=houstonTour()&&!S.icDrive?-3:2; if (end - S.s - stopGap < gap) { gap = Math.max(0.1, end - S.s - stopGap); lv = 0; }

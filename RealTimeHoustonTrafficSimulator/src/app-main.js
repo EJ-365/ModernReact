@@ -1,3 +1,4 @@
+import {createMidway,midway} from './render/aquarium.js';
 import {pineClusters} from './render/pine.js';
 import {mergeGeometries as mergePineParts} from 'three/addons/utils/BufferGeometryUtils.js';
 import {flightTraffic} from './core/flight-traffic.js';
@@ -6944,6 +6945,15 @@ window.FERRIS=(function(){
 })();
 
 /* Downtown Aquarium — Landry’s complex on Buffalo Bayou (410 Bagby) */
+const aquariumRides=HTS_CITY_ID==='houston'&&WS!==1?createMidway(geoToWorld):null;
+if(aquariumRides){
+  gDetail.add(aquariumRides.root);
+  for(const [n,lat,lng] of midway){
+    const {x,z}=geoToWorld(lat,lng);
+    const [w,h,d]=n.startsWith('Diving')?[29,31,8]:n.startsWith('Lighthouse')?[6,25,6]:[12,8,12];
+    registerLandmarkHit(x,h/2,z,w,h,d,{n,d:'Downtown Aquarium · 410 Bagby Street'},{n,x,z,addr:'Downtown Aquarium · 410 Bagby Street'});
+  }
+}
 (function buildDowntownAquarium(){
   /* metre-scale Houston draws the real OSM aquarium; this legacy box sat on Bagby St at the old scale */
   if(HTS_HAS_PACK||WS!==1)return;
@@ -7293,10 +7303,10 @@ window.updateRail=function(dt){
 })();
 /* ---------------- vehicles ---------------- */
 const VEH_TYPES=[
- {id:'car',   w:2.3,h:1.42,len:4.8, wr:0.42, ffk:1.0,  p:0.285},
+ {id:'car',   w:2.3,h:1.42,len:4.8, wr:0.42, ffk:1.0,  p:0.257},
  {id:'sport', w:2.35,h:1.2,len:4.6, wr:0.43, ffk:1.08, p:0.03},  /* low sports coupes */
  {id:'suv',   w:2.5,h:1.85,len:5.2, wr:0.48, ffk:1.0,  p:0.17},
- {id:'pickup',w:2.5,h:1.95,len:5.9, wr:0.50, ffk:1.0,  p:0.176},  /* it's Texas */
+ {id:'pickup',w:2.5,h:1.95,len:5.9, wr:0.50, ffk:1.0,  p:0.164},  /* it's Texas */
  {id:'van',   w:2.4,h:2.15,len:5.4, wr:0.46, ffk:0.96, p:0.05},
  {id:'taxi',  w:2.3,h:1.45,len:4.9, wr:0.42, ffk:1.02, p:0.04},
  {id:'semi',  w:2.7,h:3.9, len:18,  wr:0.55, ffk:0.88, p:0.06, axf:0.42, axr:0.30},
@@ -7309,6 +7319,9 @@ const VEH_TYPES=[
  {id:'ev',    w:2.3,h:1.44,len:4.7, wr:0.42, ffk:1.02, p:0.05},  /* Model 3 / Ioniq 6 fastbacks */
  {id:'hatch', w:2.25,h:1.46,len:4.3, wr:0.40, ffk:1.0,  p:0.03},  /* Golf / Civic hatch */
  {id:'muscle',w:2.35,h:1.36,len:4.8, wr:0.44, ffk:1.06, p:0.015}, /* Mustang / Camaro */
+ {id:'challenger',w:2.35,h:1.43,len:5.02,wr:.42,ffk:1,p:.012},
+ {id:'charger',w:2.32,h:1.47,len:5.09,wr:.42,ffk:1,p:.016},
+ {id:'raptor',w:2.55,h:2,len:5.89,wr:.51,ffk:1,p:.012},
  {id:'cyber', w:2.5,h:1.9, len:5.7, wr:0.50, ffk:1.0,  p:0.015}, /* Cybertruck */
  {id:'lrt',   w:2.65,h:3.7,len:29,  wr:0.45, ffk:0.8,  p:0, axf:0.4, axr:0.4}, /* METRORail Siemens S70 — only on its own streets (mkCar2) */
 ];
@@ -7462,7 +7475,7 @@ function makeVehicle(road,s,speedMph){
     aggr:0.85+rand()*0.32, /* individual driving style */
     _laneI:0,_lcCd:0,
     hl:pickHeadlight(t),drl:rand()<0.3, /* ~30% run daytime running lights */
-    col:t.id==='bus'?0xeff1eb:t.id==='taxi'?TAXI_YELLOW:t.id==='sport'?SPORT_COLS[Math.floor(rand()*SPORT_COLS.length)]:VEH_COLORS[Math.floor(rand()*VEH_COLORS.length)]};
+    col:t.id==='cyber'?0xb4b9bc:t.id==='raptor'?0x68727d:t.id==='bus'?0xeff1eb:t.id==='taxi'?TAXI_YELLOW:t.id==='sport'?SPORT_COLS[Math.floor(rand()*SPORT_COLS.length)]:VEH_COLORS[Math.floor(rand()*VEH_COLORS.length)]};
   if(t.id==='bus')v.metro='METRO local · simulated';
   if(t.id==='semi')v.tcol=TRAILER_COLS[Math.floor(rand()*TRAILER_COLS.length)];
   if(t.id==='bike'||t.id==='scooter'||t.id==='moto')v.aggr=1.05+rand()*0.25;
@@ -7505,7 +7518,7 @@ function mkCar2(h,c,li){
   if(/^(primary|secondary|tertiary)$/.test(h)&&rand()<(route ? .065 : .018))t=BUS_T; /* METRO local buses on arterials */
   const v={type:t,len:t.len*VS,aggr:t.id==='bike'?0.4+rand()*0.12:t.id==='scooter'?0.6+rand()*0.1:0.88+rand()*0.24,brake:false,v:0,
     hl:pickHeadlight(t),drl:rand()<0.3, /* ~30% run daytime running lights */
-    col:t.id==='bus'?0xeff1eb:t.id==='taxi'?TAXI_YELLOW:t.id==='sport'?SPORT_COLS[Math.floor(rand()*SPORT_COLS.length)]:VEH_COLORS[Math.floor(rand()*VEH_COLORS.length)]};
+    col:t.id==='cyber'?0xb4b9bc:t.id==='raptor'?0x68727d:t.id==='bus'?0xeff1eb:t.id==='taxi'?TAXI_YELLOW:t.id==='sport'?SPORT_COLS[Math.floor(rand()*SPORT_COLS.length)]:VEH_COLORS[Math.floor(rand()*VEH_COLORS.length)]};
   if(schoolActive&&li===0&&eligibleRoad(h)&&!c.link&&c.L>32&&t.id!=='bus'&&rand()<(slow ? .028 : .014)){
     v.type=BUS_T;v.len=BUS_T.len*VS;v.school=true;v.col=0xffb30c;v.aggr=.83;v.drl=true;
     v.metro='School bus · simulated';
@@ -9464,7 +9477,7 @@ addEventListener('pointerup',e=>{
   if(ptStart&&Math.hypot(e.clientX-ptStart.x,e.clientY-ptStart.y)<6&&e.button===0)tryPickVehicle(e);
   drag=null;ptStart=null;});
 const _ray=new THREE.Raycaster(),_ndc=new THREE.Vector2();
-const TYPE_NAMES={lrt:'METRORail train',sport:'Sports car',ev:'EV',hatch:'Hatchback',muscle:'Muscle car',cyber:'Electric truck',car:'Car',suv:'SUV',pickup:'Pickup',van:'Van',taxi:'Taxi',semi:'18-wheeler',box:'Box truck',bus:'Metro bus',moto:'Motorcycle',scooter:'Scooter',bike:'Bicycle'};
+const TYPE_NAMES={lrt:'METRORail train',sport:'Sports car',ev:'EV',hatch:'Hatchback',muscle:'Muscle car',cyber:'Tesla Cybertruck',charger:'Dodge Charger',challenger:'Dodge Challenger',raptor:'Ford F-22 Raptor',car:'Car',suv:'SUV',pickup:'Pickup',van:'Van',taxi:'Taxi',semi:'18-wheeler',box:'Box truck',bus:'Metro bus',moto:'Motorcycle',scooter:'Scooter',bike:'Bicycle'};
 function allPlaneMeshes(){
   const meshes=[];
   if(window.FLIGHTS)for(const f of FLIGHTS)if(f&&f.m)meshes.push(f.m);
@@ -10469,6 +10482,10 @@ async function refreshLiveTraffic(){
           report.replaceChildren(fragment);report.parentElement.hidden=false;
           window.LIVE_TRAFFIC.reportAt=reading;
         }
+        // Replace the snapshot only after receiving a dated, usable report.
+        const lt=window.LIVE_TRAFFIC;
+        for(const [key,row] of lt.flows)if(row.src==='transtar')lt.flows.delete(key);
+        for(const [key,row] of lt.corridorTimes)if(row.src==='transtar')lt.corridorTimes.delete(key);
         const n=applyTranStarTravelTimes(valid);
         if(typeof indexTranStarCorridorTimes==='function')indexTranStarCorridorTimes(valid);
         if(n>0){flowGot+=n;usedTranStar=true;}
@@ -11595,14 +11612,14 @@ function indexTranStarCorridorTimes(items){
         if(!re.test(title))continue;
         const mins=parseTravelMinutes(it.desc);
         if(!(mins>0))continue;
-        if(!best||mins<best.mins)best={mins,title};
+        if(!best||mins<best.mins)best={mins,title,pub:it.pub};
       }
       if(!best)continue;
       const okMins=saneCorridorMinutes(c,applyCorridorPad(c,best.mins),true);
       if(okMins==null)continue;
       const sign=corridorTravelSign(c,outbound);
       window.LIVE_TRAFFIC.corridorTimes.set(corridorPanelKey(c,sign),{
-        mins:okMins,at:Date.now(),src:'transtar',title:best.title.trim(),
+        mins:okMins,at:Date.parse(best.pub)||Date.now(),src:'transtar',title:best.title.trim(),
         rawMins:best.mins,pad:c.tsPadMin||0
       });
     }
@@ -11619,7 +11636,7 @@ function indexTranStarCorridorTimes(items){
     const key=corridorPanelKey(corr,sign);
     if(window.LIVE_TRAFFIC.corridorTimes.has(key))continue;
     window.LIVE_TRAFFIC.corridorTimes.set(key,{
-      mins:okMins,at:Date.now(),src:'transtar',title:title.trim()
+      mins:okMins,at:Date.parse(it.pub)||Date.now(),src:'transtar',title:title.trim()
     });
   }
 }
@@ -13227,8 +13244,8 @@ function tryMerge(dir,li,lane,i,v){
 }
 /* every car, SUV, pickup, van, taxi, sports car, bus, box truck and 18-wheeler is drawn with its detailed model
    (instanced per type and material); motorbikes/bikes keep their own instanced shapes */
-const LOD_STYLE={moto:'motorcycle',scooter:'motorcycle',car:'sedan',taxi:'sedan',sport:'sport',suv:'suv',pickup:'pickup',van:'van',bus:'h_bus',box:'h_box',semi:'h_semi',ev:'ev',hatch:'hatch',muscle:'muscle',cyber:'cyber'};
-const LOD_LEN={patrolCar:4.7,patrolSUV:4.8,motorcycle:2.2,sedan:4.7,suv:4.8,pickup:5.5,van:5.1,sport:4.5,ev:4.67,hatch:4.15,muscle:4.78,cyber:5.7};
+const LOD_STYLE={moto:'motorcycle',scooter:'motorcycle',car:'sedan',taxi:'sedan',sport:'sport',suv:'suv',pickup:'pickup',van:'van',bus:'h_bus',box:'h_box',semi:'h_semi',ev:'ev',hatch:'hatch',muscle:'muscle',cyber:'cyber',charger:'charger',challenger:'challenger',raptor:'raptor'};
+const LOD_LEN={patrolCar:4.7,patrolSUV:4.8,motorcycle:2.2,sedan:4.7,suv:4.8,pickup:5.5,van:5.1,sport:4.5,ev:4.67,hatch:4.15,muscle:4.78,cyber:5.7,charger:5.09,challenger:5.02,raptor:5.89};
 const _lodZero=new THREE.Matrix4().makeScale(0,0,0),_lodM=new THREE.Matrix4(),_lodQ=new THREE.Quaternion(),_lodP=new THREE.Vector3(),_lodS=new THREE.Vector3(),_lodY=new THREE.Vector3(0,1,0);
 const DT=(function(){const p={h_school:.024};for(const t of VEH_TYPES){const st=LOD_STYLE[t.id];if(st)p[st]=(p[st]||0)+t.p;}
   const defs={patrolCar:{cap:96,build:()=>makeTourCar(0xffffff,'sedan',false,null,true)},patrolSUV:{cap:96,build:()=>makeTourCar(0xffffff,'suv',false,null,true)}};for(const st in p)defs[st]={cap:Math.min(MAX_INST,Math.ceil(MAX_INST*p[st]*2.2)+48),
@@ -13620,8 +13637,12 @@ function moveVehicles(dt,nightF){
     const peekFlight=HTS_PEEK&&window._htsPeek&&_htsPeek.mode==='flight';
     /* Plane cruise / peek flight: skip ground traffic — big FPS win */
     const needCars=!planeHi&&!peekFlight&&(vehFade>0.01||tourOn||!!follow||!!followPlane);
-    const centerX=flight?.x??cam.target.x,centerZ=flight?.z??cam.target.z;
+    const player=tourOn&&HTS_TOUR.state.kind==='car'?HTS_TOUR.state.p:null;
+    const centerX=player?.x??flight?.x??cam.target.x,centerZ=player?.z??flight?.z??cam.target.z;
     if(!planeHi&&!peekFlight&&(needCars||mapT<0.9))T2.tick(dt,centerX,centerZ,flight?Math.min(1200,flight.radius*.6):cam.radius);
+    // Traffic transforms are also the tour's collision probes. Keep them
+    // current when a camera transition suppresses drawing the vehicle layer.
+    if(player&&needCars&&vehFade<=.01)T2.forEach(()=>{},dt,{cx:centerX,cz:centerZ,r2:300*300});
     if(needCars&&vehFade>0.01){
       /* Wider draw cull so suburb streets under the camera still show cars */
       /* when more cars are in range than instances, shrink the ring so the ones nearest the view are drawn (not arbitrary far ones) */
@@ -13743,7 +13764,7 @@ function envUpdate(dt,h){
   sunGlare.position.copy(sp);
   /* glare only when you actually look toward the sun — it used to wash over the map from above */
   {const _vd=camera.getWorldDirection(_glV||( _glV=new THREE.Vector3())),_sd=_glS||(_glS=new THREE.Vector3());_sd.copy(sp).sub(camera.position).normalize();
-   sunGlare.material.opacity=sunDisc.material.opacity*(window.HTS_TOUR?.active&&window.HTS_TOUR.state.kind==='plane' ? .006 : .026)*clamp((_vd.dot(_sd)-0.76)/0.22,0,1);}
+   sunGlare.material.opacity=sunDisc.material.opacity*(window.HTS_TOUR?.active&&window.HTS_TOUR.state.kind==='plane' ? .002 : .009)*clamp((_vd.dot(_sd)-0.76)/0.22,0,1);}
   keyCol(SUN_COL,h,_sc);sun.color.copy(_sc);
   /* Clear day ≈ full sun; partly cloudy softens; overcast/rain nearly diffuse-only */
   sun.intensity=1.58*keyNum(SUN_INT,h)*lerp(1,0.16,cl)*lerp(1,0.7,rainF);
@@ -14998,6 +15019,7 @@ function frame(now){
     FERRIS.rotation.z+=dt*0.25;
     for(let ci=0;ci<8;ci++){const cab=FERRIS.userData['cab'+ci];if(cab)cab.rotation.z=-FERRIS.rotation.z;}
   }
+  if(aquariumRides&&!inOSM&&mapT<.98)aquariumRides.update(now*.001,nightF,camera.position);
   if(window.AQUARIUM_WHEEL)AQUARIUM_WHEEL.rotation.z+=dt*0.35;
   /* chase cam — flexible: scroll to zoom above/beside the aircraft */
   if(followPlane){
@@ -15208,7 +15230,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
   const t0=performance.now();
   setTimeout(()=>{
     loadOsmCity({
-      cityId,geoToWorld,parent:gDetail,customVenues:mappedVenues,
+      cityId,geoToWorld,parent:gDetail,customVenues:mappedVenues,customMidway:!!aquariumRides,
       hScale:OSM_H_SCALE,unitsPerMetre:UNITS_PER_MILE/1609.34,
       aniso:Math.min(HTS_PEEK||_isWin?4:8,MAXAN),
       /* + the only 2 Houston OSM footprints (of 10,241) that sit on a real street at ground level:
@@ -15350,7 +15372,8 @@ const signs=createHoustonSigns({parent:scene});
            }
          },true);}).catch((e)=>console.warn('[HTS] my house',e&&e.message));}
         /* city water towers (OSM man_made=water_tower), each city in its own paint and lettering */
-        import('./render/poi-icons.js').then(async(m)=>{const L=await m.loadPois('data/houston/pois.json',(la,ln)=>geoToWorld(la,ln));const lay=m.createPoiIcons({dom:renderer.domElement,getCamera:()=>window.HTS_WORLD_ACTIVE||(window.HTS_TOUR&&window.HTS_TOUR.active)?null:camera,getView:()=>({x:cam.target.x,z:cam.target.z,r:Math.max(cam.radius,camera.position.y)}),onPick:(p,cx,cy)=>openPoiCard({n:p.n,addr:m.POI_CAT[p.c][2]+' · '+p.lat.toFixed(5)+', '+p.lng.toFixed(5),x:p.x,z:p.z},cx,cy)});lay.setData(L);window.HTS_POIS=lay;}).catch((e)=>console.warn('[HTS] attractions',e&&e.message));
+        import('./render/poi-icons.js').then(async(m)=>{const L=await m.loadPois('data/houston/pois.json',(la,ln)=>geoToWorld(la,ln));if(aquariumRides){const [n,lat,lng]=midway[0];L.push({...geoToWorld(lat,lng),lat,lng,c:'sight',n,w:3})}
+        const lay=m.createPoiIcons({dom:renderer.domElement,getCamera:()=>window.HTS_WORLD_ACTIVE||(window.HTS_TOUR&&window.HTS_TOUR.active)?null:camera,getView:()=>({x:cam.target.x,z:cam.target.z,r:Math.max(cam.radius,camera.position.y)}),onPick:(p,cx,cy)=>openPoiCard({n:p.n,addr:m.POI_CAT[p.c][2]+' · '+p.lat.toFixed(5)+', '+p.lng.toFixed(5),x:p.x,z:p.z},cx,cy)});lay.setData(L);window.HTS_POIS=lay;}).catch((e)=>console.warn('[HTS] attractions',e&&e.message));
         import('./render/houston-water-towers.js').then((m)=>{window.HTS_WTOWERS=m.createWaterTowers({parent:scene,geoToWorld,url:'data/houston/water-towers.json'});}).catch((e)=>console.warn('[HTS] water towers',e&&e.message));
         import('./render/distribution.js').then(m=>{window.HTS_DISTRIBUTION=m.distribution(scene,hr,sl.onPave)}).catch(e=>console.warn('[HTS] poles',e));
         import('./render/utility-towers.js').then(m=>{window.HTS_UTILITIES=m.utilityTowers(scene)}).catch(e=>console.warn('[HTS] utilities',e));

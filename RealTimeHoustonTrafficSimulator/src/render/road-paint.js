@@ -17,6 +17,8 @@ export function roadPaint(r){
   // 0 quiet lane, 1 neighborhood collector, 2 arterial, 3 highway, 4 ramp.
   let kind=major?(r.h.endsWith('_link')?4:3):local?(feeder||one||count>1?1:0):2;
   if(r.h==='living_street'||(!one&&width<5.4))kind=0;
+  // Only explicitly tagged, dedicated single-lane HOV roadways.
+  if(kind===3&&one&&count===1&&/\bHOV\b/i.test((r.n||'')+' '+(r.r||'')))kind=3.25;
   return [width/2,one?count:-count,kind];
 }
 
@@ -61,11 +63,16 @@ export function applyRoadPaint(mat){
         diffuseColor.rgb*=1.-(1.-smoothstep(.15,.55,aaX))*(wear*.084+shoulder*.16);
       }
       float paintWhite=0.,paintYellow=0.;
+      if(kind>3.2&&kind<3.3&&aaZ<1.2){
+        float station=abs(mod(along,122.)-61.);
+        float diamond=(abs(across)+station*.285-.77)*.962;
+        paintWhite=htsPaint(diamond,.17,aaX+.285*aaZ)*(1.-smoothstep(.28,1.2,aaZ));
+      }
       if(kind>.5){
         float stripe=kind>4.5?.13:(kind>2.5?.17:.14);
         
         if(kind>1.5){
-          paintWhite=htsPaint(across-offsetM,stripe,aaX);
+          paintWhite=max(paintWhite,htsPaint(across-offsetM,stripe,aaX));
           float leftEdge=htsPaint(across+offsetM,stripe,aaX);
           if(oneDir)paintYellow=leftEdge;
           else paintWhite=max(paintWhite,leftEdge);
@@ -77,15 +84,15 @@ export function applyRoadPaint(mat){
           float j=clamp(floor(lateral/spacing+.5),1.,lanes-1.);
           float period=kind>4.5?4.0:(kind>3.5?6.1:12.2);
           float dash=abs(fract(along/period+.375)-.5)*period;
-          float blur=clamp(aaZ*.5,.015,period*.11);
+          float blur=clamp(aaZ*.55,.015,period*.22);
           float mask=1.-smoothstep(period*.125-blur,period*.125+blur,dash);
           float laneD=lateral-j*spacing;
-          paintWhite=max(paintWhite,htsPaint(laneD,stripe,aaX)*mix(mask,.25,smoothstep(1.,6.,aaZ)));
+          paintWhite=max(paintWhite,htsPaint(laneD,stripe,aaX)*mix(mask,.25,smoothstep(.08*period,.46*period,aaZ)));
           if(kind<4.5 && max(aaX,aaZ)<.24){
             float stud=htsPaint(laneD,.13,aaX)*htsPaint(dash-period*.5,.23,aaZ);
             stud*=1.-smoothstep(.08,.24,max(aaX,aaZ));
             paintWhite=max(paintWhite,stud);
-            totalEmissiveRadiance+=vec3(.55,.53,.44)*stud*roadNight;
+            totalEmissiveRadiance+=vec3(.28,.27,.23)*stud*roadNight;
           }
         }
         if(kind>2.5 && kind<4.5){
@@ -101,7 +108,7 @@ export function applyRoadPaint(mat){
           diffuseColor.rgb*=1.-.21*htsPaint(joint,.042,aaZ);
         }
       }
-      float visibilityM=1.-smoothstep(.48,2.3,max(aaX,.22*aaZ));
+      float visibilityM=1.-smoothstep(.48,2.3,aaX);
       vec3 whiteInk=vec3(.85,.83,.76),yellowInk=vec3(.99,.60,.045);
       vec3 ink=mix(whiteInk,yellowInk,step(paintWhite,paintYellow));
       float lineMask=max(paintWhite,paintYellow)*visibilityM;

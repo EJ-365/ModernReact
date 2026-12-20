@@ -78,7 +78,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     assigned=assignBlocks(points,blockRoads);
     for(const [c,list] of assigned)c.obstacles=list;
   }
-  const stats = { carriageways: 0, active: 0, cars: 0, spawned: 0, removed: 0, waits: 0, laneChanges: 0, keepRight: 0 };
+  const stats = { carriageways: 0, active: 0, cars: 0, spawned: 0, removed: 0, waits: 0, laneChanges: 0, keepRight: 0, recovered:0, retiredEnds:0, clearedLocks:0 };
   const sig = { grid: new Map(), n: 0 };
   const C = [], byFrom = new Map(), byTo = new Map(), grid = new Map(), tagged = new Map();
   const push = (m, key, c) => { let l = m.get(key); if (!l) m.set(key, (l = [])); l.push(c); };
@@ -294,7 +294,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
   }
   function drop(c) {
     for (const lane of c.lanes || []) { cnt(c, -lane.length); stats.removed += lane.length; }
-    c.lanes = null; c.active = false; active.delete(c);revision++;
+    c.openEnd=false; c.lanes = null; c.active = false; active.delete(c);revision++;
   }
   function bboxDist(c, x, z) {
     const dx = Math.max(c.x0 - x, 0, x - c.x1), dz = Math.max(c.z0 - z, 0, z - c.z1);
@@ -326,6 +326,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     for (const c of cand) seed(c);
     for (const c of active) c.feed = !c.prev.some((p) => p.active);
     for (const c of active) {
+      if(c.openEnd&&c.next.some(o=>o.c.active))c.openEnd=false;
       c.drive = c.street && !c.feed;
       const end=c.sign>0?2*(c.f.n-1):0;
       c.localEnd=Math.hypot(c.f.pts[end]-mx,c.f.pts[end+1]-mz)<nearR;
@@ -568,7 +569,10 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
       car.c=nx;car.u=u;car.li=0;car.si=0;car.sk=0;car.lat=laneOff(nx,0);
       car.nx=pickNext(nx,0,car);target.splice(pos,0,car);return;
     }
-    if (!nx || !nx.active || !nx.lanes) { lane.pop(); cnt(c, -1); stats.removed++; return; }
+    if (!nx || !nx.active || !nx.lanes) {
+      if(c.localEnd&&c.openEnd&&!car.rail){retire(car,'retiredEnds');return}
+      lane.pop();cnt(c,-1);stats.removed++;return;
+    }
     const over = car.u - c.L, pref = receivingLane(car,nx);
     for (const li of [pref, pref + 1, pref - 1]) {
       if(li!==pref&&(nx.obstacles&&blockGap(nx,li,0,car.len)<25||!mergeClear(c,car,li,true)))continue;
@@ -594,6 +598,69 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     if (dx * dx + dz * dz > 3600) return 1e4;
     const fwd = dx * car._fx + dz * car._fz, lat = Math.abs(dx * car._fz - dz * car._fx);
     return fwd > 0 && lat < 2.4 * kv ? Math.max(0.1, fwd - car.len * 0.5 - 2.6 * kv) : 1e4;
+  }
+  // A missing successor used to hold a car forever with the whole queue behind it.
+  // Wait for streaming first. A road with no valid continuation then acts as
+  // a traffic sink, just like an edge of the active map. Never move the player.
+  function retire(car,reason){
+    const c=car.c,lane=c.lanes?.[car.li],i=lane?.indexOf(car)??-1;
+    if(i<0||car.rail)return false;
+    lane.splice(i,1);car._dead=true;cnt(c,-1);
+    stats.removed++;stats.recovered++;stats[reason]++;stats.cars=total;
+    return true;
+  }
+  function protectedWait(car){
+    const c=car.c;
+    if(car.rail||car.entry||car.mergeFor||car.joinHold||c.circle||car.nx?.circle)return true;
+    if(c.obstacles&&blockGap(c,car.li,car.u,car.len)<40)return true;
+    if(c.stops?.some(st=>st.u>=car.u-car.len/2&&st.u-car.u<38))return true;
+    return false;
+  }
+
+  // Follow the actual dependency across road pieces. Only clear an immobile
+  // simulation vehicle at a broken link or in a circular wait. A moving queue,
+  // a legitimate control, a real closure or the tour car terminates the search.
+  function recoverQueue(first){
+    const seen=new Set();
+    let car=first;
+    while(car&&seen.size<256){
+      const c=car.c;
+      if(!c?.active||car._dead||car.v>.35||!(car.stopTime>=12)||protectedWait(car))return false;
+      if(seen.has(car))return retire(car,'clearedLocks');
+      seen.add(car);
+      const lane=c.lanes?.[car.li],i=lane?.indexOf(car)??-1;
+      if(i<0||egoGap(car)<12)return false;
+      let next=lane[i+1];
+      // A distant car on the same long segment cannot be holding this one.
+      if(next&&next.u-car.u>(car.len+next.len)*.5+25)next=null;
+      if(!next&&c.L-car.u<Math.max(50,c.hw+car.len+10)&&car.nx?.active){
+        const to=car.nx;
+        next=to.lanes?.[receivingLane(car,to)]?.[0];
+        if(next&&next.u>Math.max(30,car.len+c.hw+next.len))next=null;
+      }
+      if(!next){
+        if(car.approach||car.stopTime<24)return false;
+        // No physical leader or road control explains this stopped vehicle.
+        return retire(car,'clearedLocks');
+      }
+      car=next;
+    }
+    return false;
+  }
+  // Give a waiting side road a usable gap without forcing a through
+  // driver to brake hard. A permit expires even if the join disappears.
+  function requestGap(car,join){
+    if(!join||car.stopTime<9||car.approach||join.road.circle||simT<(car.askAgain||0))return;
+    car.askAgain=simT+2;
+    const lane=join.road.lanes[0];
+    for(let i=lane.length-1;i>=0;i--){
+      const other=lane[i];
+      const space=join.u-other.u-(other.len+car.len)/2;
+      if(space<10+other.v*other.v/5)continue;
+      if(space>160||other.approach||other.joinHold)return;
+      other.joinHold={from:car,road:join.road,u:join.u,until:simT+7};
+      return;
+    }
   }
   function simulate(dt) {
     const hd=HOU();
@@ -627,6 +694,14 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
             }
           }
           let [gap, lv] = leaderAhead(car, lane, i);
+          const hold=car.joinHold;
+          if(hold){
+            if(hold.until<simT||hold.from._dead||hold.from.entry?.road!==c||li!==0)car.joinHold=null;
+            else{
+              const distance=hold.u-car.u-(car.len+hold.from.len)/2-5;
+              if(distance>0&&distance<gap){gap=distance;lv=0;car.approach=true}
+            }
+          }
           const yielding=car.mergeFor;
           if(yielding){
             if(simT>=car.mergeUntil||yielding.c!==c||yielding.li===li||yielding.u<car.u||yielding.v>2)car.mergeFor=null;
@@ -659,9 +734,26 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
             car.nextBypass=simT+.55;
             if(tryLaneChange(c,lane,i,car,gap,lv,true))continue;
           }
+          if(lead&&c.localEnd&&!car.nx?.active&&!car.entry&&!car.rail&&
+             c.L-car.u<car.len+Math.max(4,c.hw)+6&&!car.approach&&
+             obstacle>35&&egoGap(car)>14&&car.v<.35){
+            car.noExitSince??=simT;
+            if(simT-car.noExitSince>=12){
+              // A newly loaded legal exit always wins over retiring the car.
+              const exit=pickNext(c,li,car,true);
+              if(exit){car.nx=exit;car.noExitSince=null}
+              else if(!interiorExit(c,!!car.school)){
+                // Release the backlog at the actual end of the rendered road.
+                // Successors loaded later still take priority over this fallback.
+                if(!car.school&&!c.circle&&!c.next.some(o=>o.c.active))c.openEnd=true;
+                else {retire(car,'retiredEnds');continue;}
+              }
+            }
+          }else car.noExitSince=null;
           if(lead && c.localEnd && !car.nx?.active){
             const join=car.entry;
-            if(!join||insertion(join.road.lanes[0],join.u,car)<0){
+            if(join?insertion(join.road.lanes[0],join.u,car)<0:!c.openEnd){
+              if(join)requestGap(car,join);
               // Stop the front bumper before the cross street, including long buses.
               const setback=car.len*.5+(join?.road.hw??Math.max(4,c.hw))+1;
               gap=Math.min(gap,Math.max(0,c.L-car.u-setback));lv=0;
@@ -714,7 +806,9 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
           c.acc -= 1;
           const li = (rand() * c.nl) | 0, lane = c.lanes[li], first = lane[0];
           if(c.localEnd&&!c.next.some(o=>o.c.active)&&!interiorExit(c)&&
-             lane.length>=(c.street?1:Math.max(1,Math.ceil(c.L/24))))continue;
+             (c.openEnd&&!c.stops?.length||lane.length>=(c.street?1:Math.max(1,Math.ceil(c.L/24)))))continue;
+          // Suppress additional inflow into a standing queue until it moves.
+          if(first&&first.stopTime>4)continue;
           if (!first || first.u > Math.max(first.len + IDM.s0 + 4, c.sp * 0.5)) {
             const fresh=makeCar(c,li,0,c.v0*.9);
             if(first && first.u<(first.len+fresh.len)/2+IDM.s0){cnt(c,-1);stats.spawned--;}
@@ -771,6 +865,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     car._sc = 1;
   }
 
+  let nextSweep=0;
   function tick(dt, camX, camZ, camR) {
     while(seen<stopSigns.length){
       const st=stopSigns[seen++], key=nodeKey(st.x,st.z);
@@ -782,6 +877,15 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     const stepMs = total > 1800 ? 0.07 : 0.055;
     const n = Math.max(1, Math.ceil(dt / stepMs)), h = dt / n;
     for (let j = 0; j < n; j++) { simT+=h; simulate(h); }
+    // Only inspect long-stationary lane heads, outside the iteration over
+    // moving vehicles. A single release is enough to break a dependency cycle.
+    if(simT>=nextSweep){
+      nextSweep=simT+2;
+      sweep:for(const c of active)for(const lane of c.lanes){
+        const head=lane.at(-1);
+        if(head?.stopTime>42&&recoverQueue(head))break sweep;
+      }
+    }
     stats.cars = total;
   }
   function forEach(cb, dt = 0.016, opts) {
@@ -807,13 +911,15 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     }
   }
   /* what the simulated cars are actually doing near (x,z): speed as a share of free-flow */
-  function speedNear(x, z, r) {
+  function speedNear(x, z, r, heading, height) {
+    const fx=Math.sin(heading),fz=Math.cos(heading);
     let n = 0, sum = 0;
     const r2 = r * r;
     for (const c of probesInRange(x,z,r)) {
       const ff = c.ff * MPH;
       for (const lane of c.lanes) for (const car of lane) {
         if (car._px == null) continue;
+        if(heading!=null&&(car._fx*fx+car._fz*fz<.8||Math.abs(car._py-height)>3))continue;
         const dx = car._px - x, dz = car._pz - z;
         if (dx * dx + dz * dz > r2) continue;
         n++; sum += Math.min(1.2, car.v / ff);
@@ -845,5 +951,5 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     }
   }
   addWays(net);
-  return { setBlocks, removeSchoolBuses, tick, nearby, forEach, stats, carriageways: C, active, speedNear, addTile, removeTile, setSignals, signalsNear, canLeaveStop, setEgo };
+  return { recoverQueue, setBlocks, removeSchoolBuses, tick, nearby, forEach, stats, carriageways: C, active, speedNear, addTile, removeTile, setSignals, signalsNear, canLeaveStop, setEgo };
 }

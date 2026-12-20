@@ -67,14 +67,14 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
         gl_Position=projectionMatrix*eye;
         float d=max(1.,-eye.z);
         gl_PointSize=clamp(2300./d+3.,2.,58.);
-        vLamp=lampColor*(1.-smoothstep(1200.,5300.,d));
+        vLamp=lampColor*(1.-smoothstep(650.,3300.,d));
       }`,
     fragmentShader:`
       uniform float intensity;
       varying vec3 vLamp;
       void main(){
         float r=length(gl_PointCoord*2.-1.);
-        float strength=(exp(-r*r*95.)*1.9+.22*exp(-r*r*8.)+.04*exp(-r*r*3.))*(1.-smoothstep(.78,1.,r));
+        float strength=(exp(-r*r*38.)*.79+.13*exp(-r*r*8.)+.018*exp(-r*r*3.))*(1.-smoothstep(.78,1.,r));
         gl_FragColor=vec4(vLamp,intensity*strength);
       }`
   });
@@ -217,7 +217,7 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
     const onNight = nightF > 0.12;
     headMat.color.copy(day).lerp(warm, onNight ? Math.min(1, nightF * 1.5) : 0);
     headMat.opacity = onNight ? (0.65 + nightF * 0.35) * zoomFade : 0.9;
-    halos.uniforms.intensity.value=nightF*(.66+.34*zoomFade);
+    halos.uniforms.intensity.value=nightF*(.42+.58*zoomFade);
     poolMat.opacity = onNight ? nightF * 0.23 * zoomFade : 0;
     const far = r > 4800;
     root.visible = !far;

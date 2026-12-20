@@ -109,7 +109,7 @@ export function indexTranStarCorridorTimes(items, deps) {
         if (!re.test(title)) continue;
         const mins = parseTravelMinutes(it.desc);
         if (!(mins > 0)) continue;
-        if (!best || mins < best.mins) best = { mins, title };
+        if (!best || mins < best.mins) best = { mins, title, pub: it.pub };
       }
       if (!best) continue;
       const okMins = sane(c, pad(c, best.mins), true);
@@ -117,7 +117,7 @@ export function indexTranStarCorridorTimes(items, deps) {
       const sign = travelSign(c, outbound);
       store.set(corridorPanelKey(c, sign), {
         mins: okMins,
-        at: Date.now(),
+        at: Date.parse(best.pub) || Date.now(),
         src: 'transtar',
         title: best.title.trim(),
         rawMins: best.mins,
@@ -144,7 +144,7 @@ export function indexTranStarCorridorTimes(items, deps) {
     if (store.has(key)) continue;
     store.set(key, {
       mins: okMins,
-      at: Date.now(),
+      at: Date.parse(it.pub) || Date.now(),
       src: 'transtar',
       title: title.trim(),
     });

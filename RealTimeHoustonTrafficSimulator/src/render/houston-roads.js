@@ -94,7 +94,7 @@ class Bucket {
 }
 
 /** Polyline with per-point height, tangent-normal frames and arc length. */
-function frame(pts, ys) {
+export function frame(pts, ys) {
   const n = pts.length / 2, nx = new Float32Array(n), nz = new Float32Array(n), m = new Float32Array(n), cum = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
@@ -167,7 +167,7 @@ export function solveHeights(roads) {
   return { H, ends };
 }
 
-function profile(r, e, H) {
+export function profile(r, e, H) {
   const ha = H ? H.get(e.a) || 0 : 0, hb = H ? H.get(e.b) || 0 : 0;
   if (!ha && !hb && !e.d) return null;
   const L0 = wayLen(r.p);

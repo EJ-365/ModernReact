@@ -301,6 +301,7 @@ export async function loadOsmCity(o) {
   for (let bi = 0; bi < list.length; bi++) {
     if (performance.now() - sliceT > 10) { await new Promise((res) => setTimeout(res, 0)); sliceT = performance.now(); }
     const [hM, mhM, col, roofCol, osmName, ringArr, holesArr] = list[bi];
+    if(houston&&o.customMidway&&['Diving Ball Farris Wheel','Diving Bell Ferris Wheel','Aquatic Carousel'].includes(osmName)){rej.skip++;continue;}
     if(o.customVenues && (osmName==="Daikin Park"||osmName==="Toyota Center")){rej.skip++;continue;}
     const complex=houston&&col==='#7792ad'&&Math.abs(ringArr[0]+2310)<65&&Math.abs(ringArr[1]+9150)<70;
     const williams=complex&&tiers.has(hM);

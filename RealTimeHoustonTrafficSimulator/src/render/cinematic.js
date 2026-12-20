@@ -51,15 +51,15 @@ const GradeShader = {
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, uSat);
       /* contrast in linear light around 18% grey, so highlights keep their HDR energy */
-      c = 0.18 * pow(c / 0.18 + 1e-5, vec3(uContrast));
+      c = 0.18 * pow(max(c,vec3(0.0)) / 0.18 + 1e-5, vec3(uContrast));
       /* split tone: cool shadows, warm highlights (film look) */
       float lw = l / (l + 0.35);
       c *= mix(uLift, uGain, lw);
       vec2 q = vUv - 0.5; q.x *= uRes.x / max(1.0, uRes.y);
       c *= 1.0 - uVig * smoothstep(0.45, 1.15, length(q));
       // Compress only bright highlights, keeping the hue of lamps and signs.
-      c /= 1.0 + uFlight * 0.28 * max(0.0, max(c.r,max(c.g,c.b))-0.65);
-      c *= 1.0 + (hash(vUv * uRes + uTime) - 0.5) * uGrain;
+      c /= 1.0 + mix(.115,.32,uFlight) * max(0.0, max(c.r,max(c.g,c.b))-.86);
+      c *= 1.0 + (hash(floor(vUv * uRes)) - 0.5) * uGrain;
       gl_FragColor = vec4(c, t.a);
     }`,
 };
@@ -297,13 +297,13 @@ export function createCinematic(opts) {
     if (bloomPass) {
       /* day: only the sun, glints and the brightest whites bloom. night: every lamp, window and headlight glows.
          rain at night: wider, softer halos like light through a wet windshield */
-      bloomPass.threshold = lerp(1.35, 0.72, n) - w * 0.1 * n;
-      bloomPass.strength = lerp(0.055, 0.19, n) + w * 0.085 * n + g * 0.04;
-      bloomPass.radius = lerp(0.35, 0.52, n) + w * 0.14;
+      bloomPass.threshold = lerp(1.65,1.04,n);
+      bloomPass.strength = lerp(.025,.095,n) + w*.016*n;
+      bloomPass.radius = lerp(.21,.31,n) + w*.04;
     }
     const flying=globalThis.HTS_TOUR?.active&&globalThis.HTS_TOUR.state?.kind==='plane';
     if(bloomPass){
-      bloomPass.enabled=!flying||n>.2;
+      bloomPass.enabled=n>.06;
       if(flying){bloomPass.threshold+=.32;bloomPass.strength*=.45;bloomPass.radius*=.65}
     }
     if (gradePass) {
@@ -312,7 +312,7 @@ export function createCinematic(opts) {
       u.uContrast.value = lerp(lerp(1.07, 1.1, n), 0.98, g * 0.8);
       u.uVig.value = lerp(0.12, 0.22, n); /* the HUD already has a soft CSS vignette */
       u.uFlight.value=flying?1:0;
-      u.uGrain.value = flying?0:lerp(0.018, 0.04, n);
+      u.uGrain.value = flying?0:lerp(.003,.006,n);
       const cool = Math.max(g * 0.6, w * 0.5);
       u.uLift.value.set(lerp(lerp(0.98, 0.9, n), 0.96, cool), lerp(1.0, 0.97, n), lerp(lerp(1.03, 1.1, n), 1.06, cool));
       u.uGain.value.set(lerp(lerp(1.04, 1.07, n), 0.99, cool), 1.0, lerp(lerp(0.95, 0.92, n), 1.02, cool));
@@ -428,8 +428,8 @@ export function createCinematic(opts) {
     if (!(useComposer && tierFor() >= 1)) { renderer.render(s, c); return; }
     const kind = (o && o.kind) || 'city';
     const bt = bloomPass.threshold, bs = bloomPass.strength, br = bloomPass.radius;
-    if (kind === 'globe') { bloomPass.threshold = 0.82; bloomPass.strength = 0.6; bloomPass.radius = 0.55; }
-    else { bloomPass.threshold = 1.15; bloomPass.strength = 0.38; bloomPass.radius = 0.45; }
+    if (kind === 'globe') { bloomPass.threshold = 1.15; bloomPass.strength = .19; bloomPass.radius = .32; }
+    else { bloomPass.threshold = 1.15; bloomPass.strength = .13; bloomPass.radius = 0.45; }
     try { runComposer(s, c, false); }
     finally {
       bloomPass.threshold = bt; bloomPass.strength = bs; bloomPass.radius = br;
