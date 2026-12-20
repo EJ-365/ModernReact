@@ -67,6 +67,7 @@ export function routeIndex(C) {
 /** Travel-time cost (seconds) for one carriageway — optional traffic / avoid penalties. */
 export function edgeCost(e, opts = {}) {
   if (opts.ban && opts.ban.has(e)) return 1e12;
+  if(opts.trafficAware&&e.obstacles?.length&&new Set(e.obstacles.map(b=>b.lane)).size>=e.nl)return 1e12;
   let mph = Math.max(8, e.ff || 35);
   const cong = Number.isFinite(e.cong) ? e.cong : 0;
   if (opts.trafficAware) {
@@ -74,6 +75,7 @@ export function edgeCost(e, opts = {}) {
     mph *= Math.max(0.12, 1 - 0.88 * cong);
     if (e.v0 > 0) mph = Math.min(mph, (e.v0 / MPH) * 1.05);
   }
+  if(opts.shared?.has(e))mph*=.68;
   if (opts.avoid && opts.avoid.has(e)) mph *= 0.07; /* route around jammed segments */
   return e.L / Math.max(2.5, mph * MPH);
 }
@@ -157,17 +159,18 @@ export function buildPath(seq, a, b) {
     if (k === 0) from = Math.max(0, idx.indexOf(a.i));
     if (k === seq.length - 1) to = Math.min(n-1,Math.max(from + 1, idx.indexOf(b.i)));
     for (let q = from; q <= to; q++) {
-      const i = idx[q];
+      const i = idx[q],scale=f.laneScale?.[i]??1;
       P.push({
-        x: f.pts[2 * i] + f.nx[i] * f.m[i] * off,
-        z: f.pts[2 * i + 1] + f.nz[i] * f.m[i] * off,
+        x: f.pts[2 * i] + f.nx[i] * f.m[i] * off * scale,
+        z: f.pts[2 * i + 1] + f.nz[i] * f.m[i] * off * scale,
         y: c.y0 + (f.ys ? f.ys[i] : 0) + 0.02,
         circle:c.circle,ff: c.ff,
+        measuredAt:c.measuredAt,measuredMph:c.measuredMph,modeledMph:c.active&&c.v0>0?c.v0/MPH:null,
         ref: c.ref || '',
         name: c.name || '',
         h: c.h || '',
         nodeX:f.pts[2*i], nodeZ:f.pts[2*i+1],
-        ln: c.nl || 1, lw: c.laneW || 3.5,
+        ln: c.nl || 1, lw: (c.laneW || 3.5)*scale,
         lx: f.nx[i] * f.m[i] * c.sign, lz: f.nz[i] * f.m[i] * c.sign,
       });
     }
@@ -268,30 +271,34 @@ export function planRoutesWithAlt(T, ox, oz, dx, dz) {
     if (!bare) return null;
     return { primary: bare, alt: null, jammed: [], jamRefs: [] };
   }
-  const jammed = jammedOnSeq(primary.seq);
-  const jamRefs = [...new Set(jammed.map((c) => c.ref).filter(Boolean))].slice(0, 5);
-  let alt = null;
-  if (jammed.length) {
-    alt = findRouteDetailed(T, ox, oz, dx, dz, {
-      trafficAware: true, local: true,
-      avoid: new Set(jammed),
-    });
-    /* Reject alt if it's basically the same path or much worse */
-    if (alt) {
-      const same = alt.seq.length === primary.seq.length
-        && alt.seq.every((c, i) => c === primary.seq[i]);
-      const pLen = primary.path[primary.path.length - 1].s;
-      const aLen = alt.path[alt.path.length - 1].s;
-      if (same || aLen > pLen * 1.65) alt = null;
+  // Compare the same snapped endpoints. Penalizing shared roads also
+  // finds useful alternatives when congestion is below the jam threshold.
+  const shared=new Set(primary.seq.slice(1,-1));
+  const avoid=new Set(jammedOnSeq(primary.seq));
+  let alt=null;
+  if(shared.size&&primary.a&&primary.b){
+    const seq=dijkstra(primary.a,primary.b,routeIndex(T.carriageways),{trafficAware:true,shared,avoid});
+    if(seq&&seq.some(e=>!primary.seq.includes(e))){
+      const path=buildPath(seq,primary.a,primary.b);
+      if(path&&path.at(-1).s<=primary.path.at(-1).s*1.65)alt={path,seq,a:primary.a,b:primary.b};
     }
   }
-  return { primary, alt, jammed, jamRefs };
+  const first=alt&&estimateRouteEta(alt.path,T).minutes<estimateRouteEta(primary.path,T).minutes?alt:primary;
+  const jammed=jammedOnSeq(first.seq);
+  return {primary:first,alt:first===primary?alt:primary,jammed,jamRefs:[...new Set(jammed.map(c=>c.ref||c.name).filter(Boolean))].slice(0,5)};
 }
-
-/** Houston-typical free-flow → actual speed factor by clock hour (Central). */
-export function houDriveFactor(date = new Date()) {
-  const h = ((date.getUTCHours() - 5 + 24) % 24) + date.getUTCMinutes() / 60;
-  const weekend = date.getUTCDay() === 0 || date.getUTCDay() === 6;
+const houClock=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hourCycle:'h23',hour:'2-digit',minute:'2-digit',weekday:'short'});
+let clockMinute,clockFactor;
+export function houDriveFactor(date=new Date()){
+  const minute=Math.floor(+date/60000);
+  if(clockMinute!==minute){
+    const parts=Object.fromEntries(houClock.formatToParts(date).map(p=>[p.type,p.value]));
+    clockFactor=trafficFactor(+parts.hour+parts.minute/60,['Sat','Sun'].includes(parts.weekday));
+    clockMinute=minute;
+  }
+  return clockFactor;
+}
+function trafficFactor(h,weekend){
   if (h >= 7 && h < 9) return weekend ? 0.72 : 0.48;
   if (h >= 16 && h < 19) return weekend ? 0.70 : 0.45;
   if (h >= 6 && h < 7) return 0.62;
@@ -313,26 +320,28 @@ export function estimateRouteEta(path, traffic, date = new Date()) {
   const factor = houDriveFactor(date);
   let freeSec = 0, liveSec = 0;
   const refs = [];
-  let lastRef = '', lastProbe = -1e9;
+  let lastRef = '', lastProbe = -1e9,ratio=null,measured=0;
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1], b = path[i];
     const ds = b.s - a.s;
     if (ds <= 0) continue;
-    const ff = Math.max(20, a.ff || 45);
+    const ff = Math.max(5, a.ff || 45);
     freeSec += ds / (ff * MPH);
-    let mph = ff * factor;
+    let mph = Math.min(ff*factor,a.modeledMph||Infinity);
+    const fresh=a.measuredMph>0&&+date>=a.measuredAt-120000&&+date-a.measuredAt<210000;
     if (traffic && traffic.speedNear && b.s - lastProbe > 350) {
       lastProbe = b.s;
       try {
-        const live = traffic.speedNear(a.x, a.z, 140);
+        ratio=null;const live = traffic.speedNear(a.x, a.z, 140);
         if (live && live.n >= 3 && live.ratio > 0.08) {
-          const probe = ff * Math.min(1.08, Math.max(0.2, live.ratio));
-          mph = Math.min(ff * 1.02, Math.max(10, probe * 0.7 + mph * 0.3));
+          ratio=Math.min(1,Math.max(.2,live.ratio));
         }
       } catch (e) { /* ignore */ }
     }
     if ((a.ff || 45) <= 45) mph = Math.min(mph, ff * Math.max(0.4, factor - 0.05));
-    liveSec += ds / (Math.max(8, mph) * MPH);
+    if(ratio)mph=Math.min(ff,ff*ratio*.7+mph*.3);
+    if(fresh){mph=Math.min(ff,a.measuredMph);measured+=ds}
+    liveSec += ds / (Math.max(3,mph) * MPH);
     if (a.ref && a.ref !== lastRef) {
       lastRef = a.ref;
       if (refs.length < 6) refs.push(a.ref);
@@ -343,6 +352,7 @@ export function estimateRouteEta(path, traffic, date = new Date()) {
   const freeMin = freeSec / 60;
   return {
     miles,
+    measuredMiles:measured/1609.344,
     minutes,
     freeMin,
     delayMin: Math.max(0, minutes - freeMin),

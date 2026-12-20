@@ -2019,6 +2019,409 @@
     "pop": "5.6 million",
     "fact": "The Hermitage (3 million items), about 800 bridges over 342 canals and rivers, and White Nights in June."
    }
+  },
+  {
+   "id": "portland",
+   "name": "Portland",
+   "country": "United States",
+   "region": "Oregon",
+   "tz": "America/Los_Angeles",
+   "lat": 45.52,
+   "lng": -122.676,
+   "drive": true,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "PDX",
+    "name": "Portland International",
+    "lat": 45.587835,
+    "lng": -122.6027055,
+    "hdg": 119,
+    "len": 3353,
+    "rwy": [
+     [
+      45.595155,
+      -122.62151
+     ],
+     [
+      45.580515,
+      -122.583901
+     ]
+    ],
+    "w": 46,
+    "ref": "10R/28L"
+   }
+  },
+  {
+   "id": "philadelphia",
+   "name": "Philadelphia",
+   "country": "United States",
+   "region": "Pennsylvania",
+   "tz": "America/New_York",
+   "lat": 39.9526,
+   "lng": -75.1652,
+   "drive": true,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "PHL",
+    "name": "Philadelphia International",
+    "lat": 39.864936,
+    "lng": -75.2545055,
+    "hdg": 76,
+    "len": 3658,
+    "rwy": [
+     [
+      39.860802,
+      -75.2752
+     ],
+     [
+      39.86907,
+      -75.233811
+     ]
+    ],
+    "w": 61,
+    "ref": "09R/27L"
+   }
+  },
+  {
+   "id": "detroit",
+   "name": "Detroit",
+   "country": "United States",
+   "region": "Michigan",
+   "tz": "America/Detroit",
+   "lat": 42.3314,
+   "lng": -83.0458,
+   "drive": true,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "DTW",
+    "name": "Detroit Metropolitan",
+    "lat": 42.21675109863281,
+    "lng": -83.36064910888672,
+    "hdg": 29,
+    "len": 3659,
+    "rwy": [
+     [
+      42.202301025390625,
+      -83.37129974365234
+     ],
+     [
+      42.231201171875,
+      -83.3499984741211
+     ]
+    ],
+    "w": 61,
+    "ref": "04R/22L"
+   }
+  },
+  {
+   "id": "nashville",
+   "name": "Nashville",
+   "country": "United States",
+   "region": "Tennessee",
+   "tz": "America/Chicago",
+   "lat": 36.1627,
+   "lng": -86.7816,
+   "drive": true,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "BNA",
+    "name": "Nashville International",
+    "lat": 36.13089942932129,
+    "lng": -86.68179702758789,
+    "hdg": 133,
+    "len": 3362,
+    "rwy": [
+     [
+      36.141300201416016,
+      -86.69539642333984
+     ],
+     [
+      36.12049865722656,
+      -86.66819763183594
+     ]
+    ],
+    "w": 46,
+    "ref": "13/31"
+   }
+  },
+  {
+   "id": "neworleans",
+   "name": "New Orleans",
+   "country": "United States",
+   "region": "Louisiana",
+   "tz": "America/Chicago",
+   "lat": 29.9511,
+   "lng": -90.0715,
+   "drive": true,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "MSY",
+    "name": "Louis Armstrong New Orleans International",
+    "lat": 29.992899894714355,
+    "lng": -90.26634979248047,
+    "hdg": 106,
+    "len": 3080,
+    "rwy": [
+     [
+      29.996599197387695,
+      -90.28170013427734
+     ],
+     [
+      29.989200592041016,
+      -90.2509994506836
+     ]
+    ],
+    "w": 46,
+    "ref": "11/29"
+   }
+  },
+  {
+   "id": "minneapolis",
+   "name": "Minneapolis",
+   "country": "United States",
+   "region": "Minnesota",
+   "tz": "America/Chicago",
+   "lat": 44.9778,
+   "lng": -93.265,
+   "drive": true,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "MSP",
+    "name": "Minneapolis–Saint Paul International",
+    "lat": 44.88294982910156,
+    "lng": -93.22329711914062,
+    "hdg": 45,
+    "len": 3355,
+    "rwy": [
+     [
+      44.87229919433594,
+      -93.23829650878906
+     ],
+     [
+      44.89360046386719,
+      -93.20829772949219
+     ]
+    ],
+    "w": 46,
+    "ref": "04/22"
+   }
+  },
+  {
+   "id": "charlotte",
+   "name": "Charlotte",
+   "country": "United States",
+   "region": "North Carolina",
+   "tz": "America/New_York",
+   "lat": 35.2271,
+   "lng": -80.8431,
+   "drive": true,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "CLT",
+    "name": "Charlotte Douglas International",
+    "lat": 35.213694000000004,
+    "lng": -80.9519905,
+    "hdg": 356,
+    "len": 3048,
+    "rwy": [
+     [
+      35.199992,
+      -80.950812
+     ],
+     [
+      35.227396,
+      -80.953169
+     ]
+    ],
+    "w": 46,
+    "ref": "01R/19L"
+   }
+  },
+  {
+   "id": "saltlakecity",
+   "name": "Salt Lake City",
+   "country": "United States",
+   "region": "Utah",
+   "tz": "America/Denver",
+   "lat": 40.7608,
+   "lng": -111.891,
+   "drive": true,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "SLC",
+    "name": "Salt Lake City International",
+    "lat": 40.791050999999996,
+    "lng": -111.97504649999999,
+    "hdg": 175,
+    "len": 3658,
+    "rwy": [
+     [
+      40.807456,
+      -111.976947
+     ],
+     [
+      40.774646,
+      -111.973146
+     ]
+    ],
+    "w": 46,
+    "ref": "16L/34R"
+   }
+  },
+  {
+   "id": "lisbon",
+   "name": "Lisbon",
+   "country": "Portugal",
+   "region": "Europe",
+   "tz": "Europe/Lisbon",
+   "lat": 38.711,
+   "lng": -9.139,
+   "drive": false,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "LIS",
+    "name": "Humberto Delgado",
+    "lat": 38.781495500000005,
+    "lng": -9.135839,
+    "hdg": 22,
+    "len": 3810,
+    "rwy": [
+     [
+      38.765678,
+      -9.144302
+     ],
+     [
+      38.797313,
+      -9.127376
+     ]
+    ],
+    "w": 45,
+    "ref": "02/20"
+   }
+  },
+  {
+   "id": "dublin",
+   "name": "Dublin",
+   "country": "Ireland",
+   "region": "Europe",
+   "tz": "Europe/Dublin",
+   "lat": 53.3498,
+   "lng": -6.2603,
+   "drive": false,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "DUB",
+    "name": "Dublin Airport",
+    "lat": 53.43618,
+    "lng": -6.26279,
+    "hdg": 97,
+    "len": 3110,
+    "rwy": [
+     [
+      53.43716,
+      -6.28062
+     ],
+     [
+      53.4352,
+      -6.24496
+     ]
+    ],
+    "w": 45,
+    "ref": "10L/28R"
+   }
+  },
+  {
+   "id": "vienna",
+   "name": "Vienna",
+   "country": "Austria",
+   "region": "Europe",
+   "tz": "Europe/Vienna",
+   "lat": 48.2082,
+   "lng": 16.3738,
+   "drive": false,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "VIE",
+    "name": "Vienna International",
+    "lat": 48.10420036315918,
+    "lng": 16.584749221801758,
+    "hdg": 164,
+    "len": 3600,
+    "rwy": [
+     [
+      48.11980056762695,
+      16.57819938659668
+     ],
+     [
+      48.088600158691406,
+      16.591299057006836
+     ]
+    ],
+    "w": 45,
+    "ref": "16/34"
+   }
+  },
+  {
+   "id": "osaka",
+   "name": "Osaka",
+   "country": "Japan",
+   "region": "Asia",
+   "tz": "Asia/Tokyo",
+   "lat": 34.6937,
+   "lng": 135.5023,
+   "drive": false,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "ITM",
+    "name": "Osaka Itami",
+    "lat": 34.7817635,
+    "lng": 135.44035100000002,
+    "hdg": 135,
+    "len": 2999,
+    "rwy": [
+     [
+      34.791325,
+      135.428706
+     ],
+     [
+      34.772202,
+      135.451996
+     ]
+    ],
+    "w": 61,
+    "ref": "14R/32L"
+   }
+  },
+  {
+   "id": "auckland",
+   "name": "Auckland",
+   "country": "New Zealand",
+   "region": "Pacific",
+   "tz": "Pacific/Auckland",
+   "lat": -36.8485,
+   "lng": 174.7633,
+   "drive": false,
+   "src": "OpenFreeMap",
+   "apt": {
+    "code": "AKL",
+    "name": "Auckland Airport",
+    "lat": -37.011878499999995,
+    "lng": 174.78637,
+    "hdg": 72,
+    "len": 3635,
+    "rwy": [
+     [
+      -37.017101,
+      174.766998
+     ],
+     [
+      -37.006656,
+      174.805742
+     ]
+    ],
+    "w": 45,
+    "ref": "05R/23L"
+   }
   }
  ]
 }

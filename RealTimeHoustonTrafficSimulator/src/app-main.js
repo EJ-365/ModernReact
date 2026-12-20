@@ -7534,8 +7534,8 @@ function legacyCongAt(x,z,tx,tz){
   const road=best[0],sgn=bdot>0?1:-1,dir=road.dirs.find((d)=>d.sign===sgn)||road.dirs[0];
   const segN=dir.segCong.length,ci=clamp(Math.floor((best[1]+0.5)/road.segCount*segN),0,segN-1);
   const live=window.LIVE_TRAFFIC&&window.LIVE_TRAFFIC.flows&&window.LIVE_TRAFFIC.flows.get(road.def.id+'_'+dir.sign);
-  const ok=liveMode&&liveFlowFresh(live);
-  return {cong:dir.segCong[ci]||0,mph:ok?sanitizeLiveMph(live.cur,live.ff,road):null};
+  const ok=bd<140**2&&Math.abs(bdot)>.92&&liveMode&&liveFlowFresh(live);
+  return {cong:dir.segCong[ci]||0,at:ok?live.at:0,mph:ok?sanitizeLiveMph(live.cur,live.ff,road):null};
 }
 function minBumpGap(v,ahead){
   return vehBumpLen(v)+(ahead?vehBumpLen(ahead):vehBumpLen(v))*0.5+4.2;
@@ -10432,7 +10432,7 @@ async function refreshLiveTraffic(){
     let usedTranStar=false;
     let usedTomTom=false; /* always false — TomTom billing disabled */
     const now=Date.now();
-    const doFlow=now>_liveTrafficNext;
+    const doFlow=now>=_liveTrafficNext;
     if(doFlow)_liveTrafficNext=now+LIVE_TRAFFIC_POLL_MS;
 
     if(doFlow){
@@ -10449,7 +10449,7 @@ async function refreshLiveTraffic(){
       try{
         const tt=await fetchTranStarRss('traveltimes_rss.xml');
         
-        const valid=tt.filter(item=>{const age=Date.now()-Date.parse(item.pub);return age>=-120000&&age<600000});
+        const valid=tt.filter(item=>{const age=Date.now()-Date.parse(item.pub);return age>=-120000&&age<LIVE_FLOW_STALE_MS});
         if(!valid.length)throw Error('No current routes');
         const reading=Math.max(...valid.map(item=>Date.parse(item.pub)));
         const report=$('routeReports');
@@ -10475,7 +10475,7 @@ async function refreshLiveTraffic(){
 
     /* 3) Incidents + lane closures — faster cadence than flow samples */
     refreshNWSAlerts();
-    if(now>_liveIncidentNext){
+    if(now>=_liveIncidentNext){
       _liveIncidentNext=now+LIVE_INCIDENT_POLL_MS;
       if(trafficPrimary()==='transtar'){
       try{
@@ -10502,7 +10502,7 @@ async function refreshLiveTraffic(){
     window.LIVE_TRAFFIC.authOk=false;
     window.LIVE_TRAFFIC.tomtom=false;
 
-    window.LIVE_TRAFFIC.transtar=!!usedTranStar||window.LIVE_TRAFFIC.transtar;
+    window.LIVE_TRAFFIC.transtar=!!usedTranStar||Date.now()-window.LIVE_TRAFFIC.reportAt<LIVE_FLOW_STALE_MS;
     window.LIVE_TRAFFIC.src=usedTranStar?'TranStar':(window.LIVE_TRAFFIC.src||'');
     const lt=window.LIVE_TRAFFIC;
     if(doFlow&&flowGot>0)lt.at=lt.reportAt||Date.now();
@@ -10522,7 +10522,7 @@ function startLiveTrafficPolling(){
   _nwsNext=0;
   refreshLiveTraffic();
   refreshNWSAlerts();
-  _liveTrafficTimer=setInterval(()=>{refreshLiveTraffic();},Math.min(LIVE_TRAFFIC_POLL_MS,LIVE_INCIDENT_POLL_MS));
+  _liveTrafficTimer=setInterval(()=>{if(Date.now()>=Math.min(_liveTrafficNext,_liveIncidentNext))refreshLiveTraffic();},5000);
 }
 window.startLiveTrafficPolling=startLiveTrafficPolling;
 
@@ -14086,7 +14086,7 @@ function updateHUD(nightF,skyH){
   $('clock').textContent=h12+':'+String(mm).padStart(2,'0')+' '+ap;
   const mTime=$('mHudTime');if(mTime)mTime.textContent=h12+':'+String(mm).padStart(2,'0')+' '+ap;
   const feedState=window.LIVE_TRAFFIC;
-  if(feedState?.reportAt&&Date.now()-feedState.reportAt>=600000){$('routeReports').parentElement.hidden=true;feedState.flows.clear();feedState.corridorTimes.clear();feedState.reportAt=0;}
+  if(feedState?.reportAt&&Date.now()-feedState.reportAt>=LIVE_FLOW_STALE_MS){$('routeReports').parentElement.hidden=true;feedState.flows.clear();feedState.corridorTimes.clear();feedState.reportAt=0;}
   if(feedState?.flows){
     for(const [key,val] of feedState.flows)if(Date.now()-val.at>=LIVE_FLOW_STALE_MS)feedState.flows.delete(key);
     if(!feedState.flows.size)feedState.ok=false;
@@ -14327,11 +14327,11 @@ function updateHUD(nightF,skyH){
     }else if(lt&&lt.ok&&lt.flows&&lt.flows.size>0){
       const src=lt.src||(lt.transtar?'TranStar':(lt.tomtom?'TomTom':'live'));
       tlt.textContent=src+' · estimated speeds';
-      if(tsl)tsl.textContent='Feed · '+src+' · '+lt.flows.size+' directions'
+      if(tsl)tsl.textContent=src+' · '+Math.max(0,Math.round((Date.now()-lt.at)/1000))+'s ago · '+lt.flows.size+' directions'
         +(lt.corridorTimes&&lt.corridorTimes.size?(' · '+lt.corridorTimes.size+' corridor ETAs'):'');
-    }else if(lt?.reportAt&&Date.now()-lt.reportAt<600000){
+    }else if(lt?.reportAt&&Date.now()-lt.reportAt<LIVE_FLOW_STALE_MS){
       tlt.textContent='TranStar times';if(tsl)tsl.textContent='Published travel times · vehicle speeds modeled';
-    }else if(lt&&lt.incidents&&lt.incidents.length){
+    }else if(lt&&lt.incidents&&lt.incidents.length&&Date.now()-lt.incAt<600000){
       tlt.classList.add('warn');
       tlt.textContent='Incidents only';
       if(tsl)tsl.textContent='Feed · incidents live · mapping flow…';

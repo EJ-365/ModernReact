@@ -275,25 +275,28 @@ export function createRoutePlanner({
     if (!path || !eta || !state.from || !state.to) return;
     const via = eta.refs.length ? ' via ' + eta.refs.slice(0, 3).join(' · ') : '';
     const delay = eta.delayMin >= 2 ? ' · +' + Math.round(eta.delayMin) + ' min traffic' : '';
-    const mode = state.useAlt ? 'Alt (avoids traffic)' : 'Fastest';
+    const mode = state.useAlt ? 'Alternate route' : state.altPath?'Fastest estimate':'Suggested route';
     let jam = '';
     if (!state.useAlt && state.jamRefs.length) {
-      jam = ' · Traffic on ' + state.jamRefs.slice(0, 2).join(' / ') + ' — tap Avoid traffic';
+      jam = ' · Traffic on ' + state.jamRefs.slice(0, 2).join(' / ');
     }
     const snap = (state.from.snap ? ' from ' + state.from.snap : '')
       + (state.to.snap ? ' to ' + state.to.snap : '');
     const el = $('routeEta');
     if (!el) return;
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const arrive = new Date(Date.now() + eta.minutes * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const arrive = new Date(Date.now() + eta.minutes * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit',timeZone:'America/Chicago' });
     const other = state.useAlt ? state.eta : state.altEta;
-    const cmp = other ? (state.useAlt ? 'Fastest: ' : 'Alternate: ') + fmtMin(other.minutes) + ', ' + other.miles.toFixed(1) + ' mi' : '';
+    const diff=other?Math.round(Math.abs(other.minutes-eta.minutes)):0;
+    const cmp=other?(state.useAlt?'Recommended':'Alternate')+' · '+fmtMin(other.minutes)+' · '+other.miles.toFixed(1)+' mi · '+(diff?diff+' min '+(other.minutes<eta.minutes?'faster':'longer'):'similar ETA'):'No comparable alternate found';
+    const coverage=eta.measuredMiles>0?eta.measuredMiles.toFixed(1)+' mi with TranStar estimates · rest modeled':'Modeled travel time';
     const col = eta.delayMin >= 8 ? '#ff6b5b' : eta.delayMin >= 2 ? '#f5b642' : '#5fd38a';
     el.innerHTML = '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">'
       + '<b style="font-size:20px;color:' + col + '">' + esc(fmtMin(eta.minutes)) + '</b>'
-      + '<span>' + eta.miles.toFixed(1) + ' mi</span><span style="opacity:.8">arrive ' + esc(arrive) + '</span></div>'
+      + '<span>' + eta.miles.toFixed(1) + ' mi</span><span style="opacity:.8">arrive ' + esc(arrive) + ' CT</span></div>'
       + '<div style="margin-top:2px">' + esc(mode + via + delay) + '</div>'
       + '<div style="margin-top:2px;opacity:.85">' + esc(state.from.n + ' → ' + state.to.n + snap) + '</div>'
+      + '<div style="margin-top:6px;color:#98b8c8">'+esc(coverage)+'</div>'
       + (cmp ? '<div style="margin-top:2px;opacity:.7">' + esc(cmp) + '</div>' : '')
       + (jam ? '<div style="margin-top:2px;color:#f5b642">' + esc(jam.replace(/^ · /, '')) + '</div>' : '');
   }
@@ -369,10 +372,7 @@ export function createRoutePlanner({
       if (altBtn && state.altPath) {
         altBtn.style.display = '';
         altBtn.disabled = false;
-        const save = Math.round(state.eta.minutes - state.altEta.minutes);
-        altBtn.textContent = save >= 1
-          ? ('Avoid traffic (−' + save + ' min)')
-          : ('Avoid traffic (+' + Math.round(state.altEta.minutes - state.eta.minutes) + ' min, clearer)');
+        altBtn.textContent='View alternate';
       }
       console.log('%cRoute: ' + state.eta.miles.toFixed(1) + ' mi, ~' + Math.round(state.eta.minutes) + ' min'
         + (state.altPath ? ' · alt available' : ''), 'color:#e8a838');
@@ -390,7 +390,7 @@ export function createRoutePlanner({
     drawRoutes(state.path, state.altPath, state.useAlt);
     fitCamera(state.useAlt ? state.altPath : state.path);
     const altBtn = $('routeAlt');
-    if (altBtn) altBtn.textContent = state.useAlt ? 'Use fastest route' : 'Avoid traffic';
+    if (altBtn) altBtn.textContent = state.useAlt ? 'Use fastest route' : 'View alternate';
     refreshStatus();
   }
 

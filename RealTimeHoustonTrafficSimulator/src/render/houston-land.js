@@ -1,3 +1,4 @@
+import {boulevardRow} from './road-details.js';
 import {liveOak} from './live-oak.js';
 import {clearBay} from './parking.js';
 import {surfaceBays,parkedCars} from './parking.js';
@@ -485,6 +486,13 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
           C.push(.095+edge*.035,.183+edge*.057,.069+edge*.021);
         }
       }
+      // Index the rendered channel as well as polygonal lakes.
+      for(let j=2;j<p.length;j+=2){
+        const x=p[j-2],z=p[j-1],a=p[j],b=p[j+1],l=Math.hypot(a-x,b-z);
+        if(l<.01)continue;
+        const dx=(z-b)*(w/2+1)/l,dz=(a-x)*(w/2+1)/l;
+        water.add([[x+dx,z+dz,a+dx,b+dz,a-dx,b-dz,x-dx,z-dz]]);
+      }
       ribbon(p, w, LAND.water.y * k + 0.01 * k, WP, WI);
     }
     for (const rl of d.rail || []) ribbon(rl.p, 3.4, 0.13 * k, RP, RI);
@@ -505,6 +513,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
   const blocks=neighbourhoods({root,geos,mats,instanced,base,eco});
   const footDone = new Set(); /* register lot footprints once per tile, not on every LOD rebuild */
   async function buildDetail(key, t, lite = false) {
+    let onRoad=()=>false;
     const seed = key.split('_').reduce((a, v) => a * 131 + (+v + 997), 7), rnd = rng(seed), st = { t: performance.now() };
     const trees = [], bushes = [], houses = [], roofs = [], flats = [], garages = [], drives=[];
     for (const [cls, poly] of t.treeAreas) {
@@ -557,6 +566,21 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
       }
       /* park / wood polygons often span the streets through them (downtown): keep their trees off the pavement */
       for (const arr of [trees, bushes]) { let k = 0; for (const o of arr) if (!occ.has(ck(Math.floor(o.x / cell), Math.floor(o.z / cell)))) arr[k++] = o; arr.length = k; }
+      onRoad=(x,z)=>occ.has(ck(Math.floor(x/cell),Math.floor(z/cell)));
+      // Reuse the existing road mask and instanced tree batches for suburban rows.
+      const planted=new Set(),cap=lite?90:220;
+      const plant=(x,z,ux,uz)=>{
+        if(planted.size>=cap||trees.length>=MAX_TREES)return false;
+        if(Math.floor(x/index.tile)!==kx||Math.floor(z/index.tile)!==kz||onRoad(x,z))return;
+        const bucket=ck(Math.floor(x/9),Math.floor(z/9));
+        if(planted.has(bucket)||t.water.hit(x,z)||window.HTS_OSM_CITY?.occupied?.(X(x),X(z),3))return;
+        if(onRoad(x-6*ux,z-6*uz)||onRoad(x+6*ux,z+6*uz))return;
+        planted.add(bucket);
+        const v=hash(bucket|0),h=6.8+v*2.6;
+        trees.push({x,z,sx:h*.37,sy:h*.5,sz:h*.37,r:v*6.28,c:TREE_COLS[Math.floor(v*TREE_COLS.length)]});
+      };
+      for(const r of maj)boulevardRow(r,plant);
+      for(const r of mr?.roads||[])if(Math.abs(kx)>3||Math.abs(kz)>2)boulevardRow(r,plant);
       const clearLot = (x, z, w, d, a) => { /* whole rotated footprint (+2 m) off every carriageway, not just its centre */
         const s = Math.sin(a), c = Math.cos(a);
         for (const u of [-0.5, -0.25, 0, 0.25, 0.5]) for (const v of [-0.5, 0, 0.5]) { const lx = u * (w + 2), lz = v * (d + 2); if (occ.has(ck(Math.floor((x + lx * c + lz * s) / cell), Math.floor((z - lx * s + lz * c) / cell)))) return false; }
@@ -628,9 +652,10 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
     const detail = new THREE.Group();detail.userData.drives=drives;
     if(key==='-8_3'){const park=communityPark(k);detail.add(instanced(geos.body,mats.flat,park.boxes,false));trees.push(...park.trees);}
     /* pine belt: share of pines rises north of ~Aldine to ~75% in Spring / Kingwood / The Woodlands */
+    const clearTree=({x,z})=>!onRoad(x,z)&&!t.water.hit(x,z)&&!inField(x,z)&&!window.HTS_LIGHTS2?.onPave(x,z,null);
     const oaks = [], pines = [];
     for (const o of trees) {
-      if(window.HTS_LIGHTS2?.onPave(o.x,o.z,.25))continue;
+      if(!clearTree(o))continue;
       const pz = Math.min(1, Math.max(0, (-o.z - 14000) / 20000)) * 0.75;
       if (pz > 0 && hash((o.x * 7.1 + o.z * 3.3) | 0) < pz) { o.c = PINE_COLS[(hash((o.x | 0) ^ 0x5bd1) * PINE_COLS.length) | 0]; o.sy *= 1.35; pines.push(o); }
       else {
@@ -655,7 +680,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
       instanced(geos.roof, mats.roof, roofs, false),
     ] : [
       instanced(oak.geo, mats.oak, oaks, true),
-      instanced(geos.crownLo, mats.crown, bushes.filter(o=>!window.HTS_LIGHTS2?.onPave(o.x,o.z,.25)), false), /* knee-high shrubs: 8-tri crown, no shadow */
+      instanced(geos.crownLo, mats.crown, bushes.filter(clearTree), false), /* knee-high shrubs: 8-tri crown, no shadow */
       instanced(geos.pine, mats.crown, pines, true),
       instanced(geos.trunk, mats.trunk, oaks.map((o) => ({ x: o.x, z: o.z, sx: o.sx, sy: o.sy * 1.65, sz: o.sx, r: 0 }))
         .concat(pines.map((o) => ({ x: o.x, z: o.z, sx: o.sx * 0.9, sy: o.sy * 2.9, sz: o.sx * 0.9, r: 0 }))), false),

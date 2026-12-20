@@ -147,6 +147,7 @@ test('turning Houston mode off restores normal target speed on an open road',()=
   try{
     globalThis.window={HTS_HOU_DRIVE:true};
     const {T,c,car}=streetRun();
+    c.v0*=.8; c.congT=100; // Allow faster drivers room below the posted limit.
     Object.assign(car,{hs:1,hAg:1.2,hT:.6,u:100,v:c.v0,aggr:1});
     T.tick(1,250,0,600);
     assert.ok(car.v>c.v0);
@@ -295,7 +296,7 @@ test('stopped traffic passes an isolated disabled vehicle on a signalized road',
    disabled.u=198;disabled.v=0;
    T.tick(.05,200,0,400);T.forEach(()=>{},.05);
  }
- assert.equal(driver.li,1);assert.ok(driver.u>210);
+ assert.equal(driver.li,1);assert.ok(driver.u>210);assert.ok(Number.isFinite(driver.turnAt));
 });
 test('active barriers are lane specific, clearable, and ignore elevated crossings',()=>{
  const T=createHoustonTraffic({net:[way([0,0,1000,0],{h:'primary',l:2,w:8.2})],rand:seeded(7),mkCar:()=>({len:5})});
@@ -324,4 +325,21 @@ test('a queue can clear a persistent stalled car one driver at a time',()=>{
    T.tick(.05,400,0,200);T.forEach(()=>{},.05);
  }
  assert.ok(followers.every(v=>v.u>410),followers.map(v=>v.u).join(','));
+});
+
+import {roadMph} from '../src/render/houston-traffic.js';
+import {signal,flashing} from '../src/render/indicators.js';
+import {houDriveFactor} from '../src/route/houston-route.js';
+test('posted speeds override modeled defaults',()=>{
+ assert.equal(roadMph({h:'primary',maxspeed:'25 mph'}),25);
+ assert.equal(roadMph({h:'motorway',maxspeed:'100'}),62);
+ assert.equal(roadMph({h:'residential'}),30);
+});
+test('Houston winter and summer weekday 7:15 am use same local peak',()=>{
+ for(const t of ['2026-01-12T13:15Z','2026-07-13T12:15Z'])assert.equal(houDriveFactor(new Date(t)),.48);
+});
+test('indicators alternate and follow lane direction',()=>{
+ const car={};signal(car,0,1,100);
+ assert.equal(flashing(car,100),1);assert.equal(flashing(car,450),0);
+ signal(car,1,0,800);assert.equal(flashing(car,900),-1);
 });

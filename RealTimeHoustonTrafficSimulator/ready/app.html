@@ -1081,7 +1081,11 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 #controlScroll{margin-top:8px}
 @media(max-height:600px){#panel #mTabs button{min-height:30px;padding:3px;font-size:12px}#panel{padding-block:8px}}
 @media(max-width:680px) and (max-height:520px){#panel #mTabs{grid-template-columns:repeat(4,minmax(0,1fr))}#panel{max-height:75dvh}}
-</style>  <script type="module" crossorigin src="/assets/app-CVtYtdzW.js"></script>
+
+#tourRouteGrp #routeEta{background:#231f18;color:#f3dfc1;padding:10px 12px;border-radius:9px;line-height:1.55;border-left:3px solid #dda44c}
+#whereami,#ambBtn,#worldBtn,#locBtn,#tollBtn,#clockRow{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#controlScroll>.grp{content-visibility:auto;contain-intrinsic-size:auto 210px}
+</style>  <script type="module" crossorigin src="/assets/app-BDLN03jT.js"></script>
   <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
 </head>
 <body>
@@ -1096,7 +1100,7 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v10.144.0</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v10.147.1</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1362,7 +1366,7 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
   </div>
   <div class="grp" id="tourRouteGrp">
     <label>Route planner</label>
-    <div class="sublabel">Same places as Fly to district. Snaps to real OSM roads, then offers an alternate when a corridor is jammed.</div>
+    <div class="sublabel">Compare drive times and choose a route. Estimates combine available traffic reports with simulated speeds.</div>
     <label class="mini" for="routeFrom" style="margin-top:4px;letter-spacing:.08em">From</label>
     <select id="routeFrom"><option value="me">My location (GPS)</option><option value="cam">Map centre</option></select>
     <button type="button" class="btn" id="routeSwap" title="Swap From and To" aria-label="Swap From and To" style="margin-top:6px;padding:4px 10px">&#8645; Swap</button>

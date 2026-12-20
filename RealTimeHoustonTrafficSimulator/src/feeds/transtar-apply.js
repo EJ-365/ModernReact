@@ -95,6 +95,7 @@ export function applyTranStarTravelTimes(items, deps) {
     if (!(miles > 0)) continue;
     if (!buckets.has(key)) buckets.set(key, { mins: [], miles: [], road, sign });
     const b = buckets.get(key);
+    b.at=Math.min(b.at||Infinity,Date.parse(it.pub)||Date.now());
     b.mins.push(mins);
     b.miles.push(miles);
   }
@@ -117,7 +118,7 @@ export function applyTranStarTravelTimes(items, deps) {
       ff,
       ratio,
       cong,
-      at: Date.now(),
+      at: b.at||Date.now(),
       src: 'transtar',
     });
     got++;

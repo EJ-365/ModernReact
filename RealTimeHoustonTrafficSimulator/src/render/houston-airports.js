@@ -508,6 +508,18 @@ export function createHoustonAirports({ parent, k = 1, offset = 60, url = '/data
       /* threshold piano keys at both ends */
       for (const e of [0, 1]) {
         const i = e ? n - 2 : 0, j = e ? n - 4 : 2, dx = r.p[j] - r.p[i], dz = r.p[j + 1] - r.p[i + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+        // Paired aiming blocks and touchdown stripes in the shared paint mesh.
+        const span=Math.hypot(r.p[n-2]-r.p[0],r.p[n-1]-r.p[1]);
+        if(r.w>=40&&span>1850)for(const side of [-1,1]){
+          for(const [d,count] of [[150,3],[305,1],[450,2],[600,2],[750,1],[900,1]]){
+            if(d+65>=span/2)continue;
+            for(let q=0;q<count;q++){
+              const aim=d===305,o=side*(aim?11:9+q*2.2),len=aim?45:22;
+              const x=r.p[i]+ux*d-uz*o,z=r.p[i+1]+uz*d+ux*o;
+              ribbon([x,z,x+ux*len,z+uz*len],aim?6:1.5,.283*k,...L.white);
+            }
+          }
+        }
         for (let b = -5; b <= 5; b++) {
           if (!b) continue;
           const o = b * r.w / 13, cx = r.p[i] + ux * 8 - uz * o, cz = r.p[i + 1] + uz * 8 + ux * o;

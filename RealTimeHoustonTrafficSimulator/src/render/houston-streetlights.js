@@ -157,7 +157,7 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const a = pave.get((gx + dx) + ',' + (gz + dz)); if (!a) continue;
       for (const [ax, az, bx, bz, hw, sy] of a) {
-        if (Math.abs(sy - (y - baseY)) > 3 * kv) continue;
+        if (y!=null && Math.abs(sy - (y - baseY)) > 3 * kv) continue;
         const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
         const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
         if (Math.hypot(x - ax - ex * t, z - az - ez * t) < hw + 1.2) return true;

@@ -1,3 +1,4 @@
+import {flashing} from './indicators.js';
 import {roll,tyreMaterial,prepareTyres} from './rolling.js';
 /* Every car/truck/bus in traffic drawn with its detailed model, instanced: each type's model is merged per material
    once, so all traffic costs one draw call per (type, material) regardless of how many vehicles are on screen. */
@@ -20,8 +21,13 @@ function glowMat() {
 
 export function createDetailedTraffic(scene, defs) {
   const sets = {},rubber=tyreMaterial();
+  // One batch for every nearby active signal, including buses and trucks.
+  const amber=new THREE.InstancedMesh(new THREE.BoxGeometry(.17,.126,.078),new THREE.MeshBasicMaterial({color:0xffa013,toneMapped:false}),1024);
+  amber.name='Lane indicators';amber.frustumCulled=false;amber.userData.noCull=true;amber.count=0;
+  amber.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(amber);
+  const pose=new THREE.Matrix4();let now=0;
   for (const [style, { build, cap }] of Object.entries(defs)) {
-    let radius,spin;
+    let radius,spin;const lamps={};
     const model = build();
     model.updateMatrixWorld(true);
     const groups = new Map(), ud = model.userData, add = (key, g) => { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(g); };
@@ -40,6 +46,8 @@ export function createDetailedTraffic(scene, defs) {
       if (key === 'head' || key === 'tail') {
         /* soft glow card just in front of each lamp lens, facing out of the car; brightness is set per vehicle */
         g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), fr = key === 'head';
+        const edge=Math.max(Math.abs(bb.min.x),Math.abs(bb.max.x));
+        if(!lamps[key]||edge>lamps[key].x)lamps[key]={x:Math.max(.14,edge-.064),y:c.y,z:fr?bb.max.z+.035:bb.min.z-.035};
         const w = Math.max(0.5, (bb.max.x - bb.min.x) * 3.2), h = Math.max(0.42, (bb.max.y - bb.min.y) * 4.5);
         const q = new THREE.PlaneGeometry(w, h).toNonIndexed(); q.deleteAttribute('uv');
         if (!fr) q.rotateY(Math.PI);
@@ -84,18 +92,24 @@ export function createDetailedTraffic(scene, defs) {
     const contact=new THREE.InstancedMesh(pad,shade,cap);
     contact.instanceMatrix.setUsage(THREE.DynamicDrawUsage);contact.frustumCulled=false;contact.count=0;
     scene.add(contact);meshes.push(contact);
-    sets[style] = { meshes, cap, spin, radius, n: 0, top: box.max.y };
+    sets[style] = { meshes, cap, spin, radius, lamps, n: 0, top: box.max.y };
   }
   const _c = new THREE.Color();
   return {
     sets,
-    begin() { for (const k in sets) sets[k].n = 0; },
+    begin() { now=performance.now();amber.count=0;for (const k in sets) sets[k].n = 0; },
     /* returns false when that type is full (the caller then keeps the simple instanced body).
        L = lamp colours {h: head lens, t: tail lens, hg: head glow, tg: tail glow}; black glow = off */
     add(style, matrix, col, col2, L, vehicle, scale=1) {
       const s = sets[style];
       if (!s || s.n >= s.cap) return false;
       const i = s.n++;
+      const side=flashing(vehicle,now);
+      if(side&&amber.count<1022)for(const key of ['head','tail']){
+        const lamp=s.lamps[key];if(!lamp)continue;
+        pose.makeTranslation(side*lamp.x,lamp.y,lamp.z).premultiply(matrix);
+        amber.setMatrixAt(amber.count++,pose);
+      }
       if(s.spin){
         const angle=vehicle?roll(vehicle,vehicle._px,vehicle._pz,vehicle._hd,s.radius*scale):0;
         s.spin.setXY(i,Math.cos(angle),Math.sin(angle));
@@ -110,6 +124,10 @@ export function createDetailedTraffic(scene, defs) {
       return true;
     },
     end() {
+      if(amber.count){
+        amber.instanceMatrix.clearUpdateRanges();amber.instanceMatrix.addUpdateRange(0,amber.count*16);
+        amber.instanceMatrix.needsUpdate=true;
+      }
       for (const k in sets) {
         const s = sets[k];
         if(s.spin&&s.n){s.spin.clearUpdateRanges();s.spin.addUpdateRange(0,s.n*2);s.spin.needsUpdate=true}

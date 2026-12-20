@@ -1,11 +1,16 @@
 // Positive transverse coordinates are to the driver's right.
 // Local classifications are visual estimates when striping tags are absent.
+export function directionalLanes(r){
+  if(r.j)return Math.max(1,+r.l||1);
+  const one=!!r.o&&!['0','no','-1'].includes(r.o);
+  if(!one)return -Math.max(1,Math.floor((+r.l||2)/2));
+  if(+r.l>=1)return Math.floor(+r.l);
+  return r.w>=6.5?Math.max(2,Math.round((r.w-1.2)/3.6)):1;
+}
 export function roadPaint(r){
   const width=Number(r.w)||7;
   if(r.j)return [width/2,Math.max(1,+r.l||1),5];
-  const one=!!r.o&&!['0','no','-1'].includes(r.o);
-  const total=+r.l>=2?+r.l:one&&width>=6.5?Math.max(2,Math.round((width-1.2)/3.6)):(+r.l||2);
-  const count=one?total:Math.max(1,Math.floor(total/2));
+  const signed=directionalLanes(r),one=signed>0,count=Math.abs(signed);
   const major=/^(motorway|trunk)/.test(r.h);
   const local=r.h==='residential';
   const feeder=local&&(width>=8.2||(width>=7&&/\b(drive|boulevard|avenue|parkway|road|blvd|dr|ave|rd)$/i.test(r.n||'')));
@@ -43,18 +48,22 @@ export function applyRoadPaint(mat){
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.29,.26)*diffuse,fade*gutter*.64);
         diffuseColor.rgb*=1.-fade*(.16*htsPaint(edge-.36,.028,aaX)+.13*htsPaint(cut,.035,aaZ));
       }
+      // Keep the usable lane centered on wide single-lane HOV decks.
+      float offsetM=max(.5,hw-.6);
+      bool highway=kind>2.5 && kind<4.5;
+      if(highway && oneDir && lanes<1.5)offsetM=min(offsetM,1.88);
       // Track wear follows each lane instead of repeating at a fixed texture width.
       if(kind>1.5 && aaX<.55){
-        float span=max(2.,(hw-.6)*(oneDir?2.:1.)/max(lanes,1.));
-        float dist=abs(fract((across+hw-.6)/span)-.5)*span;
+        float span=max(2.,offsetM*(oneDir?2.:1.)/max(lanes,1.));
+        float dist=abs(fract((across+offsetM)/span)-.5)*span;
         float wear=1.-smoothstep(.04,.39,abs(dist-.79));
-        float shoulder=smoothstep(hw-.72,hw-.35,abs(across));
+        float shoulder=smoothstep(offsetM-.12,offsetM+.25,abs(across));
         diffuseColor.rgb*=1.-(1.-smoothstep(.15,.55,aaX))*(wear*.084+shoulder*.16);
       }
       float paintWhite=0.,paintYellow=0.;
       if(kind>.5){
         float stripe=kind>4.5?.13:(kind>2.5?.17:.14);
-        float offsetM=hw-.6;
+        
         if(kind>1.5){
           paintWhite=htsPaint(across-offsetM,stripe,aaX);
           float leftEdge=htsPaint(across+offsetM,stripe,aaX);
@@ -70,9 +79,23 @@ export function applyRoadPaint(mat){
           float dash=abs(fract(along/period+.375)-.5)*period;
           float blur=clamp(aaZ*.5,.015,period*.11);
           float mask=1.-smoothstep(period*.125-blur,period*.125+blur,dash);
-          paintWhite=max(paintWhite,htsPaint(lateral-j*spacing,stripe,aaX)*mix(mask,.25,smoothstep(1.,6.,aaZ)));
+          float laneD=lateral-j*spacing;
+          paintWhite=max(paintWhite,htsPaint(laneD,stripe,aaX)*mix(mask,.25,smoothstep(1.,6.,aaZ)));
+          if(kind<4.5 && max(aaX,aaZ)<.24){
+            float stud=htsPaint(laneD,.13,aaX)*htsPaint(dash-period*.5,.23,aaZ);
+            stud*=1.-smoothstep(.08,.24,max(aaX,aaZ));
+            paintWhite=max(paintWhite,stud);
+            totalEmissiveRadiance+=vec3(.55,.53,.44)*stud*roadNight;
+          }
         }
         if(kind>2.5 && kind<4.5){
+          // Close-up shoulder grooves, filtered out before they alias.
+          float edgeD=abs(across)-offsetM;
+          if(edgeD>.12 && aaZ<.18){
+            float groove=abs(fract(along/.305)-.5)*.305;
+            float band=htsPaint(edgeD-.34,.29,aaX);
+            diffuseColor.rgb*=1.-.29*band*htsPaint(groove,.115,aaZ)*(1.-smoothstep(.045,.18,aaZ));
+          }
           float joint=abs(fract(along/5.5+.5)-.5)*5.5;
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.285,.26)*diffuse, .29);
           diffuseColor.rgb*=1.-.21*htsPaint(joint,.042,aaZ);

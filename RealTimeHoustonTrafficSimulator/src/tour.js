@@ -1,3 +1,4 @@
+import {signal as laneSignal,flashing} from './render/indicators.js';
 import {isolated,passTarget} from './render/obstructions.js';
 import {rollTour} from './render/rolling.js';
 import {tourYieldGap} from './render/roundabouts.js';
@@ -369,8 +370,13 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
       lip.rotation.y=Math.PI/2;lip.position.x=x-pivot.position.x;pivot.add(lip);
     }
   }
+  const indicators=[],amber=detail?new THREE.MeshBasicMaterial({color:0xffae14,toneMapped:false}):null;
   const headX = [-(bodyW / 2 - 0.34), bodyW / 2 - 0.34];
   for (const x of headX) {
+    if(amber)for(const [y,z] of [[hY,zNose+.18],[tY,zTail-.18]]){
+      const lamp=box(.17,.127,.077,amber,x+Math.sign(x)*.17,y,z);
+      lamp.visible=false;indicators.push(lamp);
+    }
     /* lamps sit proud of the rounded nose/tail (the bevelled body skin reaches ~7 cm past the profile) */
     box(.505,.16,.062,black,x,hY,zNose+.083);
     box(0.44, 0.085, 0.08, head, x, hY, zNose + 0.1);
@@ -383,13 +389,13 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
   const poolMats = [], lensMats = [], spots = [];
   if (detail) {
     const { beam, glare } = headlightTextures();
-    /* one combined low-beam footprint (both lamps): wide near spread, hot zone 8–25 m out, soft lateral edges and a
+    /* one combined low-beam footprint (both lamps): wide near spread, hot zone 6–14 m out, soft lateral edges and a
        crisp far cut-off with the US kick to the right shoulder — reads like light on asphalt, not two white rays */
     const poolMat = new THREE.MeshBasicMaterial({
       map: beam, color: 0xfff0d8, transparent: true, opacity: 0, depthWrite: false,
       blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
-    const BL = 58, BW = 18;
+    const BL = beamLength, BW = beamWidth;
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(BW, BL), poolMat);
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(0, 0.06, zNose + 0.2 + BL / 2);
@@ -408,9 +414,9 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     }
     /* a single centred SpotLight lights other cars, signs and kerbs (two doubled per-fragment light cost) */
     if (!_isWin) {
-      const spot = new THREE.SpotLight(0xfff1dc, 0, 95, Math.PI / 4.4, 0.85, 1.15);
+      const spot = new THREE.SpotLight(0xfff1dc, 0, 36, Math.PI / 6.5, 0.9, 1.3);
       spot.position.set(0, hY + 0.05, zNose + 0.2);
-      spot.target.position.set(0.8, -0.9, zNose + 34);
+      spot.target.position.set(-.65, -.65, zNose + 18);
       spot.castShadow = false;
       spot.userData.lit = spot.target.userData.lit = true;
       g.add(spot);
@@ -420,7 +426,7 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
   }
   g.userData.paint = paint; g.userData.lampHead = head; g.userData.lampTail = tail;
   g.userData.carLights = {
-    head, tail,
+    indicators,head, tail,
     pools: poolMats, lenses: lensMats, spots,
     pool: poolMats[0] || null,
   };
@@ -428,6 +434,7 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
 }
 
 /* shared (built once) headlight textures — rebuilding the tour car no longer leaks canvas textures */
+const beamLength=31,beamWidth=12;
 let _hlTex = null;
 function headlightTextures() {
   if (_hlTex) return _hlTex;
@@ -440,11 +447,11 @@ function headlightTextures() {
     const img = x.createImageData(w, h), d = img.data;
     for (let j = 0; j < h; j++) {
       const t = j / (h - 1);                      /* canvas row 0 sits at the bumper (-z end of the rotated plane) */
-      const dist = t * 58;
-      const half = 0.9 + Math.min(dist, 30) * 0.3 + Math.max(0, dist - 30) * 0.08;             /* spread widens ahead (metres, half width) */
-      const along = Math.min(1, dist / 4) * (dist < 10 ? 0.4 + 0.6 * dist / 10 : 1) * (1 - 0.55 * smooth(22, 40, dist)) * (1 - smooth(42, 56, dist));
+      const dist = t * beamLength;
+      const half = 1.3 + Math.min(dist, 20) * .18;             /* spread widens ahead (metres, half width) */
+      const along=smooth(0,2.6,dist)*(.68+.32*smooth(1,7,dist))*(1-.68*smooth(9,23,dist))*(1-smooth(19,30,dist));
       for (let i = 0; i < w; i++) {
-        const xm = (0.5 - i / (w - 1)) * 18;      /* metres across, + = driver's right (-x in car space) */
+        const xm = (0.5 - i / (w - 1)) * beamWidth;      /* metres across, + = driver's right (-x in car space) */
         // Two low-beam hot spots blend ahead, with a softer passenger-side shoulder.
         const kick = .24*smooth(5,22,dist)*smooth(0,4,xm);
         const e = Math.abs(xm) / (half * (1 + kick));
@@ -452,7 +459,7 @@ function headlightTextures() {
         const sigma=.44+.085*dist;
         const left=Math.exp(-((xm+.79)**2)/(2*sigma*sigma));
         const right=Math.exp(-((xm-.79-.035*dist)**2)/(2*sigma*sigma));
-        const hot=(.42+.42*left+.48*right)*(.94+.28*Math.exp(-((dist-19)**2)/150))*(1-smooth(7,8.95,Math.abs(xm)));
+        const hot=(.42+.42*left+.48*right)*(.94+.28*Math.exp(-((dist-11)**2)/150))*(1-smooth(4.3,5.95,Math.abs(xm)));
         const v = Math.max(0, Math.min(1, along * lat * hot * 0.8));
         const k = 4 * (j * w + i);
         d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = v * 255;
@@ -1740,7 +1747,7 @@ function icRealLeft(x, z, t) {
     clearObj();
     window._followOff = { x: 0, z: 0 };
     S.kind = kind; S.mode = mode; S.dest = dest; S.destTz = (dest && dest.tz) || null; S.view = 'chase'; S.v = 0; S.pitch = 0; S.roll = 0; S.s = 0; S._si = 0; S.progBase = 0; S.route = null; S._eta = null; S._etaF = 0; S._cm = null; S.phase = ''; S.odo = 0; S.vy = 0; S.taxi = null; S.pull = null;
-    S.bypass=null;S.detourAfter=0;S.taxiChecked=false;S.checkedBay=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
+    S.turnSide=0;S.bypass=null;S.detourAfter=0;S.taxiChecked=false;S.checkedBay=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
     const cx = origin.x, cz = origin.z;
     S.origin = { x: cx, z: cz }; S.leg = 'out'; S.waitT = 0; S.orbT = 0;
     if (kind === 'car') {
@@ -2139,7 +2146,7 @@ function icRealLeft(x, z, t) {
   }
   function cruiseMps(ff, x, z) {
     if (S.cruise) return S.cruise * MPH;
-    const limit = Math.max(20, ff || 45);
+    const limit = Math.max(5, ff || 45);
     /* open highway / other cities on an intercity drive: no Houston rush hour or Houston probe data */
     if (S.icDrive && x != null && Math.hypot(x - 60, z - 60) > 60000) return limit * 0.97 * MPH;
     let mph = limit * houDriveFactor();
@@ -2156,7 +2163,7 @@ function icRealLeft(x, z, t) {
     } catch (e) { /* ignore */ }
     /* Arterials crawl more than freeways in Houston peaks */
     if (limit <= 45) mph = Math.min(mph, limit * Math.max(0.42, houDriveFactor() - 0.05));
-    return Math.max(8, Math.min(limit + 2, mph)) * MPH;
+    return Math.min(limit,Math.max(5,mph)) * MPH;
   }
   /* Lanes: 0 = curb (right) lane … ln-1 = median lane. Route points sit in the median lane (buildPath),
      so the car is shifted right by (ln-1-lane)·lw along the route's right-hand normal (lx, lz). */
@@ -2213,6 +2220,7 @@ function icRealLeft(x, z, t) {
     S._lcT = (S._lcT || 0) - dt; S._laneManT = Math.max(0, (S._laneManT || 0) - dt);
     const remain = S.remain != null ? S.remain : 1e9;
     const at = (k) => [o.x + o.lx * (ln - 1 - k) * lw, o.z + o.lz * (ln - 1 - k) * lw];
+    const beforeLane=S.lane;
     const stalled=outer&&obstruction&&ln>1&&gap<Math.max(45,S.v*5)&&
       !P[o.i].parking&&!P[o.i].circle&&!P[o.i].departure&&remain>28;
     if(S.bypass&&obstruction?.radius&&S.bypass.block.x===obstruction.x&&S.bypass.block.z===obstruction.z)S.bypass.block=obstruction;
@@ -2262,6 +2270,8 @@ function icRealLeft(x, z, t) {
     const t=Math.min(1,distance/Math.max(22,S.v*2.2));
     const offset=outer&&(alignment<.55||next.ln<ln)?hi+(S.latCur-hi)*t*t*(3-2*t):Math.min(S.latCur,end+(hi-end)*t*t*(3-2*t));
     S.latYaw=laneHeading(S.latYaw||0,offset-prev,S.v,dt);
+    if(Number.isFinite(beforeLane))laneSignal(S,beforeLane,S.lane);
+    if(Math.abs(offset-tgt)<.07)S.turnSide=0;
     S.latCur=offset;
     S.p.x += o.lx * offset; S.p.z += o.lz * offset;
   }
@@ -3017,15 +3027,17 @@ function icRealLeft(x, z, t) {
     if (ud._shellOff && S.view !== 'driver') { for (const c of S.obj.children) c.visible = true; ud._shellOff = false; }
     if (S.kind === 'car' && ud.carLights) {
       const L = ud.carLights;
+      const side=S.phase==='drive'?flashing(S,performance.now()):0;
+      if(L.indicators)for(const lamp of L.indicators)lamp.visible=S.view!=='driver'&&side===Math.sign(lamp.position.x);
       const on = nf > 0.08;
       L.head.opacity = on ? 0.65 + 0.35 * nf : 0.2;
       L.tail.opacity = 0.3 + 0.7 * nf;
-      const poolOp = on ? nf * 0.42 : 0;
-      const lensOp = on ? 0.32 + nf * 0.4 : 0.15;
+      const poolOp = on ? nf * (ud.moto ? .42:S.view==='driver' ? .265:.205) : 0;
+      const lensOp = on ? 0.19 + nf * 0.28 : 0.09;
       if (L.pools) for (const m of L.pools) m.opacity = poolOp;
       else if (L.pool) L.pool.opacity = poolOp;
       if (L.lenses) for (const m of L.lenses) m.opacity = lensOp;
-      if (L.spots) for (const s of L.spots) s.intensity = on ? nf * 140 : 0;
+      if (L.spots) for (const s of L.spots) s.intensity = on ? nf * 46 : 0;
     }
     if (S.kind === 'plane') {
       const t = (performance.now() * 0.001) % 1.3;

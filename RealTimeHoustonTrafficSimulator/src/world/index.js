@@ -1,3 +1,4 @@
+import {matches} from './atlas.js';
 const loadCoastline=()=>import('./land.json').then(m=>m.default);
 /**
  * World mode: one globe with every catalog city. Zoom into a city for its OSM 3D core,
@@ -82,6 +83,22 @@ body.hts-world .railToggle,body.hts-world #bottomDock{display:none!important}
 #wDash{position:absolute;left:0;right:0;bottom:0;height:min(40vh,360px);display:none;pointer-events:none}#wDash svg{width:100%;height:100%}
 #wAttr{position:absolute;right:10px;top:54px;font-size:10px;opacity:.55;text-shadow:0 1px 3px #000;pointer-events:none}
 @media (max-width:640px){#wTitle{display:none}#wCard{left:10px;right:10px;width:auto;bottom:10px}#wHelp{display:none}.wcity{font-size:11px}}
+#wRoot .wbar{gap:8px;align-items:center;padding:10px 12px;border:1px solid #ffffff20;background:linear-gradient(115deg,#091624f7,#112537ed);border-radius:18px;box-shadow:0 8px 30px #0004}
+#wRoot #wTitle{font-size:15px;letter-spacing:.02em;color:#f4f8ff}
+#wRoot #wTitle small{font-size:11px;color:#c4d8ec}
+#wRoot #wSearchBox{flex:1 1 325px;max-width:420px;min-width:0}
+#wRoot #wSearch,#wScope{border:1px solid #ffffff26;border-radius:10px;background:#071421;color:#f5f9ff;padding:10px;font-size:13px;min-width:0}
+#wRoot #wSearch{width:100%;box-sizing:border-box}
+#wRoot #wResults{top:46px;padding:5px;box-shadow:0 15px 45px #0008;border:1px solid #4d6881;background:#0b1726;z-index:12}
+#wRoot #wResults div{padding:10px 8px;align-items:center;border-radius:7px}
+#wRoot #wResults span{font-size:11px;text-align:right}
+#wRoot #wAttr{top:81px;max-width:80%;text-align:right}
+#wRoot .wbtn[aria-pressed=true]{color:#ffe1a3;border-color:#d4a15d;background:#352c24}
+#wRoot #wCard{border:1px solid #ffffff30;border-radius:18px;background:linear-gradient(145deg,#101f30f7,#081420f7);box-shadow:0 12px 48px #0006}
+#wRoot #wCard .row{padding:5px 0}
+#wRoot .wcity{border-radius:9px}
+@media(max-width:760px){#wRoot .wbar{flex-wrap:wrap;padding:7px;gap:5px}#wRoot #wSearchBox{order:5;flex:1 0 100%;max-width:none}#wRoot #wTitle{display:none}#wRoot #wAttr{top:109px;font-size:8px}#wRoot #wScope{max-width:110px}#wRoot .wbar .wbtn{font-size:11px;padding:8px}}
+
 `;
 
 let root, canvas, renderer, globe, land, labels = {}, active = false, raf = 0, last = 0;
@@ -129,18 +146,21 @@ function buildDom() {
   ui.back = el('button', { class: 'wbtn', type: 'button', title: 'Back (Esc)' }, '← Houston');
   ui.globeBtn = el('button', { class: 'wbtn', type: 'button', title: 'Back to the globe' }, 'Globe');
   const sb = el('div', { id: 'wSearchBox' });
-  ui.search = el('input', { id: 'wSearch', type: 'search', placeholder: 'Search cities  ( / )', autocomplete: 'off', 'aria-label': 'Search cities' });
+  ui.search = el('input', { id: 'wSearch', type: 'search', placeholder: 'City, state or airport  ( / )', autocomplete: 'off', 'aria-label': 'Search cities' });
   ui.results = el('div', { id: 'wResults', role: 'listbox' });
   sb.append(ui.search, ui.results);
   ui.title = el('div', { id: 'wTitle' });
-  bar.append(ui.back, ui.globeBtn, sb, ui.title); root.appendChild(bar);
+  ui.scope=el('select',{id:'wScope','aria-label':'Browse destinations'},'<option value="all">All places</option><option value="states">US states</option><option value="cities">3D cities</option>');
+  ui.borders=el('button',{class:'wbtn',type:'button','aria-pressed':'true'},'Borders');
+  ui.borders.onclick=()=>{if(globe){globe.state.borders=!globe.state.borders;ui.borders.setAttribute('aria-pressed',String(globe.state.borders))}};
+  bar.append(ui.back, ui.globeBtn,ui.scope, sb,ui.borders, ui.title); root.appendChild(bar);
   ui.card = el('div', { id: 'wCard' }); root.appendChild(ui.card);
   ui.hud = el('div', { id: 'wHud' }); root.appendChild(ui.hud);
   ui.load = el('div', { id: 'wLoad' }, '<div id="wLoadT">Loading…</div><div class="bar"><i></i></div>'); root.appendChild(ui.load);
   ui.toast = el('div', { id: 'wToast' }); root.appendChild(ui.toast);
   ui.dash = el('div', { id: 'wDash' }, dashSvg('jet')); root.appendChild(ui.dash);
   ui.help = el('div', { id: 'wHelp' }); root.appendChild(ui.help);
-  root.appendChild(el('div', { id: 'wAttr' }, '© OpenStreetMap contributors · Natural Earth · Sentinel-2 cloudless by EOX (Copernicus 2016) · Open-Meteo · airplanes.live / adsb.lol'));
+  root.appendChild(el('div', { id: 'wAttr' }, 'OpenFreeMap · OpenMapTiles · © OpenStreetMap contributors · OurAirports · Natural Earth · Sentinel-2 cloudless by EOX (Copernicus 2016) · Open-Meteo · airplanes.live / adsb.lol'));
   document.body.appendChild(root);
   for (const g of GEO_LABELS) { const d = el('div', { class: 'wgeo ' + g[3] }, g[0]); d.style.display = 'none'; ui.labels.appendChild(d); geoEls.push([d, g]); }
   for (const c of CITIES) {
@@ -167,16 +187,21 @@ function wireSearch() {
   let sel = 0, list = [];
   const render = () => {
     const q = ui.search.value.trim().toLowerCase();
-    list = CITIES.filter((c) => !q || (c.name + ' ' + c.country + ' ' + c.region + ' ' + c.apt.code).toLowerCase().includes(q)).slice(0, 40);
+    list=matches(CITIES,q,ui.scope.value);
     sel = Math.min(sel, Math.max(0, list.length - 1));
-    ui.results.innerHTML = list.map((c, i) => `<div role="option" data-i="${i}" class="${i === sel ? 'on' : ''}">${c.name}<span>${c.country} · ${c.apt.code}</span></div>`).join('');
+    ui.results.innerHTML = list.map((c, i) => `<div role="option" data-i="${i}" class="${i === sel ? 'on' : ''}">${c.name}<span>${c.state?'US state · Map':(c.country==='United States'?c.region:c.country)+' · '+c.apt.code}</span></div>`).join('');
     ui.results.style.display = list.length && document.activeElement === ui.search ? 'block' : 'none';
   };
-  const go = (c) => { ui.search.value = ''; ui.results.style.display = 'none'; ui.search.blur(); if (c) selectCity(c, true); };
+  const go = (c) => { ui.search.value = ''; ui.results.style.display = 'none'; ui.search.blur(); if(c?.state){
+      const fly=()=>{globe.flyTo(c.lat,c.lng,c.name==='Alaska'?4200:1700,1.6);toast(c.name+' · United States')};
+      if(mode==='globe')fly();else toGlobe(fly);
+    }else if(c)selectCity(c,true); };
+  ui.scope.onchange=()=>{ui.search.value='';sel=0;ui.search.focus();render()};
   ui.search.addEventListener('input', () => { sel = 0; render(); });
   ui.search.addEventListener('focus', render);
   ui.search.addEventListener('blur', () => setTimeout(() => { ui.results.style.display = 'none'; }, 150));
   ui.search.addEventListener('keydown', (e) => {
+    if(e.key.startsWith('Arrow'))requestAnimationFrame(()=>ui.results.querySelector('.on')?.scrollIntoView({block:'nearest'}));
     if (e.key === 'ArrowDown') { sel = Math.min(list.length - 1, sel + 1); render(); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); render(); e.preventDefault(); }
     else if (e.key === 'Enter') { go(list[sel]); e.preventDefault(); }
@@ -500,7 +525,8 @@ function renderCard() {
   const w = weather[c.id];
   ui.back.textContent = mode === 'globe' && !flight ? '← Houston' : '← Back';
   ui.globeBtn.style.display = mode === 'globe' ? 'none' : '';
-  ui.title.innerHTML = mode === 'globe' ? `World<small>${CITIES.length} cities · zoom in or pick one</small>` : `${c.name}<small>${c.country} · ${localTime(c)}</small>`;
+  ui.borders.hidden=mode!=='globe';
+  ui.title.innerHTML = mode === 'globe' ? `World atlas<small>${CITIES.length} cities · 50 US states</small>` : `${c.name}<small>${c.country} · ${localTime(c)}</small>`;
   ui.labels.style.display = mode === 'globe' ? '' : 'none';
   if (flight) { ui.card.style.display = 'none'; renderHud(); return; }
   ui.hud.style.display = drive ? 'block' : 'none';
@@ -731,7 +757,12 @@ export function frame(now) {
   }
   loadWeather();
 }
+let lastPlacement='',lastPlacedAt=0;
 function placeLabels() {
+  const t=performance.now(),v=globe.state;
+  const key=[v.lat.toFixed(5),v.lng.toFixed(5),v.alt.toFixed(2),canvas.width,canvas.height,places?.length,mode].join('/');
+  if(!flight&&key===lastPlacement&&t-lastPlacedAt<800)return;
+  lastPlacement=key;lastPlacedAt=t;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const far = globe.state.alt > 14000, alt = globe.state.alt;
   for (const [d, g] of geoEls) {
@@ -749,9 +780,11 @@ function placeLabels() {
     if (!q[5]) { q[5] = el('div', { class: 'wgeo ' + (q[4] === 's' ? 'state' : 'town') }, (q[4] === 'c' ? '<i></i>' : '') + q[0]); ui.labels.insertBefore(q[5], ui.labels.firstChild); }
     q[5].style.display = ''; q[5].style.transform = `translate(${p.x | 0}px,${p.y | 0}px) translate(${q[4] === 'c' ? '-3px' : '-50%'},-50%)`;
   }
+  const occupied=[];
   for (const c of CITIES) {
     const b = labels[c.id]; const p = globe.project(c.lat, c.lng, w, h);
-    if (!p) { b.style.display = 'none'; continue; }
+    if (!p||p.y<74||occupied.some(a=>Math.abs(a.x-p.x)<108&&Math.abs(a.y-p.y)<27)){b.style.display='none';continue}
+    occupied.push(p);
     b.style.display = ''; b.style.transform = `translate(${(p.x - 6) | 0}px,${(p.y) | 0}px) translateY(-50%)`;
     b.style.opacity = far && !c.full ? '0.8' : '1';
   }

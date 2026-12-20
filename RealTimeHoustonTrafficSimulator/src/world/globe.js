@@ -1,3 +1,4 @@
+import {atlasLines} from './atlas.js';
 /**
  * Globe view: Natural Earth land painted onto a sphere, real-time sun terminator,
  * night lights, drifting clouds, atmosphere, live aircraft near the focused city.
@@ -273,7 +274,8 @@ export function createGlobe({ catalog, land, mobile, maxTex }) {
   const planeHalo = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 32), new THREE.MeshBasicMaterial({ color: 0x7fd3ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
   planeHalo.visible = false; scene.add(planeHalo);
 
-  const state = { lat: 29.76, lng: -95.37, alt: 9000 };
+  const atlas=atlasLines(scene,llToVec);
+  const state = { borders:true,lat: 29.76, lng: -95.37, alt: 9000 };
   const goal = { lat: 29.76, lng: -95.37, alt: 9000 };
   let tween = null;
   const _m = new THREE.Matrix4(), _up = new THREE.Vector3(), _n = new THREE.Vector3(), _e = new THREE.Vector3(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
@@ -308,6 +310,7 @@ export function createGlobe({ catalog, land, mobile, maxTex }) {
     camera.updateProjectionMatrix();
   }
   function update(dt) {
+    atlas.update(state.alt,state.borders);
     const s = subSolar(new Date());
     llToVec(s.lat, s.lng, 1, sunDir);
     sun.position.copy(sunDir).multiplyScalar(50000);
@@ -397,7 +400,7 @@ export function createGlobe({ catalog, land, mobile, maxTex }) {
   }
   function resize(w, h) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
   function dispose() {
-    tiles.dispose();
+    atlas.dispose();tiles.dispose();
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { for (const k of ['map', 'day', 'night']) { const t = o.material[k] || (o.material.uniforms && o.material.uniforms[k] && o.material.uniforms[k].value); if (t && t.dispose) t.dispose(); } o.material.dispose(); } });
   }
   applyCam();

@@ -27,3 +27,20 @@ test('signals draw a crossing and approach bar, stop signs only a bar',()=>{
  sg.update(0,0,1500);
  assert.deepEqual(sg.root.children.slice(-2).map(o=>o.count),[0,0]);
 });
+import {createHoustonTraffic} from '../src/render/houston-traffic.js';
+import {buildPath} from '../src/route/houston-route.js';
+test('wide HOV and ramp shoulders do not create extra passing lanes',()=>{
+ for(const h of ['motorway','trunk','motorway_link']){
+  const r={h,l:1,w:6.7,o:1};
+  const f={pts:[0,0,100,0],n:2,cum:[0,100],nx:[0,0],nz:[1,1],m:[1,1]};
+  const T=createHoustonTraffic({net:[{r,f}]});
+  assert.equal(T.carriageways[0].nl,1);
+  assert.equal(roadPaint(r)[1],1);
+ }
+});
+test('tour position and spacing follow the road taper',()=>{
+ const f={pts:[0,0,100,0],n:2,cum:[0,100],nx:[0,0],nz:[1,1],m:[1,1],laneScale:[1,.8]};
+ const p=buildPath([{f,nl:2,laneW:4,sign:1,hw:4.6,y0:0}],{i:0},{i:1});
+ assert.ok(Math.abs(p.at(-1).z+1.6)<.001);
+ assert.equal(p.at(-1).lw,3.2);
+});

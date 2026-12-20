@@ -5,7 +5,7 @@
  */
 
 const TRACKS = [
-  /* Added Dec 19, 2026: new batch per Ejay, duplicates checked, none already in HTS */
+  /* Readded Dec 19, 2026: new batch per Ejay, duplicates checked, none in Astra v10.147.0 folder */
   { g: 'rock', id: '3eT464L1YRA', title: 'Heaven', a: 'Bryan Adams' },
   { g: 'pop', id: '1Xfdjqa5dfY', title: 'Wait a Minute!', a: 'Willow Smith' },
   { g: 'rock', id: '04mfKJWDSzI', title: 'On Melancholy Hill', a: 'Gorillaz' },

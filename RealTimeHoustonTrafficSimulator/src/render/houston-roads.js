@@ -1,9 +1,10 @@
+import {alignStripes} from './road-details.js';
 import {clearPiers} from './pier-clearance.js';
 import {circleArcs,circleAt} from './roundabouts.js';
 import {clearBay} from './parking.js';
 import {curbBays,parkedCars} from './parking.js';
 import {uptown,streetOaks} from './uptown.js';
-import {roadPaint,applyRoadPaint} from './road-paint.js';
+import {directionalLanes,roadPaint,applyRoadPaint} from './road-paint.js';
 /**
  * Houston road network at true scale from OpenStreetMap (public/data/houston).
  * - Every way is a lane-width ribbon; widths come from OSM lanes/width tags.
@@ -236,6 +237,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
         if (r.wb) { const T = Math.min(L / 2, 25 + 10 * Math.abs(r.wb - w)); if (L - c < T) sc[i] = (r.wb + (w - r.wb) * ease((L - c) / T)) / w; }
       }
     }
+    if(r.wa||r.wb)f.laneScale=sc.map(scale=>Math.max(.5,hw*scale-.6)/Math.max(.5,hw-.6));
     const elevated = ys && ys.some((y) => y > 0.9);
     /* only real OSM bridges stand on piers; approaches sit on earth fill (Houston TxDOT style) */
     const isBridge = elevated && !!(r.b || r.y > 0 || (/^(motorway|trunk)/.test(r.h) && ys.some(y=>y>3)));
@@ -246,8 +248,8 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
       const b = bk.vc;
       for (let i = 0; i < f.n; i++) {
         const x = f.pts[2 * i], z = f.pts[2 * i + 1], mm = f.m[i] * sc[i], y = yAt(i) + dy * kv;
-        bk.vert(X(x + f.nx[i] * lo * mm), y, Z(z + f.nz[i] * lo * mm), 0, 1, 0, lo * uScale, f.cum[i] * vScale, col);
-        bk.vert(X(x + f.nx[i] * hi * mm), y, Z(z + f.nz[i] * hi * mm), 0, 1, 0, hi * uScale, f.cum[i] * vScale, col);
+        bk.vert(X(x + f.nx[i] * lo * mm), y, Z(z + f.nz[i] * lo * mm), 0, 1, 0, lo * uScale, (f.cum[i]+(r.stripeStart||0)) * vScale, col);
+        bk.vert(X(x + f.nx[i] * hi * mm), y, Z(z + f.nz[i] * hi * mm), 0, 1, 0, hi * uScale, (f.cum[i]+(r.stripeStart||0)) * vScale, col);
         if (i) bk.quad(b + 2 * (i - 1));
       }
     };
@@ -290,6 +292,29 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     if(!r.j&&!elevated && (r.h==='residential'||r.h==='living_street'||r.h==='unclassified')){
       const lip=buckets('curb');
       for(const side of [-1,1]){
+        // Model neighborhood paths on the existing concrete batch. Leave
+        // junction mouths clear and respect explicit side exclusions.
+        const length=f.cum[f.n-1],trim=Math.max(5,hw+1.7);
+        const walk=r.sidewalk??(r.h==='residential'?'both':'no');
+        if(length>2*trim+3&&!r.b&&!r.tunnel&&['yes','both',side>0?'right':'left'].includes(walk)){
+          let prev=-1;
+          for(let j=1;j<f.n;j++){
+            const a=f.cum[j-1],b=f.cum[j];
+            if(b<=trim||a>=length-trim||b<=a)continue;
+            const row=d=>{
+              const t=(d-a)/(b-a),start=lip.vc;
+              for(const width of (side>0?[1.05,2.6]:[2.6,1.05])){
+                const off=i=>side*(hw*sc[i]+width)*f.m[i];
+                const x=i=>pts[2*i]+f.nx[i]*off(i),z=i=>pts[2*i+1]+f.nz[i]*off(i);
+                lip.vert(X(x(j-1)*(1-t)+x(j)*t),yAt(j-1)*(1-t)+yAt(j)*t+.055*kv,Z(z(j-1)*(1-t)+z(j)*t),0,1,0,width/3,d/3);
+              }
+              if(prev>=0)lip.quad(prev);
+              prev=start;
+            };
+            if(prev<0)row(Math.max(a,trim));
+            row(Math.min(b,length-trim));
+          }
+        }
         const edge=hw*side;
         strip(lip,edge-.15,edge+.15,.065,1/3,1/3);
         wall(lip,edge-side*.15,-.03,.066);
@@ -381,7 +406,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
      wider width and the larger lane count. Mutates the records, so traffic, routing and streetlights see the same lanes. */
   function harmonizeDivided(roads) {
     const G = 150, grid = new Map(), ow = [];
-    const lanesOf = (r) => (r.l >= 2 ? +r.l : Math.max(2, Math.round(((r.w || 7) - 1.2) / 3.6)));
+    const lanesOf = r=>Math.abs(directionalLanes(r));
     for (const r of roads) {
       if (!r.o || r.o === '0' || r.o === 'no' || r.t || !r.p || r.p.length < 4 || !(r.n || r.r)) continue;
       if (!/^(motorway|trunk|primary|secondary|tertiary)$/.test(r.h)) continue;
@@ -413,6 +438,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
          neighbour is a ramp, frontage or collector road and keeps its own width */
       const wa = a.w0, wb = pick.w0; /* original widths, so chained pairs never widen more than one lane */
       if (Math.min(wa, wb) < 5 || Math.abs(wa - wb) > 3.6 || Math.max(wa, wb) / Math.min(wa, wb) > 1.5) continue;
+      if(a.l0!==pick.l0)continue;
       const W = Math.max(wa, wb), Ln = Math.max(a.l0, pick.l0);
       for (const e of [a, pick]) { e.r.w = Math.max(e.r.w || 7, W); e.r.l = Math.max(lanesOf(e.r), Ln); }
     }
@@ -425,6 +451,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     const ok = (r) => r.p && r.p.length >= 4 && !r.t;
     const add = (x, z, r) => { const kk = nodeKey(x, z); let a = ends.get(kk); if (!a) ends.set(kk, (a = [])); a.push(r); };
     for (const r of roads) if (ok(r)) { const n = r.p.length; add(r.p[0], r.p[1], r); add(r.p[n - 2], r.p[n - 1], r); }
+    alignStripes(roads,ends,nodeKey);
     const endW = (r, x, z) => {
       const a = ends.get(nodeKey(x, z)); if (!a || a.length !== 2) return 0;
       const o = a[0] === r ? a[1] : a[0]; if (o === r || isOw(o) !== isOw(r)) return 0;
@@ -464,7 +491,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     return stats;
   });
 
-  const tiles = new Map();
+  const tiles = new Map(),retryAt=new Map();
   /* streamed minor/local ways (same frames as the meshes) so traffic can drive every street */
   const tileNets = new Map(), tileListeners = [];
   function onTile(fn) { tileListeners.push(fn); for (const [id, ways] of tileNets) fn('add', id, ways); }
@@ -478,7 +505,8 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     const lim = (camDist < 2800 * k ? 1600 : 0) * k;
     for (const m of paint) {
       const bs = m.geometry.boundingSphere;
-      m.visible = lim > 0 && Math.hypot(bs.center.x - camX, bs.center.z - camZ) < lim + bs.radius+(m.visible?120:0);
+      const dx=bs.center.x-camX,dz=bs.center.z-camZ,r=lim+bs.radius+(m.visible?120:0);
+      m.visible=lim>0 && dx*dx+dz*dz<r*r;
     }
   }
   /* pinned world points (route corridor): tiles near them are never evicted by camera moves */
@@ -497,17 +525,21 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
         const want = [];
         for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
           const key = (tx0 + dx) + '_' + (tz0 + dz);
-          const d = Math.hypot((tx0 + dx + 0.5) * T - mx, (tz0 + dz + 0.5) * T - mz);
-          if (d < R + T * 0.7 && index.sets[layer].has(key) && !tiles.has(layer + key)) want.push([d, key]);
+          const d = ((tx0 + dx + 0.5) * T - mx)**2 + ((tz0 + dz + 0.5) * T - mz)**2;
+          if (d < (R + T * 0.7)**2 && index.sets[layer].has(key) && !tiles.has(layer + key) && !(retryAt.get(layer+key)>performance.now())) want.push([d, key]);
         }
         want.sort((a, b) => a[0] - b[0]);
         /* Load more local tiles near the camera so suburb streets get traffic sooner */
         for (const [, key] of want.slice(0, eco?2:3)) {
           const g = new THREE.Group(); tiles.set(layer + key, { g, layer, key });
           root.add(g);
-          const d = await fetch(base + 'tiles/' + layer + '/' + key + '.json').then((x) => x.json()).catch(() => null);
+          const d = await fetch(base + 'tiles/' + layer + '/' + key + '.json',typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(8500)}:{}).then((x) => x.ok===false?null:x.json()).catch(() => null);
           const tnet = [];
-          if(!d){tiles.delete(layer+key);root.remove(g);continue;}
+          if(!Array.isArray(d?.roads)){
+            retryAt.set(layer+key,performance.now()+12000);
+            tiles.delete(layer+key);root.remove(g);continue;
+          }
+          retryAt.delete(layer+key);
           if(layer==='minor'&&/^(?:-3|-2|-1|0|1)_(?:-2|-1|0|1)$/.test(key)&&Math.abs(k-1)<.01){
             const addDetail=mesh=>{
               if(!mesh)return;
