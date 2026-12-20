@@ -5,6 +5,12 @@
  */
 
 const TRACKS = [
+  /* Added Dec 19, 2026: new batch per Ejay, duplicates checked, none already in HTS */
+  { g: 'rock', id: '3eT464L1YRA', title: 'Heaven', a: 'Bryan Adams' },
+  { g: 'pop', id: '1Xfdjqa5dfY', title: 'Wait a Minute!', a: 'Willow Smith' },
+  { g: 'rock', id: '04mfKJWDSzI', title: 'On Melancholy Hill', a: 'Gorillaz' },
+  { g: 'afrobeat', id: 'ZWSYCp-46h8', title: 'Bank Alert', a: 'P-Square' },
+  { g: 'electronic', id: 'WAJbZjBErjU', title: 'Tie Me Down', a: 'Gryffin ft. Elley Duhé' },
   /* Added Dec 13, 2026: 2 Noisemakers songs only, per Ejay */
   { g: 'pop', id: 'gKLePHt6_HQ', title: '5000 years (五千年的烟火)', a: '嘿人李逵Noisemakers' },
   { g: 'pop', id: 'EhJZlv2BKnM', title: '白月光与朱砂痣 - 中英文版', a: '嘿人李逵Noisemakers' },
@@ -65,7 +71,6 @@ const TRACKS = [
   { g: 'electronic', id: 'HhZaHf8RP6g', title: 'Veridis Quo', a: 'Daft Punk' },
   { g: 'electronic', id: 'BX0lKSa_PTk', title: 'Miss You', a: 'Oliver Tree & Robin Schulz' },
   { g: 'afrobeat', id: 'Hn7Z_b8T4vg', title: 'Yaya', a: 'Davido ft. Aya Nakamura' },
-  { g: 'afrobeat', id: 'ZWSYCp-46h8', title: 'Bank Alert', a: 'P-Square' },
   { g: 'afrobeat', id: 'PRMTpRs2AQY', title: 'Treasure', a: 'Ayra Starr' },
   { g: 'afrobeat', id: '9a8UP-mxfzA', title: 'More Money', a: 'Teni' },
   { g: 'pop', id: 'O2CIAKVTOrc', title: 'Hold My Hand', a: 'Lady Gaga' },

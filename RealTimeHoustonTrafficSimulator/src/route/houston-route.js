@@ -219,6 +219,7 @@ export function findRouteDetailed(T, ox, oz, dx, dz, opts = {}) {
     return path ? { path, seq, a, b } : null;
   };
   for (const a of starts) {
+    if(opts.ban?.has(a.c))continue;
     const hit = tryBuild(dijkstra(a, goalSet, byFrom, opts), a);
     if (hit) return hit;
   }

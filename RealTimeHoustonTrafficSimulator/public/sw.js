@@ -1,4 +1,4 @@
-const CACHE = "hts-shell-drive-recovery-36";
+const CACHE = "hts-shell-flow-144-0";
 const PRECACHE = [
   "/",
   "/index.html",

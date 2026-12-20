@@ -1,3 +1,4 @@
+import {assignBlocks,blockGap,isolated} from './obstructions.js';
 import {circleFull,circulatingTraffic,circleAt} from './roundabouts.js';
 /**
  * Houston v2 traffic: cars drive the real OSM major network (the same ways houston-roads renders),
@@ -69,6 +70,17 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     };
   }
   const nearby=localRoads(),signalsInRange=localRoads(),probesInRange=localRoads();
+  const blockRoads=localRoads();
+  let assigned=new Map(),blockKey='';
+  function setBlocks(points){
+    if(!points.length&&!assigned.size)return;
+    const key=revision+'|'+points.map(p=>[p.x,p.y,p.z,p.fx,p.fz,p.radius].join(',')).join(';');
+    if(key===blockKey)return;
+    blockKey=key;
+    for(const c of assigned.keys())c.obstacles=null;
+    assigned=assignBlocks(points,blockRoads);
+    for(const [c,list] of assigned)c.obstacles=list;
+  }
   const stats = { carriageways: 0, active: 0, cars: 0, spawned: 0, removed: 0, waits: 0, laneChanges: 0, keepRight: 0 };
   const sig = { grid: new Map(), n: 0 };
   const C = [], byFrom = new Map(), byTo = new Map(), grid = new Map(), tagged = new Map();
@@ -211,6 +223,8 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     const through=!c.circle&&!rail&&c.next.some(o=>(!car?.school||(!o.c.link&&o.c.h!=='motorway'))&&o.c.active&&o.c.next.length&&(!o.c.link||li===0||c.link||rampOnly));
     for (const o of c.next) {
       if (liveOnly && !o.c.active) continue;
+      if(o.c.obstacles&&o.c.nl===1&&c.next.some(n=>n.c.active&&!n.c.obstacles&&
+        (!n.c.link||li===0)&&(!car?.school||n.c.h!=='motorway'&&!n.c.link)))continue;
       if(through&&(!o.c.active||!o.c.next.length))continue;
       if (rail && !rail.test(o.c.name)) continue;
       if(car?.school&&(o.c.link||o.c.h==='motorway'))continue;
@@ -408,20 +422,32 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     }
     return [1e4, car.v];
   }
-  function tryLaneChange(c, lane, i, car, gapF, vF) {
-    if (c.nl < 2 || simT < car.cd || car.rail || Math.abs(car.lat-laneOff(c,car.li))>.35) return false;
+  function tryLaneChange(c, lane, i, car, gapF, vF, bypass=false) {
+    if (c.nl < 2 || (!bypass&&simT < car.cd) || car.rail || Math.abs(car.lat-laneOff(c,car.li))>.35) return false;
     const hx = car.hs && HOU();
     car.cd = simT + (hx ? 1.5 + rand() * 2 : 5 + rand() * 6);
     for (const tl of rand() < 0.5 ? [car.li + 1, car.li - 1] : [car.li - 1, car.li + 1]) {
       if (tl < 0 || tl >= c.nl) continue;
+      if(c.obstacles&&blockGap(c,tl,car.u-5,car.len)<Math.max(28,car.v*3))continue;
       const t = c.lanes[tl];
       let j = 0; while (j < t.length && t[j].u < car.u) j++;
       const back = j > 0 ? t[j - 1] : null, front = j < t.length ? t[j] : null;
       const gb = back ? car.u - back.u - (back.len + car.len) / 2 : 1e4;
       const gf = front ? front.u - car.u - (front.len + car.len) / 2 : 1e4;
       const fv = front ? front.v : c.v0;
+      // When traffic streams past a stopped driver, ask a following
+      // driver with enough braking room to open one merge gap.
+      if(bypass&&back&&car.v<1){
+        for(let n=j-1;n>=Math.max(0,j-6);n--){
+          const candidate=t[n],space=car.u-candidate.u-(car.len+candidate.len)/2;
+          if(space>200)break;
+          if(space>8+candidate.v*candidate.v/5){
+            candidate.mergeFor=car;candidate.mergeUntil=simT+5;break;
+          }
+        }
+      }
       if (gb < 2+(back?.v||0)*.65+Math.max(0,(back?.v||0)-car.v)*1.2 || gf < 2+car.v*.65+Math.max(0,car.v-fv)) continue;
-      if (hx ? (gb > 1.5 + Math.max(0, (back ? back.v : 0) - car.v) * 0.5 && gf > 1.2 + car.v * 0.3 && (gf > gapF + 3 || fv > vF + 0.5))
+      if (bypass ? (gf>Math.max(12,gapF+5)&&gb>5+(back?.v||0)*1.05) : hx ? (gb > 1.5 + Math.max(0, (back ? back.v : 0) - car.v) * 0.5 && gf > 1.2 + car.v * 0.3 && (gf > gapF + 3 || fv > vF + 0.5))
         : (gb > IDM.s0 + 3 + Math.max(0, (back ? back.v : 0) - car.v) * 1.5 && gf > IDM.s0 + car.v * 0.7 && (gf > gapF + 8 || fv > vF + 1.5))) {
         lane.splice(i, 1); t.splice(j, 0, car); car.li = tl; stats.laneChanges++;
         if (car.nx && car.nx.link && tl !== 0) car.nx = pickNext(c, tl,car);
@@ -433,7 +459,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
   /* last-second exit dive: cut one lane right with a tiny gap, then take the ramp if it is there */
   function diveRight(c, lane, i, car) {
     const tl = car.li - 1, t = c.lanes[tl];
-    if (!t) return false;
+    if (!t || c.obstacles&&blockGap(c,tl,car.u-5,car.len)<Math.max(35,car.v*3)) return false;
     let j = 0; while (j < t.length && t[j].u < car.u) j++;
     const back = j > 0 ? t[j - 1] : null, front = j < t.length ? t[j] : null;
     const gb = back ? car.u - back.u - (back.len + car.len) / 2 : 1e4;
@@ -446,7 +472,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
   function keepRight(c, lane, i, car) {
     car.cd = simT + 6 + rand() * 8;
     const tl = car.li - 1, t = c.lanes[tl];
-    if (!t) return false;
+    if (!t || c.obstacles&&blockGap(c,tl,car.u-5,car.len)<Math.max(35,car.v*3)) return false;
     let j = 0; while (j < t.length && t[j].u < car.u) j++;
     const back = j > 0 ? t[j - 1] : null, front = j < t.length ? t[j] : null;
     const gb = back ? car.u - back.u - (back.len + car.len) / 2 : 1e4;
@@ -585,6 +611,38 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
             }
           }
           let [gap, lv] = leaderAhead(car, lane, i);
+          const yielding=car.mergeFor;
+          if(yielding){
+            if(simT>=car.mergeUntil||yielding.c!==c||yielding.li===li||yielding.u<car.u||yielding.v>2)car.mergeFor=null;
+            else{
+              const hold=yielding.u-car.u-(car.len+yielding.len)/2-7;
+              if(hold<gap){gap=Math.max(.5,hold);lv=0;car.approach=true}
+            }
+          }
+          const obstacle=c.obstacles?blockGap(c,li,car.u,car.len):Infinity;
+          const ahead=lane[i+1];
+          if(lead&&car.nx?.obstacles&&car.nx.nl===1&&c.L-car.u<100){
+            const alt=pickNext(c,li,car,true);
+            if(alt&&!alt.obstacles)car.nx=alt;
+          }
+          if(car.v<.35)car.stopTime=(car.stopTime||0)+dt;else car.stopTime=0;
+          let stalled=ahead&&ahead.stopTime>5&&isolated(ahead,lane,i+1);
+          // Look through a short queue only when its head is an isolated
+          // obstruction. Let drivers behind it merge before reaching the tail.
+          if(!stalled&&c.nl>1&&ahead&&ahead.v<1&&gap<24&&!car.approach){
+            for(let h=i+2;h<lane.length&&h<=i+8;h++){
+              const v=lane[h];
+              if(v.v>1||v.approach||v.u-car.u>70)break;
+              if(v.stopTime>5&&isolated(v,lane,h)){stalled=true;break}
+            }
+          }
+          const blocked=obstacle<=gap&&obstacle<Math.max(48,car.v*5);
+          if(obstacle<gap){gap=obstacle;lv=0}
+          if(!c.circle&&c.nl>1&&!car.approach&&(blocked||stalled&&gap<38)&&
+             c.L-car.u>10&&simT>=(car.nextBypass||0)){
+            car.nextBypass=simT+.55;
+            if(tryLaneChange(c,lane,i,car,gap,lv,true))continue;
+          }
           if(lead && c.localEnd && !car.nx?.active){
             const join=car.entry;
             if(!join||insertion(join.road.lanes[0],join.u,car)<0){
@@ -769,5 +827,5 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     }
   }
   addWays(net);
-  return { removeSchoolBuses, tick, nearby, forEach, stats, carriageways: C, active, speedNear, addTile, removeTile, setSignals, signalsNear, canLeaveStop, setEgo };
+  return { setBlocks, removeSchoolBuses, tick, nearby, forEach, stats, carriageways: C, active, speedNear, addTile, removeTile, setSignals, signalsNear, canLeaveStop, setEgo };
 }

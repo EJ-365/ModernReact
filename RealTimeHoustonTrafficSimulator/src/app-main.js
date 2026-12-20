@@ -12029,6 +12029,17 @@ function updateIncidents(dt){
   const spawnRate=liveInc>0?0.0005:0.016;
   if(incidents.length<(liveInc>0?0:3)&&rand()<dt*spawnRate*(0.4+vol))spawnIncident();
   const blinkAll=[...incidents,...liveIncidentMeshes.values()];
+  if(window.HTS_TRAFFIC2&&performance.now()>(window._nextBlockSync||0)){
+    window._nextBlockSync=performance.now()+750;
+    const points=[];
+    for(const w of workZones)if(gRoads3D.visible&&w.grp.visible)points.push(...w.closures);
+    for(const inc of blinkAll){
+      if(!inc.grp.visible||!/^(crash|accident|work|closure|stall)$/.test(inc.kind))continue;
+      const {position:p,rotation:r}=inc.grp;
+      points.push({x:p.x,y:p.y,z:p.z,fx:Math.sin(r.y),fz:Math.cos(r.y),radius:inc.kind==='stall'?4:12});
+    }
+    window.HTS_TRAFFIC2.setBlocks(points);
+  }
   for(const inc of blinkAll){
     inc.t=(inc.t||0)+dt;
     const b=Math.floor(inc.t*7)%2;
@@ -12182,9 +12193,11 @@ function spawnWorkZone(roadId,dirIdx,frac,len,areaHint){
   const bg=new THREE.CylinderGeometry(0.85,1.0,2.6,8);bg.translate(0,1.3,0);
   const barrels=new THREE.InstancedMesh(bg,new THREE.MeshLambertMaterial({map:barrelTex}),spots.length);
   const bd=new THREE.Object3D();
+  const closures=[];
   spots.forEach((sp2,ix)=>{
     roadPos(road,sp2[0],_ip);
     const rx=-_ip.tz,rz=_ip.tx;
+    closures.push({x:_ip.px+rx*sp2[1],z:_ip.pz+rz*sp2[1],y:_ip.py,fx:_ip.tx*dir.sign,fz:_ip.tz*dir.sign,radius:8});
     bd.position.set(_ip.px+rx*sp2[1],_ip.py+0.05,_ip.pz+rz*sp2[1]);
     bd.updateMatrix();barrels.setMatrixAt(ix,bd.matrix);
   });
@@ -12219,7 +12232,7 @@ function spawnWorkZone(roadId,dirIdx,frac,len,areaHint){
   el.innerHTML='<div class="at"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 3 4 21h16L12 3z" fill="none" stroke="#f6b64b" stroke-width="2.4"/><path d="M9.6 13.5h4.8M8.2 17h7.6" stroke="#f6b64b" stroke-width="2.2"/></svg>Road work</div>'
     +'<div class="ab">'+road.def.short+' '+(inbAvg>0?'inbound':'outbound')+' near '+areaHint+' — right lane closed</div>';
   document.getElementById('alerts').appendChild(el);
-  workZones.push({road,dir,a0,a1,lane,capMph:38,abMat,taper});
+  workZones.push({road,dir,a0,a1,lane,capMph:38,abMat,taper,closures,grp});
 }
 
 /* ---------------- storm flooding at underpasses ---------------- */

@@ -1,3 +1,4 @@
+import {isolated,passTarget} from './render/obstructions.js';
 import {rollTour} from './render/rolling.js';
 import {tourYieldGap} from './render/roundabouts.js';
 import {streetTour} from './route/street-tour.js';
@@ -444,10 +445,14 @@ function headlightTextures() {
       const along = Math.min(1, dist / 4) * (dist < 10 ? 0.4 + 0.6 * dist / 10 : 1) * (1 - 0.55 * smooth(22, 40, dist)) * (1 - smooth(42, 56, dist));
       for (let i = 0; i < w; i++) {
         const xm = (0.5 - i / (w - 1)) * 18;      /* metres across, + = driver's right (-x in car space) */
-        const kick = dist > 10 ? Math.max(0, xm) * 0.12 * Math.min(1, (dist - 10) / 10) : 0;
+        // Two low-beam hot spots blend ahead, with a softer passenger-side shoulder.
+        const kick = .24*smooth(5,22,dist)*smooth(0,4,xm);
         const e = Math.abs(xm) / (half * (1 + kick));
         const lat = Math.exp(-e * e * 1.6);
-        const hot = 0.75 + 0.5 * Math.exp(-Math.pow((dist - 18) / 9, 2)) * Math.exp(-xm * xm / 14);
+        const sigma=.44+.085*dist;
+        const left=Math.exp(-((xm+.79)**2)/(2*sigma*sigma));
+        const right=Math.exp(-((xm-.79-.035*dist)**2)/(2*sigma*sigma));
+        const hot=(.42+.42*left+.48*right)*(.94+.28*Math.exp(-((dist-19)**2)/150))*(1-smooth(7,8.95,Math.abs(xm)));
         const v = Math.max(0, Math.min(1, along * lat * hot * 0.8));
         const k = 4 * (j * w + i);
         d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = v * 255;
@@ -1735,7 +1740,7 @@ function icRealLeft(x, z, t) {
     clearObj();
     window._followOff = { x: 0, z: 0 };
     S.kind = kind; S.mode = mode; S.dest = dest; S.destTz = (dest && dest.tz) || null; S.view = 'chase'; S.v = 0; S.pitch = 0; S.roll = 0; S.s = 0; S._si = 0; S.progBase = 0; S.route = null; S._eta = null; S._etaF = 0; S._cm = null; S.phase = ''; S.odo = 0; S.vy = 0; S.taxi = null; S.pull = null;
-    S.taxiChecked=false;S.checkedBay=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
+    S.bypass=null;S.detourAfter=0;S.taxiChecked=false;S.checkedBay=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
     const cx = origin.x, cz = origin.z;
     S.origin = { x: cx, z: cz }; S.leg = 'out'; S.waitT = 0; S.orbT = 0;
     if (kind === 'car') {
@@ -2089,17 +2094,24 @@ function icRealLeft(x, z, t) {
   const o = {}, v3 = new THREE.Vector3(), look = new THREE.Vector3();
   /* nearest simulated car ahead in our lane, and red/amber stop lines ahead → IDM virtual leaders */
   function leaderAhead(T, px, pz, hd, maxD, latW = 1.7) {
-    let gap = maxD, lv = 30;
+    let gap = maxD, lv = 30, obstruction=null;
     const fx = Math.sin(hd), fz = Math.cos(hd);
     if (T && T.active) for (const c of (T.nearby?.(px,pz,maxD)||T.active)) {
       if (px < c.x0 - maxD || px > c.x1 + maxD || pz < c.z0 - maxD || pz > c.z1 + maxD || !c.lanes) continue;
-      for (const lane of c.lanes) for (const car of lane) {
+      if(c.obstacles)for(const p of c.obstacles){
+        const dx=p.x-px,dz=p.z-pz,along=dx*fx+dz*fz;
+        if(along<=0||Math.abs(p.y-S.p.y)>2.5||Math.abs(dx*fz-dz*fx)>latW||p.fx*fx+p.fz*fz<.75)continue;
+        const space=along-p.radius-2.65;
+        if(space<gap){gap=space;lv=0;obstruction=p}
+      }
+      for (const lane of c.lanes) for (let i=0;i<lane.length;i++) {
+        const car=lane[i];
         if (car._px == null || Math.abs(car._py-S.p.y)>3) continue;
         const dx = car._px - px, dz = car._pz - pz, along = dx * fx + dz * fz;
         if (along < 1 || along - 2.65 - (car.len||4)/2 > gap) continue;
         if (Math.abs(dx * fz - dz * fx) > latW || (car._fx * fx + car._fz * fz) < 0.75) continue;
         const space=along-2.65-(car.len||4)/2;
-        if(space<gap){gap=space;lv=car.v;}
+        if(space<gap){gap=space;lv=car.v;obstruction=car.stopTime>5&&isolated(car,lane,i)?car:null;}
       }
     }
     let nearestStop=null,stopDistance=Infinity;
@@ -2112,13 +2124,13 @@ function icRealLeft(x, z, t) {
         return;
       }
       if (state === 'y' && along < (S.v * S.v) / (2 * 3.5)) return; /* too close to stop on amber: go */
-      if (along - 1.5 < gap) { gap = along - 1.5; lv = 0; }
+      if (along - 1.5 < gap) { gap = along - 1.5; lv = 0;obstruction=null; }
     },true);
     // Only the next sign owns the stop timer. A second sign down the
     // same street must not reset the driver's dwell every frame.
     if(nearestStop&&stopDistance-1.5<gap&&!T.canLeaveStop(nearestStop,S,stopDistance-1.5,S.v))
       return [stopDistance-1.5,0];
-    return [gap, lv];
+    return [gap, lv,obstruction];
   }
   function idm(v, v0, gap, lv, a = 2.2) {
     const b = 3.2, s0 = 3, Th = 1.3;
@@ -2186,7 +2198,7 @@ function icRealLeft(x, z, t) {
       lp.connect(g); g.connect(ac.destination);
     } catch (e) { /* ignore */ }
   }
-  function laneStep(T, P, o, dt, v0, gap, lv) {
+  function laneStep(T, P, o, dt, v0, gap, lv, obstruction) {
     const ln = Math.max(1, o.ln || 1), lw = o.lw || 3.5;
     // Houston routes are already sampled on the outer lane. Convert to
     // the inner reference used by laneStep exactly once.
@@ -2201,8 +2213,24 @@ function icRealLeft(x, z, t) {
     S._lcT = (S._lcT || 0) - dt; S._laneManT = Math.max(0, (S._laneManT || 0) - dt);
     const remain = S.remain != null ? S.remain : 1e9;
     const at = (k) => [o.x + o.lx * (ln - 1 - k) * lw, o.z + o.lz * (ln - 1 - k) * lw];
+    const stalled=outer&&obstruction&&ln>1&&gap<Math.max(45,S.v*5)&&
+      !P[o.i].parking&&!P[o.i].circle&&!P[o.i].departure&&remain>28;
+    if(S.bypass&&obstruction?.radius&&S.bypass.block.x===obstruction.x&&S.bypass.block.z===obstruction.z)S.bypass.block=obstruction;
+    if(S.bypass&&(S.bypass.lanes!==ln||S.s>S.bypass.until||
+      (obstruction&&S.bypass.block!==obstruction&&Math.abs(S.latCur-(ln-1-S.lane)*lw)<.22)))S.bypass=null;
+    if(stalled&&!S.bypass&&S._lcT<=0){
+      const next=passTarget(S.lane,ln,k=>{
+        const [x,z]=at(k);
+        return laneClear(T,x,z,S.hd)&&leaderAhead(T,x,z,S.hd,170)[0]>Math.max(20,gap+12);
+      });
+      S._lcT=.45;
+      if(next!==S.lane){
+        S.bypass={lanes:ln,until:S.s+Math.max(22,gap+20),block:obstruction};
+        S.lane=next;S._lcT=3;
+      }
+    }
     if (S.lane < 0) S.lane = 0;
-    else if (S._lcT <= 0 && S.v > .5 && ln > 1 && !S.filter && !P[o.i].circle && !P[o.i].departure && !P[o.i].parking) {
+    else if (!stalled && !S.bypass && S._lcT <= 0 && S.v > .5 && ln > 1 && !S.filter && !P[o.i].circle && !P[o.i].departure && !P[o.i].parking) {
       S._lcT = 1;
       const mustRight = remain < 220 || exitAhead(P, o.i, Math.max(90,S.v*7));
       if (mustRight && S.lane > 0) { const q = at(S.lane - 1); if (laneClear(T, q[0], q[1], S.hd)) { S.lane--; S._lcT = 4; } }
@@ -2224,7 +2252,9 @@ function icRealLeft(x, z, t) {
     const cw = ln + ':' + lw.toFixed(2) + ':' + (o.name || '');
     let prev = Math.max(0, Math.min(hi, S.latCur || 0));
     if (S._lcw !== cw) { S._lcw = cw; }
-    S.latCur = laneMotion(prev,tgt,S.v,rate,dt);
+    // Use a low-speed steering arc when pulling away behind a stalled car.
+    // The forward step is still bounded by the measured bumper gap.
+    S.latCur = laneMotion(prev,tgt,S.bypass?Math.min(12,S.v*10):S.v,rate,dt);
     const next=P[o.i+1];
     const distance=Math.max(0,next.s-S.s);
     const alignment=(next.lx||0)*o.lx+(next.lz||0)*o.lz;
@@ -2288,6 +2318,25 @@ function icRealLeft(x, z, t) {
     const [g2, l2] = leaderAhead(T, S.p.x, S.p.z, S.hd, 200, 0.95);
     return [g2, l2, tg < 120 ? tv : 99];
   }
+  function detour(T,obstacle){
+    if(!S.dest||!obstacle?.c||!T?.carriageways||S.icDrive||!houstonTour()||
+       S.remain<60||S.detourAfter>performance.now())return false;
+    S.detourAfter=performance.now()+10000;
+    const path=findRoute(T,S.p.x,S.p.z,S.dest.x,S.dest.z,{
+      local:true,recover:true,trafficAware:true,ban:new Set([obstacle.c]),
+      acceptStart:p=>Math.hypot(p.x-S.p.x,p.z-S.p.z)<8
+    });
+    if(!path||path.length<2)return false;
+    const lane=followLane(path),first=lane[0],second=lane[1];
+    if(Math.hypot(first.x-S.p.x,first.z-S.p.z)>2.2||Math.abs(first.y-S.p.y)>2||
+       Math.sin(S.hd)*(second.x-first.x)+Math.cos(S.hd)*(second.z-first.z)<0)return false;
+    const parked=parkingRoute(lane,T.carriageways,obstructedCurb);
+    if(parked===lane||parked.at(-1).s>S.remain*2+1300)return false;
+    S.progBase=tourProgress();S.route=parked;S.parkingReady=true;S.checkedBay=false;
+    S.s=S._si=S.latCur=S.prevLanes=0;S.lane=null;S.bypass=null;S._eta=null;
+    S.tripLen=S.remain=parked.at(-1).s;
+    note('Taking a detour around a blocked road.');return true;
+  }
   function stepCar(dt) {
     const T = getTraffic && getTraffic();
     if (T && T.setEgo) T.setEgo(S.phase==='arrived'&&S.parkingReady?null:S.p.x, S.p.z, Math.abs(S.v),S.p.y);
@@ -2312,10 +2361,15 @@ function icRealLeft(x, z, t) {
       /* live-traffic speed target refreshed twice a second, not every frame */
       if (!S._cm || (S._cmT -= dt) <= 0 || S._cm.ff !== o.ff || S._cm.cr !== S.cruise) { S._cm = { v: cruiseMps(o.ff, o.x, o.z), ff: o.ff, cr: S.cruise }; S._cmT = 0.5; }
       const v0 = Math.min(S._cm.v, curveLimit(P, o.i),P[o.i].circle?6.6:P[o.i].parking?2.2:P[o.i].departure?3.5:Infinity);
-      let [gap, lv] = leaderAhead(T, S.p.x, S.p.z, S.hd, 200);
-      const yieldGap=tourYieldGap(T,P,o.i,S.s);if(yieldGap<gap){gap=yieldGap;lv=0}
+      let [gap, lv,obstruction] = leaderAhead(T, S.p.x, S.p.z, S.hd, 200);
+      const yieldGap=tourYieldGap(T,P,o.i,S.s);if(yieldGap<gap){gap=yieldGap;lv=0;obstruction=null}
+      if(obstruction&&o.ln===1&&gap<125&&!P[o.i].departure&&!P[o.i].parking&&detour(T,obstruction))return;
       const barrier=gap; const moto = !!(S.obj && S.obj.userData.moto); let vCap = 1e9;
       if (moto) { const f = motoFilter(T, P, o, gap, lv); if (f) { gap = f[0]; lv = f[1]; vCap = Math.min(22, f[2] + 4.5); } } else S.filter = false;
+      if(obstruction&&S.bypass&&gap>.6&&S.bypass.block===obstruction){
+        // Close part of the usual 3 m standstill buffer while steering out.
+        vCap=Math.min(vCap,1.1);gap+=2.45;
+      }
       // IDM holds 3 m behind a virtual obstacle. Put it beyond the parking target.
       const stopGap=houstonTour()&&!S.icDrive?-3:2; if (end - S.s - stopGap < gap) { gap = Math.max(0.1, end - S.s - stopGap); lv = 0; }
       const acc = Math.max(-7, idm(S.v, Math.min(v0, vCap), gap, lv, moto ? 3.4 : 2.2));
@@ -2323,7 +2377,7 @@ function icRealLeft(x, z, t) {
       const ds = Math.min(S.v*dt,Math.max(0,barrier-.35)); if(ds<S.v*dt) S.v=Math.min(S.v,lv); S.s = Math.min(end, S.s + ds * (o.k || 1)); S.odo += ds; /* intercity: map metres per real metre */
       sampleAt(P, S.s, o);
       S.p.set(o.x, o.y, o.z);
-      if(S.icDrive||S.useLaneOffsets||houstonTour())laneStep(T, P, o, dt, v0, gap, lv);
+      if(S.icDrive||S.useLaneOffsets||houstonTour())laneStep(T, P, o, dt, v0, barrier, lv, obstruction);
       else { S.latYaw=0; S._ln=o.ln; S.lane=0; }
       S.hd=tourHeading(P,o.i,S.s,S.v,S.hd,dt);
       if(S._gpsSegment!==P[o.i]){S._gpsSegment=P[o.i];S.info=roadTitle(S._gpsSegment)} S.limit=P[o.i].departure||P[o.i].parking?null:o.ff;
@@ -2966,8 +3020,8 @@ function icRealLeft(x, z, t) {
       const on = nf > 0.08;
       L.head.opacity = on ? 0.65 + 0.35 * nf : 0.2;
       L.tail.opacity = 0.3 + 0.7 * nf;
-      const poolOp = on ? nf * 0.34 : 0;
-      const lensOp = on ? 0.45 + nf * 0.5 : 0.18;
+      const poolOp = on ? nf * 0.42 : 0;
+      const lensOp = on ? 0.32 + nf * 0.4 : 0.15;
       if (L.pools) for (const m of L.pools) m.opacity = poolOp;
       else if (L.pool) L.pool.opacity = poolOp;
       if (L.lenses) for (const m of L.lenses) m.opacity = lensOp;

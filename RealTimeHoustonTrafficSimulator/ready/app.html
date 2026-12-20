@@ -65,7 +65,7 @@
   body.city-austin #whereami .dist{letter-spacing:.02em;font-weight:800}
   body.city-austin #wxPlace,body.city-austin #wrSub,body.city-austin #mHudDesc{letter-spacing:.03em}
   #sign .sub{font-size:11px;font-weight:700;color:#e8c49a;letter-spacing:.09em;margin-top:5px;text-transform:uppercase}
-  #clockRow{display:flex;align-items:baseline;gap:12px;margin-top:12px}
+  #clockRow{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;margin-top:12px}
   #clock{font-family:'Overpass Mono',monospace;font-size:32px;font-weight:700;letter-spacing:.02em;
     text-shadow:0 1px 3px rgba(0,0,0,.4)}
   #phase{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#ffe08a}
@@ -497,7 +497,7 @@
   #whereami .road{font-size:10.5px;color:var(--dim);font-weight:700;border-left:1px solid var(--panel-line);
     padding-left:8px;margin-left:1px}
 
-  #vtag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;font-size:9px;
+  #vtag{display:inline-block;margin-left:auto;white-space:nowrap;padding:1px 7px;border-radius:99px;font-size:9px;
     font-weight:900;letter-spacing:.08em;background:#2a1e14;border:1px solid rgba(224,122,46,.4);color:var(--amber);
     vertical-align:1px}
 
@@ -1081,7 +1081,7 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 #controlScroll{margin-top:8px}
 @media(max-height:600px){#panel #mTabs button{min-height:30px;padding:3px;font-size:12px}#panel{padding-block:8px}}
 @media(max-width:680px) and (max-height:520px){#panel #mTabs{grid-template-columns:repeat(4,minmax(0,1fr))}#panel{max-height:75dvh}}
-</style>  <script type="module" crossorigin src="/assets/app-C02djdLx.js"></script>
+</style>  <script type="module" crossorigin src="/assets/app-CVtYtdzW.js"></script>
   <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
 </head>
 <body>
@@ -1095,8 +1095,8 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 <div class="railScroll" id="cityScroll" tabindex="0" role="region" aria-label="Houston updates">
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
-  <div class="sub">Live conditions <span id="vtag">v10.143.4</span></div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div></div>
+  <div class="sub">Live conditions</div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v10.144.0</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>

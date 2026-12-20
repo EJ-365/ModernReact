@@ -135,9 +135,7 @@ function applyCityChrome(city, pack) {
   if (h1) h1.innerHTML = name + '<br>Traffic Simulator';
   const sub = document.querySelector('#sign .sub');
   if (sub) {
-    const vtag = document.getElementById('vtag');
-    const badge = vtag ? vtag.outerHTML : '';
-    sub.innerHTML = slogan + ' · Live conditions ' + badge;
+    sub.textContent = slogan + ' · Live conditions';
   }
   const wx = document.getElementById('wxPlace');
   if (wx) wx.textContent = (pack && pack.wxPlace) || name + ' · Downtown';

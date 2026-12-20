@@ -13,14 +13,17 @@ function poleGeometry(h, arm) {
   const pole = new THREE.CylinderGeometry(0.11, 0.17, h, 5, 1, true); pole.translate(0, h / 2, 0);
   const parts = [pole];
   for (const sd of arm === 2 ? [1, -1] : arm ? [1] : []) {
-    const a = new THREE.BoxGeometry(0.12, 0.12, 2.6); a.translate(0, h - 0.15, sd * 1.3); parts.push(a);
+    const a=new THREE.CylinderGeometry(.057,.085,2.68,6,1,true);
+    a.rotateX(sd*1.31);a.translate(0,h-.46,sd*1.29);parts.push(a);
+    const shell=new THREE.BoxGeometry(.54,.16,1.08);
+    shell.translate(0,h-.13,sd*2.55);parts.push(shell);
   }
   return mergeSimple(parts);
 }
 function headGeometry(h, arm) {
   const parts = [];
   if (!arm) { const g = new THREE.CylinderGeometry(0.38, 0.26, 0.7, 6); g.translate(0, h + 0.25, 0); parts.push(g); }
-  for (const sd of arm === 2 ? [1, -1] : arm ? [1] : []) { const g = new THREE.BoxGeometry(0.5, 0.24, 1.05); g.translate(0, h - 0.25, sd * 2.55); parts.push(g); }
+  for (const sd of arm === 2 ? [1, -1] : arm ? [1] : []) { const g = new THREE.BoxGeometry(0.44, 0.085, .93); g.translate(0, h - 0.25, sd * 2.55); parts.push(g); }
   return mergeSimple(parts);
 }
 function mergeSimple(geos) {
@@ -45,7 +48,7 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
   const poolTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
     const g = x.createRadialGradient(32, 32, 1, 32, 32, 31);
-    g.addColorStop(0, 'rgba(255,236,205,0.85)'); g.addColorStop(0.3, 'rgba(255,224,178,0.35)'); g.addColorStop(0.65, 'rgba(255,211,161,0.1)'); g.addColorStop(1, 'rgba(255,211,161,0)');
+    g.addColorStop(0, 'rgba(255,236,205,0.85)'); g.addColorStop(0.3, 'rgba(255,231,197,0.42)'); g.addColorStop(0.65, 'rgba(255,221,185,0.13)'); g.addColorStop(1, 'rgba(255,211,161,0)');
     x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
   })();
   const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0, blending: THREE.NormalBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 });
@@ -105,13 +108,13 @@ export function createHoustonStreetlights({ parent, net, baseY = 0, kv = 1, url 
       list.forEach(([x, y, z, yaw, r], i) => {
         d.position.set(x, y, z); d.rotation.set(0, yaw, 0); d.scale.set(1, 1, 1); d.updateMatrix();
         pm.setMatrixAt(i, d.matrix); hm.setMatrixAt(i, d.matrix);
-        for (const sd of K.arm === 2 ? [1, -1] : K.arm ? [1] : [0]) pools.push([x + Math.sin(yaw) * sd * 2.55, y, z + Math.cos(yaw) * sd * 2.55, r, K.h]);
+        for (const sd of K.arm === 2 ? [1, -1] : K.arm ? [1] : [0]) pools.push([x + Math.sin(yaw) * sd * 2.55, y, z + Math.cos(yaw) * sd * 2.55, r, K.h,yaw]);
       });
       pm.computeBoundingSphere(); hm.computeBoundingSphere();
       g.add(pm, hm);
     });
     const lp = new THREE.InstancedMesh(poolGeo, poolMat, pools.length);
-    pools.forEach(([x, y, z, r], i) => { d.position.set(x, y + 0.24, z); d.rotation.set(0, 0, 0); d.scale.set(r*2.7, 1, r*2.7); d.updateMatrix(); lp.setMatrixAt(i, d.matrix); });
+    pools.forEach(([x, y, z, r,h,yaw], i) => { d.position.set(x, y + 0.24, z); d.rotation.set(0,yaw,0); d.scale.set(r*3.18,1,r*2.36); d.updateMatrix(); lp.setMatrixAt(i, d.matrix); });
     lp.computeBoundingSphere(); lp.renderOrder = 2; g.add(lp);
     for(const [x,y,z,r,h] of pools){
       points.push(x,y+h-.32,z);

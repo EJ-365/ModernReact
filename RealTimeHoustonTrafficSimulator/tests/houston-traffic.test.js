@@ -283,3 +283,45 @@ test('turning off school service removes only school buses from traffic counts',
  assert.equal(T.stats.cars,before-1);
  assert.ok(!c.lanes[0].includes(car)&&c.lanes[0].includes(ordinary));
 });
+
+test('stopped traffic passes an isolated disabled vehicle on a signalized road',()=>{
+ const T=createHoustonTraffic({net:[way([0,0,500,0,1000,0],{h:'primary',l:2,w:8.2})],rand:seeded(7),mkCar:()=>({len:5})});
+ T.tick(.05,200,0,400);
+ T.setSignals([[500,0]]);
+ const c=T.carriageways[0],lane=c.lanes[0],driver=lane[0],disabled=lane[1];
+ lane.splice(2);c.lanes[1].length=0;
+ Object.assign(driver,{u:190,v:0});Object.assign(disabled,{u:198,v:0});
+ for(let i=0;i<300;i++){
+   disabled.u=198;disabled.v=0;
+   T.tick(.05,200,0,400);T.forEach(()=>{},.05);
+ }
+ assert.equal(driver.li,1);assert.ok(driver.u>210);
+});
+test('active barriers are lane specific, clearable, and ignore elevated crossings',()=>{
+ const T=createHoustonTraffic({net:[way([0,0,1000,0],{h:'primary',l:2,w:8.2})],rand:seeded(7),mkCar:()=>({len:5})});
+ T.tick(.05,200,0,400);
+ const c=T.carriageways[0],driver=c.lanes[0][0];
+ c.lanes[0].splice(1);c.lanes[1].length=0;
+ const barrier={x:220,z:1.75,y:0,fx:1,fz:0,radius:6};
+ T.setBlocks([barrier,{...barrier,y:8}]);
+ assert.equal(c.obstacles.length,1);assert.equal(c.obstacles[0].lane,0);
+ Object.assign(driver,{u:168,v:8});
+ for(let i=0;i<160;i++){T.tick(.05,200,0,400);T.forEach(()=>{},.05)}
+ assert.equal(driver.li,1);assert.ok(driver.u>220);
+ T.setBlocks([]);assert.equal(c.obstacles,null);
+});
+
+test('a queue can clear a persistent stalled car one driver at a time',()=>{
+ const T=createHoustonTraffic({net:[way([0,0,2000,0],{l:2,w:8.2})],rand:seeded(9),mkCar:()=>({len:5})});
+ T.tick(.05,400,0,200);
+ const c=T.carriageways[0],lane=c.lanes[0];
+ c.lanes[1].length=0;lane.splice(7);
+ const disabled=lane.at(-1),followers=lane.slice(0,-1);
+ assert.equal(followers.length,6);
+ lane.forEach((v,i)=>Object.assign(v,{u:350+8*i,v:0}));
+ for(let i=0;i<800;i++){
+   disabled.u=398;disabled.v=0;
+   T.tick(.05,400,0,200);T.forEach(()=>{},.05);
+ }
+ assert.ok(followers.every(v=>v.u>410),followers.map(v=>v.u).join(','));
+});
