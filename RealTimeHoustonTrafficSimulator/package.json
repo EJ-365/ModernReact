@@ -1,11 +1,12 @@
 {
   "name": "houston-traffic-simulator",
   "private": true,
-  "version": "10.152.1",
+  "version": "11.1.1",
   "type": "module",
   "description": "Award-ready 3D Houston metro simulator + marketing site. Created by Ejay Gabriel.",
   "author": "Ejay Gabriel",
   "scripts": {
+    "build:engine": "node engine/build.mjs",
     "dev": "vite --port 5176 --strictPort",
     "build": "vite build",
     "preview": "vite preview --port 5176 --strictPort",

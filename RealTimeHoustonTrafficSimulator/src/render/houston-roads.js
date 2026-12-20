@@ -1,3 +1,5 @@
+import {alignRoads} from './road-alignment.js';
+import {roadFrame} from '../engine/runtime.js';
 import {curbStreet} from './residential-parking.js';
 import {alignStripes} from './road-details.js';
 import {clearPiers} from './pier-clearance.js';
@@ -95,6 +97,11 @@ class Bucket {
 
 /** Polyline with per-point height, tangent-normal frames and arc length. */
 export function frame(pts, ys) {
+  const fast=roadFrame(pts,ys);
+  if(fast)return fast;
+  return frameJS(pts,ys);
+}
+export function frameJS(pts,ys){
   const n = pts.length / 2, nx = new Float32Array(n), nz = new Float32Array(n), m = new Float32Array(n), cum = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
@@ -489,6 +496,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
 
   const majorGroup = new THREE.Group(); root.add(majorGroup);
   const ready = fetch(base + 'roads-major.json').then((r) => r.json()).then(async (d) => {
+    alignRoads(d.roads);
     await build(d.roads, solveHeights(d.roads), majorGroup);
     return stats;
   });
@@ -555,6 +563,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
             const parked=parkedCars(curb.slice(0,eco?48:120));
             if(parked)g.add(parked);
           }
+          alignRoads(d.roads);
           const heights=d.roads.some(r=>r.b||r.y>0)?solveHeights(d.roads):null;
           await build(d.roads, heights, g, tnet);
           if (tiles.has(layer + key)) { tileNets.set(layer + key, tnet); for (const fn of tileListeners) fn('add', layer + key, tnet); }

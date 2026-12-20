@@ -1168,6 +1168,7 @@ canvas.addEventListener('webglcontextrestored',()=>{
   document.getElementById('gpuRecovery')?.remove();
   renderer.shadowMap.enabled=false;
   try{
+    camera.aspect=Math.max(1,innerWidth)/Math.max(1,innerHeight);camera.updateProjectionMatrix();
     clarity.value='native';
     try{localStorage.removeItem(clarityKey)}catch{}
     applyClarity();
@@ -14666,8 +14667,16 @@ document.querySelectorAll('#volBtns .btn').forEach(b=>b.addEventListener('click'
   document.querySelectorAll('#volBtns .btn').forEach(x=>x.classList.remove('on'));
   b.classList.add('on');volumeMode=b.dataset.vol;}));
 
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  applyClarity();
+let resizePending=false;
+addEventListener('resize',()=>{
+  if(resizePending)return;
+  resizePending=true;
+  requestAnimationFrame(()=>{
+    resizePending=false;
+    if(!innerWidth||!innerHeight||recovering)return;
+    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+    applyClarity();
+  });
 });
 
 /* ---------------- boot & main loop ---------------- */

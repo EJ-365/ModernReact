@@ -1,3 +1,4 @@
+import {postedMph,alignRoads} from './road-alignment.js';
 import {pavement,corner,upstream} from './sign-clearance.js';
 import {circleAt} from './roundabouts.js';
 /**
@@ -114,32 +115,61 @@ export function planFreewaySigns(roads) {
 }
 
 
-/* posted limits used by TxDOT / City of Houston where OSM has no maxspeed tag */
-export function speedFor(r, x, z) {
-  const inLoop = Math.hypot(x, z) < 9000;
-  if (r.h === 'motorway') return inLoop ? 60 : 65;
-  if (r.h === 'trunk') return 55;
-  if (r.h === 'primary') return inLoop ? 35 : 45;
-  if (r.h === 'secondary') return inLoop ? 35 : 40;
-  return 0;
-}
-export function planSpeedSigns(roads, every = 1400) {
-  const out = [];
-  for (const r of roads) {
-    const v0 = speedFor(r, r.p[0], r.p[1]);
-    if (!v0 || r.b || r.y > 0) continue;
-    const p = r.p, step = r.h === 'motorway' ? every * 1.6 : every;
-    let acc = step * 0.45;
-    for (let i = 2; i < p.length; i += 2) {
-      const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], L = Math.hypot(dx, dz);
-      if (L < 1) continue;
-      acc += L;
-      if (acc < step) continue;
-      acc = 0;
-      out.push({ x: p[i - 2] + dx * 0.5, z: p[i - 1] + dz * 0.5, ux: dx / L, uz: dz / L, w: r.w || 8, mph: String(speedFor(r, p[i], p[i + 1])) });
-    }
-  }
-  return out;
+export const speedFor=postedMph;
+
+export function planSpeedSigns(roads,every=1400,blocked=pavement(roads)){
+ const out=[],zones=new Map(),buckets=new Map();
+ // Prefer locations just beyond a zone change or through intersection.
+ for(const r of roads){
+   const p=r.p,limit=postedMph(r);
+   if(!limit||r.b||r.y||r.t||r.j||r.h.endsWith('_link'))continue;
+   for(const i of [0,p.length-2]){
+     const key=nodeKey(p[i],p[i+1]);
+     let list=zones.get(key);
+     if(!list)zones.set(key,list=[]);
+     list.push({limit,name:r.r||r.n});
+   }
+ }
+ const candidates=[];
+ for(const r of roads){
+   const mph=postedMph(r),p=r.p;
+   if(!mph||r.b||r.y||r.t||r.j||r.h.endsWith('_link'))continue;
+   const freeway=r.h==='motorway',w=Math.max(r.w||8,r.wa||0,r.wb||0);
+   const edge=freeway?4.8:2.4;
+   const spacing=Math.max(100,every)*(freeway?1.6:1),margin=freeway?40:24;
+   const total=p.length-2;
+   for(const dir of (r.o===-1||r.o==='-1'?[-1]:r.o&&r.o!=='no'&&r.o!=='0'?[1]:[1,-1])){
+     const start=dir===1?0:total;
+     const connected=zones.get(nodeKey(p[start],p[start+1]))||[];
+     const change=connected.some(s=>s.name&&s.name===(r.r||r.n)&&s.limit!==mph);
+     let length=0;
+     for(let j=2;j<p.length;j+=2)length+=Math.hypot(p[j]-p[j-2],p[j+1]-p[j-1]);
+     if(length<2*margin)continue;
+     let distance=0,next=margin;
+     for(let i=start;i>=0&&i<=total;i+=dir*2){
+       const j=i+dir*2;if(j<0||j>total)break;
+       const dx=p[j]-p[i],dz=p[j+1]-p[i+1],len=Math.hypot(dx,dz);
+       if(len>=9&&distance+len>=next){
+         const ux=dx/len,uz=dz/len;
+         for(let d=Math.max(4,next-distance);d<=len-4&&distance+d<=length-margin;d+=Math.min(20,spacing)){
+           const x=p[i]+ux*d,z=p[i+1]+uz*d,off=w/2+edge;
+           const px=x-uz*off,pz=z+ux*off;
+           if(blocked(px,pz)||blocked(px-ux*6,pz-uz*6)||blocked(px+ux*6,pz+uz*6))continue;
+           candidates.push({x,z,ux,uz,w,edge,mph:String(mph),id:r.id,spacing,ref:r.r||r.n||r.id,priority:change?2:connected.length>2?1:0});
+           next=distance+d+spacing;d+=spacing-Math.min(20,spacing);
+         }
+       }
+       distance+=len;
+     }
+   }
+ }
+ candidates.sort((a,b)=>b.priority-a.priority);
+ for(const s of candidates){
+   const list=buckets.get(s.ref)||[];
+   if(list.some(t=>t.ux*s.ux+t.uz*s.uz>.72&&(t.x-s.x)**2+(t.z-s.z)**2<(t.mph===s.mph?s.spacing:65)**2))continue;
+   list.push(s);buckets.set(s.ref,list);out.push(s);
+ }
+ return out;
 }
 /* Houston-area cities / suburbs (city-hall area, WGS84) for "Welcome to …" monument signs */
 export const SUBURBS = [
@@ -203,12 +233,19 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
   let plan = null; const live = new Map(); const blades = new Map(); const bladeTiles = new Set();
   let majorNodes = null; let polesDirty = true;
   let mainPaved=()=>false;
+  const speedCells=new Map();
+  const cell=(x,z)=>Math.floor(x/1600)*10000+Math.floor(z/1600);
   const controls=[], controlled=new Set();
   const ready = Promise.all([fetch(roadsMajorUrl).then(r=>r.json()),fetch(base+'signals.json').then(r=>r.json()).catch(()=>null)]).then(([d,lights])=>{
     for(const [x,z] of lights?.s||[])controlled.add(nodeKey(x,z));
-    mainPaved=pavement(d.roads);
+    alignRoads(d.roads);mainPaved=pavement(d.roads);
     plan = planFreewaySigns(d.roads);
-    plan.speed = planSpeedSigns(d.roads);
+    plan.speed = planSpeedSigns(d.roads,1400,mainPaved);
+    for(const [i,s] of plan.speed.entries()){
+      const k=cell(s.x,s.z);
+      if(!speedCells.has(k))speedCells.set(k,[]);
+      speedCells.get(k).push(i);
+    }
     plan.welcome = planWelcome(d.roads);
     majorNodes = new Map();
     for (const r of d.roads) { if (!r.n || r.b || r.y > 0) continue; const p = r.p; for (let i = 0; i < p.length; i += 2) majorNodes.set(nodeKey(p[i], p[i + 1]), r); }
@@ -256,7 +293,7 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
   }
   function makeSpeed(s) {
     const g = new THREE.Group();
-    const nx = -s.uz, nz = s.ux, off = s.w / 2 + 2.4, x = s.x + nx * off, z = s.z + nz * off;
+    const nx = -s.uz, nz = s.ux, off = s.w / 2 + s.edge, x = s.x + nx * off, z = s.z + nz * off;
     addPole(g, x, z, 2.6, false);
     g.add(panel([s.mph], 'speed', 0.9, 1.2, x, 2.75, z, Math.atan2(s.ux, s.uz) + Math.PI));
     return g;
@@ -372,12 +409,22 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
       for (const [i, s] of plan.exits.entries()) { const d = Math.hypot(s.x - camX, s.z - camZ); if (d < radius) want.push([d, 'e' + i, s]); }
       for (const [i, s] of plan.shields.entries()) { const d = Math.hypot(s.x - camX, s.z - camZ); if (d < radius) want.push([d, 's' + i, s]); }
       for (const [i, s] of plan.welcome.entries()) { const d = Math.hypot(s.x - camX, s.z - camZ); if (d < 2400) want.push([d * 0.5, 'w' + i, s]); }
-      if (show) for (const [i, s] of plan.speed.entries()) { const d = Math.hypot(s.x - camX, s.z - camZ); if (d < 1600) want.push([d + 400, 'v' + i, s]); }
+      if(show){
+        const key=cell(camX,camZ);
+        for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){
+          const ids=speedCells.get(key+x*10000+z);
+          if(!ids)continue;
+          for(const i of ids){
+            const s=plan.speed[i],d=(s.x-camX)**2+(s.z-camZ)**2;
+            if(d<1600**2)want.push([Math.sqrt(d)+400,'v'+i,s]);
+          }
+        }
+      }
       want.sort((a, b) => a[0] - b[0]);
       // Recheck after nearby streets stream in, including speed and welcome signs.
       for(let i=want.length-1;i>=0;i--){
         const [,id,s]=want[i],kind=id[0];
-        const off=s.w/2+({e:2.8,w:7,s:3,v:2.4}[kind]);
+        const off=s.w/2+({e:2.8,w:7,s:3,v:s.edge}[kind]);
         const x=s.x-s.uz*off,z=s.z+s.ux*off;
         if(mainPaved(x,z)||window.HTS_LIGHTS2?.onPave?.(x,z,null))want.splice(i,1);
       }

@@ -17,6 +17,16 @@ async function launch(){
  const panel=document.getElementById('loading');
  panel.style.cssText='display:grid;place-content:center;text-align:center;opacity:1;padding:24px';
  panel.innerHTML='<div class="lcopy"><div class="lsign">3D graphics unavailable</div><p>WebGL 2 could not start. Close other 3D tabs and check browser graphics acceleration.</p><button class="btn" type="button">Retry graphics</button></div>';
- panel.querySelector('button').onclick=()=>{panel.textContent='Reconnecting to graphics…';launch()};
+ panel.querySelector('button').onclick=()=>{panel.textContent='Reconnecting to graphics…';start()};
 }
-launch();
+async function start(){
+ try{await launch()}
+ catch(error){
+   console.error('[HTS] Startup failed',error);
+   const panel=document.getElementById('loading')||document.body.appendChild(document.createElement('div'));
+   panel.style.cssText='position:fixed;inset:0;background:#15120f;color:#f4eee8;display:grid;place-content:center;opacity:1;z-index:99999;padding:24px';
+   panel.innerHTML='<div class="lcopy" role="alert"><div class="lsign">Houston could not start</div><p>Check your connection and retry with the compatibility engine.</p><button class="btn" type="button">Restart in compatibility mode</button></div>';
+   panel.querySelector('button').onclick=()=>{const u=new URL(location.href);u.searchParams.set('engine','js');u.searchParams.set('eco','1');location.replace(u.href)};
+ }
+}
+start();

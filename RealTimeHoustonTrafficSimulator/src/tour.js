@@ -1,3 +1,4 @@
+import {follow as rustFollow} from './engine/runtime.js';
 import {signal as laneSignal,flashing} from './render/indicators.js';
 import {stalledQueue,passTarget} from './render/obstructions.js';
 import {rollTour} from './render/rolling.js';
@@ -2182,6 +2183,8 @@ function icRealLeft(x, z, t) {
   }
   function idm(v, v0, gap, lv, a = 2.2) {
     const b = 3.2, s0 = 3, Th = 1.3;
+    const value=typeof rustFollow==='function'?rustFollow(Math.max(0,v),Math.max(1,v0),gap,lv,Th,s0,a,2):undefined;
+    if(value!==undefined)return value;
     const ss = s0 + Math.max(0, v * Th + (v * (v - lv)) / (2 * Math.sqrt(a * b)));
     return a * (1 - Math.pow(Math.max(0, v) / Math.max(1, v0), 4) - Math.pow(ss / Math.max(0.5, gap), 2));
   }

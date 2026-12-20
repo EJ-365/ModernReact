@@ -1,3 +1,4 @@
+import {routeSolver} from '../engine/runtime.js';
 import {nearbyStarts,trimStart} from './departure.js';
 /**
  * Shared OSM carriageway routing for Tour + Route Planner.
@@ -194,7 +195,7 @@ export function buildPath(seq, a, b) {
 export function findRouteDetailed(T, ox, oz, dx, dz, opts = {}) {
   const C = T.carriageways;
   if (!C || !C.length) return null;
-  const byFrom = routeIndex(C);
+  const byFrom = T.routeGraph||routeIndex(C);
   const starts = opts.local ? nearbyStarts(C,ox,oz,opts.recover?310:150) : nearestCwList(C, ox, oz, 22000, 14, true);
   if (!starts.length && !opts.local) {
     const a = nearestCw(C, ox, oz, 32000, false);
@@ -221,20 +222,25 @@ export function findRouteDetailed(T, ox, oz, dx, dz, opts = {}) {
     if(path&&opts.acceptStart&&!opts.acceptStart(path[0]))return null;
     return path ? { path, seq, a, b } : null;
   };
+  const solve=routeSolver(byFrom,e=>edgeCost(e,opts),T.roadRevision);
+  function search(a,goals){
+    const path=solve?.(a,goals);
+    return path===undefined?dijkstra(a,goals,byFrom,opts):path;
+  }
   for (const a of starts) {
     if(opts.ban?.has(a.c))continue;
-    const hit = tryBuild(dijkstra(a, goalSet, byFrom, opts), a);
+    const hit = tryBuild(search(a, goalSet), a);
     if (hit) return hit;
   }
   if(opts.recover)return null;
   const hub = nearestCwList(C, 60, 60, 14000, 8, true);
   if (hub.length) {
     for (const a of starts) {
-      const toHub = dijkstra(a, new Set(hub.map((h) => h.c)), byFrom, opts);
+      const toHub = search(a, new Set(hub.map((h) => h.c)));
       if (!toHub) continue;
       const hCw = toHub[toHub.length - 1];
       const hSnap = hub.find((h) => h.c === hCw) || { c: hCw, i: Math.floor(hCw.f.n / 2) };
-      const fromHub = dijkstra(hSnap, goalSet, byFrom, opts);
+      const fromHub = search(hSnap, goalSet);
       if (!fromHub) continue;
       const hit = tryBuild(toHub.concat(fromHub.slice(1)), a);
       if (hit) return hit;
@@ -277,7 +283,10 @@ export function planRoutesWithAlt(T, ox, oz, dx, dz) {
   const avoid=new Set(jammedOnSeq(primary.seq));
   let alt=null;
   if(shared.size&&primary.a&&primary.b){
-    const seq=dijkstra(primary.a,primary.b,routeIndex(T.carriageways),{trafficAware:true,shared,avoid});
+    const graph=T.routeGraph||routeIndex(T.carriageways),opts={trafficAware:true,shared,avoid};
+    const fast=routeSolver(graph,e=>edgeCost(e,opts),T.roadRevision);
+    const answer=fast?.(primary.a,new Set([primary.b.c]));
+    const seq=answer===undefined?dijkstra(primary.a,primary.b,graph,opts):answer;
     if(seq&&seq.some(e=>!primary.seq.includes(e))){
       const path=buildPath(seq,primary.a,primary.b);
       if(path&&path.at(-1).s<=primary.path.at(-1).s*1.65)alt={path,seq,a:primary.a,b:primary.b};

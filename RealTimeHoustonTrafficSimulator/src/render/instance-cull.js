@@ -1,3 +1,4 @@
+import {visibleIds,releaseIds} from '../engine/runtime.js';
 /**
  * Instance culler — the biggest speed win for big metro scenes.
  *
@@ -80,7 +81,7 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
   function release(rec, ban) {
     const { o, N } = rec;
     if (!regs.has(o)) return;
-    regs.delete(o);
+    releaseIds(rec);regs.delete(o);
     o.getMatrixAt = rec.orig.getMatrixAt; o.getColorAt = rec.orig.getColorAt;
     o.setMatrixAt = rec.orig.setMatrixAt; o.setColorAt = rec.orig.setColorAt; o.raycast = rec.orig.raycast;
     /* cast restored props back to the prototype ones when they were inherited */
@@ -136,11 +137,15 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
     const cx = rec.cx, cy = rec.cy, cz = rec.cz, rr = rec.rr, idx = rec.idx;
     let changed=false, n = 0;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-    for (let i = 0; i < N; i++) {
+    const ids=visibleIds(rec,px,py,pz,far,k);
+    const limit=ids?ids.length:N;
+    for (let j=0;j<limit;j++) {
+      const i=ids?ids[j]:j,r=rr[i];
+      if(!ids){
       const dx = cx[i] - px, dy = cy[i] - py, dz = cz[i] - pz;
-      const r = rr[i];
       const reach = r + Math.min(far,r*k);
       if (dx*dx + dy*dy + dz*dz > reach*reach) continue;
+      }
 
       if (idx[n] !== i) {
         changed=true;

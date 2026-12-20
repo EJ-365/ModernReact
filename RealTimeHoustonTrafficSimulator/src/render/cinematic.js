@@ -172,6 +172,8 @@ export function createCinematic(opts) {
       depthTexture: reversedZ ? new THREE.DepthTexture(w, h, THREE.FloatType) : null,
     });
     composer = new EffectComposer(renderer, rt);
+    // rt dimensions already include device pixel ratio. Attach all passes in physical pixels.
+    composer.setPixelRatio(1);
     renderPass = new RenderPass(scene, camera);
     composer.addPass(renderPass);
     /* SSAO reads a standard depth buffer; with reversed-Z it mis-shades, so it only runs without it */
@@ -190,8 +192,7 @@ export function createCinematic(opts) {
     composer.addPass(gradePass);
     outputPass = new OutputPass();
     composer.addPass(outputPass);
-    composer.setPixelRatio(pr);
-    composer.setSize(_sz.x, _sz.y);
+    gradePass.uniforms.uRes.value.set(w,h);
     _cw = _sz.x; _ch = _sz.y; _cpr = pr;
     useComposer = true;
   } catch (e) {
@@ -397,8 +398,7 @@ export function createCinematic(opts) {
     renderer.getSize(_sz);
     if (_sz.x === _cw && _sz.y === _ch && pr === _cpr) return;
     _cw = _sz.x; _ch = _sz.y; _cpr = pr;
-    composer.setPixelRatio(pr);
-    composer.setSize(_sz.x, _sz.y);
+    composer.setSize(Math.max(1,Math.round(_sz.x*pr)),Math.max(1,Math.round(_sz.y*pr)));
     if (gradePass) gradePass.uniforms.uRes.value.set(_sz.x * pr, _sz.y * pr);
   }
   function resize() { syncSize(); }
@@ -410,7 +410,17 @@ export function createCinematic(opts) {
     renderPass.camera = c;
     if (ssaoPass) ssaoPass.enabled = !!ssao;
     if (gradePass) gradePass.uniforms.uTime.value = (performance.now() * 0.001) % 100;
-    composer.render();
+    try { composer.render(); }
+    catch(error) {
+      if(renderer.getContext().isContextLost())return;
+      // Drop the optional post chain once. Restore the screen before drawing again.
+      useComposer=false;
+      renderer.setRenderTarget(null);
+      renderer.resetState();
+      for(const pass of [...composer.passes,composer]){try{pass.dispose?.()}catch{}}
+      console.warn('[HTS] Effects unavailable, continuing in direct rendering',error);
+      renderer.render(s,c);
+    }
   }
 
   function render() {

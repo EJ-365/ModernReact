@@ -5,7 +5,7 @@
  */
 
 const TRACKS = [
-  /* Readded Dec 20, 2026: previous 19 songs missing from Astra v10.152.0 folder, duplicates checked, none present */
+  /* Readded Dec 20, 2026: previous 29 songs missing from Astra v11.1.0 folder, duplicates checked, none present */
   { g: 'pop', id: 'HURNimJnwvE', title: 'Until I See You', a: 'Logan Pringle, Angel' },
   { g: 'pop', id: 'Al5l_dlzQ5Y', title: 'Another Day in Paradise', a: 'dreamsoda' },
   { g: 'electronic', id: 'PsjM5jTt3Lc', title: 'Another Day in Paradise - Slowed', a: 'Stayunseen, Sebinx' },
@@ -25,7 +25,6 @@ const TRACKS = [
   { g: 'afrobeat', id: 'od2lX2tJ3Zg', title: 'Balance', a: 'Timaya' },
   { g: 'afrobeat', id: 'Lsoa24HdeIs', title: 'Romeo Must Die (RMD)', a: 'Ruger, BNXN' },
   { g: 'hiphop', id: 'Kd0lmVisaFM', title: 'Perfect Time', a: 'Roddy Ricch' },
-  /* Added Dec 20, 2026: 10 random Spotify Liked Songs not in HTS, YouTube IDs verified via oEmbed */
   { g: 'electronic', id: 'optmv-KazWk', title: 'Me And The Devil - Remix', a: 'Luke Muzzic' },
   { g: 'pop', id: 'EOLIXF8_L90', title: 'I Guess I\'d Say I\'m Sorry', a: 'Cole Tove' },
   { g: 'afrobeat', id: 'oR9zTZwUMi4', title: 'HTGT (Here Today Gone Tomorrow)', a: 'Teni' },
@@ -36,6 +35,10 @@ const TRACKS = [
   { g: 'pop', id: 'OafXBiDcz00', title: 'Too Cool For School', a: 'BluntBrad Jr' },
   { g: 'electronic', id: 'FQStbwNCl2Y', title: 'Transgender', a: 'Crystal Castles' },
   { g: 'soul', id: 'vRFS0MYTC1I', title: 'BROWN SKIN GIRL', a: 'Blue Ivy, SAINt JHN, Beyoncé, Wizkid' },
+  /* Added Dec 20, 2026: 3 Israel the creator songs per Ejay, YouTube IDs verified via oEmbed, not in HTS */
+  { g: 'gospel', id: 'KYwiuIeOmKo', title: 'I Recommend', a: 'Israel the creator' },
+  { g: 'gospel', id: 'ZMYhCMtlsW4', title: 'One Christ One Love', a: 'Israel the creator ft. Gaise Baba' },
+  { g: 'gospel', id: '526G0L5zi50', title: 'Hosanna', a: 'Israel the creator' },
   /* Added Dec 13, 2026: 2 Noisemakers songs only, per Ejay */
   { g: 'pop', id: 'gKLePHt6_HQ', title: '5000 years (五千年的烟火)', a: '嘿人李逵Noisemakers' },
   { g: 'pop', id: 'EhJZlv2BKnM', title: '白月光与朱砂痣 - 中英文版', a: '嘿人李逵Noisemakers' },

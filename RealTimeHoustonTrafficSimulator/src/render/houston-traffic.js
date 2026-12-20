@@ -1,3 +1,5 @@
+import {postedMph} from './road-alignment.js';
+import {follow} from '../engine/runtime.js';
 import {directionalLanes} from './road-paint.js';
 import {signal} from './indicators.js';
 import {assignBlocks,blockGap,isolated,stalledQueue} from './obstructions.js';
@@ -34,9 +36,7 @@ function houStyle(car, r) {
 // Prefer explicit speed tags. Class defaults are estimates for untagged roads.
 export function roadMph(r){
   if(r.j)return 15;
-  const value=String(r.maxspeed??'').trim().match(/^(\d+(?:\.\d+)?)\s*(mph|km\/h)?$/i);
-  const limit=Number(r.mph)||(value?+value[1]*(value[2]?.toLowerCase()==='mph'?1:.621371):0);
-  return limit>=5&&limit<=85?Math.round(limit):FF[r.h]||35;
+  return postedMph(r)||FF[r.h]||35;
 }
 const nodeKey = (x, z) => `${Math.round(x * 0.5)},${Math.round(z * 0.5)}`;
 const CELL = 1000;
@@ -80,6 +80,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
   }
   const stats = { carriageways: 0, active: 0, cars: 0, spawned: 0, removed: 0, waits: 0, laneChanges: 0, keepRight: 0, recovered:0, retiredEnds:0, clearedLocks:0 };
   const sig = { grid: new Map(), n: 0 };
+  let topology=0;
   const C = [], byFrom = new Map(), byTo = new Map(), grid = new Map(), tagged = new Map();
   const push = (m, key, c) => { let l = m.get(key); if (!l) m.set(key, (l = [])); l.push(c); };
   const pull = (m, key, c) => { const l = m.get(key); if (!l) return; const i = l.indexOf(c); if (i >= 0) l.splice(i, 1); if (!l.length) m.delete(key); };
@@ -183,10 +184,10 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
   return made;
   }
   /** streamed street tiles: add their carriageways, and remove them again when the tile unloads */
-  function addTile(tag, ways) { removeTile(tag); tagged.set(tag, addWays(ways)); }
+  function addTile(tag, ways) { topology++; removeTile(tag); tagged.set(tag, addWays(ways)); }
   function removeTile(tag) {
     const list = tagged.get(tag); if (!list) return;
-    tagged.delete(tag);
+    topology++;tagged.delete(tag);
     const gone = new Set(list);
     for (const c of list) {
       if (c.active) drop(c);
@@ -296,20 +297,28 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     for (const lane of c.lanes || []) { cnt(c, -lane.length); stats.removed += lane.length; }
     c.openEnd=false; c.lanes = null; c.active = false; active.delete(c);revision++;
   }
-  function bboxDist(c, x, z) {
+  function bboxDistanceSq(c, x, z) {
     const dx = Math.max(c.x0 - x, 0, x - c.x1), dz = Math.max(c.z0 - z, 0, z - c.z1);
-    return Math.hypot(dx, dz);
+    return dx*dx+dz*dz;
   }
 
   function activate(camX, camZ, camR) {
     const mx = (camX - offset) / k + offset, mz = (camZ - offset) / k + offset;
     /* Keep a generous near-camera ring so suburb streets stay populated when zoomed in */
     const R = Math.min(8200, Math.max(2200, camR * 1.85)), Rout = R * 1.25;
-    for (const c of [...active]) if (bboxDist(c, mx, mz) > Math.min(Rout, c.rmax * 1.25)) drop(c);
+    for (const c of active) {
+      c.viewDistSq=bboxDistanceSq(c,mx,mz);
+      const limit=Math.min(Rout,c.rmax*1.25);
+      if(c.viewDistSq>limit*limit)drop(c);
+    }
     const cand = [];
     const g0x = Math.floor((mx - R) / CELL), g1x = Math.floor((mx + R) / CELL), g0z = Math.floor((mz - R) / CELL), g1z = Math.floor((mz + R) / CELL);
     for (let gx = g0x; gx <= g1x; gx++) for (let gz = g0z; gz <= g1z; gz++) {
-      for (const c of grid.get(gx + ',' + gz) || []) if (!c.active && !c._seen && bboxDist(c, mx, mz) < Math.min(R, c.rmax)) { c._seen = true; cand.push(c); }
+      for (const c of grid.get(gx + ',' + gz) || []) if(!c.active&&!c._seen){
+        const limit=Math.min(R,c.rmax);
+        c.viewDistSq=bboxDistanceSq(c,mx,mz);
+        if(c.viewDistSq<limit*limit){c._seen=true;cand.push(c)}
+      }
     }
     for (const c of cand) c._seen = false;
     for (const c of cand) { c.active = true; active.add(c);revision++; refreshCong(c); c.congT = simT + 2 + rand() * 3; }
@@ -320,9 +329,9 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     const capS = Math.min(budget * 0.4, wS);
     densS = Math.max(0.22, Math.min(1, capS * 0.95 / Math.max(1, wS)));
     densF = Math.max(0.14, Math.min(1, (budget - capS) * 0.95 / Math.max(1, wF)));
-    cand.sort((a, b) => bboxDist(a, mx, mz) - bboxDist(b, mx, mz));
+    cand.sort((a, b) => a.viewDistSq-b.viewDistSq);
     const nearR = Math.max(900, Math.min(2400, camR * 1.1));
-    for (const c of active) c.near = bboxDist(c, mx, mz) < nearR;
+    for (const c of active) c.near = c.viewDistSq<nearR*nearR;
     for (const c of cand) seed(c);
     for (const c of active) c.feed = !c.prev.some((p) => p.active);
     for (const c of active) {
@@ -391,12 +400,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     }
     return 1e4;
   }
-  function leaderAhead(car, lane, i) {
-    const [g, v] = leaderPlain(car, lane, i);
-    const rg = redGap(car,g,v);
-    car.approach=rg<55;
-    return rg < g ? [rg, 0] : [g, v];
-  }
+
   // A queue on the preferred exit must not permanently trap a driver
   // when a parallel receiving lane is empty. Recheck at the actual transfer.
   function receivingLane(car,nx){
@@ -414,18 +418,7 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     }
     return pref;
   }
-  function leaderPlain(car, lane, i) {
-    if (i + 1 < lane.length) {
-      const ld = lane[i + 1];
-      return [ld.u - car.u - (ld.len + car.len) / 2, ld.v];
-    }
-    const nx = car.nx;
-    if (nx && nx.active && nx.lanes) {
-      const nl = nx.lanes[receivingLane(car,nx)];
-      if (nl.length) { const ld = nl[0]; return [car.c.L - car.u + ld.u - (ld.len + car.len) / 2, ld.v]; }
-    }
-    return [1e4, car.v];
-  }
+
   function mergeClear(c,car,tl,bypass=false) {
     if(c.circle||car.rail||Math.abs(car.lat-laneOff(c,car.li))>.35)return false;
     if(!bypass&&c.stops?.some(s=>s.u>=car.u-5&&s.u-car.u<Math.max(18,car.v*2)))return false;
@@ -693,7 +686,17 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
               if(arc)car.nx=arc.c;
             }
           }
-          let [gap, lv] = leaderAhead(car, lane, i);
+          // Keep the leader gap across map seams without two arrays per vehicle.
+          let front=lane[i+1],seam=0;
+          if(!front&&car.nx?.active&&car.nx.lanes){
+            front=car.nx.lanes[receivingLane(car,car.nx)][0];
+            seam=c.L;
+          }
+          let gap=front?seam-car.u+front.u-(front.len+car.len)/2:1e4;
+          let lv=front?front.v:car.v;
+          const signalGap=redGap(car,gap,lv);
+          car.approach=signalGap<55;
+          if(signalGap<gap){gap=signalGap;lv=0}
           const hold=car.joinHold;
           if(hold){
             if(hold.until<simT||hold.from._dead||hold.from.entry?.road!==c||li!==0)car.joinHold=null;
@@ -780,11 +783,14 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
           if (!c.circle && !car.approach && gap < (hx ? 70 : 58) && car.v < v0 * (hx ? 0.93 : 0.8) && !(c.stops && car.v < 3) && c.L - car.u > 25 && tryLaneChange(c, lane, i, car, gap, lv)) continue;
           /* Texas "left lane for passing only": with open road ahead, freeway drivers drift back to the right */
           if (car.li > 0 && !c.street && !c.circle && !car.approach && gap > 80 && c.L - car.u > 60 && simT > car.cd && rand() < dt * 0.12 && keepRight(c, lane, i, car)) continue;
-          const ss = (hx ? 1.1 : IDM.s0) + Math.max(0, car.v * (hx ? car.hT : IDM.T) + car.v * (car.v - lv) / (2 * Math.sqrt(IDM.a * IDM.b)));
-          const g = Math.max(0.1, gap);
-          let acc = IDM.a * (1 - Math.pow(car.v / v0, 4) - (ss / g) * (ss / g));
-          if(car.approach && lv===0 && car.v>1) acc=Math.min(acc,-car.v*car.v/(2*Math.max(.5,g-IDM.s0)));
-          if (acc < -9) acc = -9;
+          let acc=follow(car.v,v0,gap,lv,hx?car.hT:IDM.T,hx?1.1:IDM.s0,IDM.a,car.approach?1:0);
+          if(acc===undefined){
+            const ss = (hx ? 1.1 : IDM.s0) + Math.max(0, car.v * (hx ? car.hT : IDM.T) + car.v * (car.v - lv) / (2 * Math.sqrt(IDM.a * IDM.b)));
+            const g = Math.max(0.1, gap);
+            acc = IDM.a * (1 - Math.pow(car.v / v0, 4) - (ss / g) * (ss / g));
+            if(car.approach && lv===0 && car.v>1) acc=Math.min(acc,-car.v*car.v/(2*Math.max(.5,g-IDM.s0)));
+            if (acc < -9) acc = -9;
+          }
           car.v = Math.max(0, car.v + acc * dt);
           let nu = car.u + car.v * dt;
           const limit=car.u+Math.max(0,gap-.45);
@@ -856,8 +862,8 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     const ys = f.ys;
     car._py = c.y0 + (ys ? (ys[i] * (1 - t) + ys[i + 1] * t) * kv : 0) + 0.03 * kv;
     let fx = (bx - ax) * c.sign, fz = (bz - az) * c.sign;
-    const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
-    if (latV && car.v > 1) { const nn = Math.hypot(nxm, nzm) || 1, k2 = latV * c.sign / car.v; fx += nxm / nn * k2; fz += nzm / nn * k2; }
+    const fl = Math.sqrt(fx*fx+fz*fz) || 1; fx /= fl; fz /= fl;
+    if (latV && car.v > 1) { const nn = Math.sqrt(nxm*nxm+nzm*nzm) || 1, k2 = latV * c.sign / car.v; fx += nxm / nn * k2; fz += nzm / nn * k2; }
     const hd = Math.atan2(fx, fz);
     if (car._hd == null) car._hd = hd;
     else { let d = hd - car._hd; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; car._hd += d * Math.min(1, dt * 9); }
@@ -951,5 +957,5 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     }
   }
   addWays(net);
-  return { recoverQueue, setBlocks, removeSchoolBuses, tick, nearby, forEach, stats, carriageways: C, active, speedNear, addTile, removeTile, setSignals, signalsNear, canLeaveStop, setEgo };
+  return { routeGraph:byFrom,get roadRevision(){return topology},recoverQueue, setBlocks, removeSchoolBuses, tick, nearby, forEach, stats, carriageways: C, active, speedNear, addTile, removeTile, setSignals, signalsNear, canLeaveStop, setEgo };
 }

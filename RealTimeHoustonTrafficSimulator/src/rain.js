@@ -1,3 +1,4 @@
+import {rainBatch} from './engine/runtime.js';
 /**
  * Hyper-realistic Houston rain — wind-slanted streaks, pavement splashes,
  * underpass puddles, visibility fog, wet asphalt. Wired from app.html.
@@ -211,7 +212,7 @@ export function createRainSystem(deps) {
       const windX=rainWindX*gust,windZ=rainWindZ*gust;
       const reach=30+Math.min(80,height*.24);
       const burst=1+rainF*(.07*Math.sin(clock*1.46)+.045*Math.sin(clock*2.34));
-      for(let i=0;i<count;i++){
+      if(!rainBatch(rainDrop,p.array,count,eye,height,dt,rainF,windX,windZ,reach,burst,rand,spawnSplash))for(let i=0;i<count;i++){
         const j=i*3,weight=.6+((i*83)%211)/352;
         // Interleave near droplets with a more distant curtain in the same draw.
         const span=i%4===0?reach*.53:reach;
