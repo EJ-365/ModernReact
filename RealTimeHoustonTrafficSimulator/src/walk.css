@@ -78,10 +78,27 @@ html.hts-peek #mapTools,body.hts-world #mapTools,body:has(#loading) #mapTools,bo
 @media(max-width:760px){#mapTools{bottom:calc(78px + env(safe-area-inset-bottom))}}
 body:has(#walkHud) #mapTools{bottom:calc(14px + env(safe-area-inset-bottom))}
 @media(max-height:460px){#mapTools{bottom:12px}#toolList:not([hidden]){gap:1px}}
-#hotspotToggle{width:42px;height:42px;border:1px solid #ffffff26;border-radius:50%;background:#14181ee0;display:grid;place-items:center;cursor:pointer;color:#dce3eb}
-#hotspotToggle:hover,#hotspotToggle[aria-pressed=true]{color:#ffb76c;border-color:#ed993c;background:#382a20}
-body.tour-on #hotspotToggle{display:none}
-#mapHotspots{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
-#mapHotspots i{position:absolute;top:-6px;left:-6px;width:12px;height:12px;box-sizing:border-box;border:2px solid #ff942e;border-radius:50%;box-shadow:0 0 0 1px #111c,inset 0 0 0 1px #111c}
-#mapHotspots i.jam{border-color:#ff4d56}
 @media(max-height:350px){#toolList{max-height:calc(100dvh - 72px);overflow-y:auto}#toolList>*{flex-shrink:0}}
+#legend #hotRow{display:grid;gap:4px;font-size:12px;line-height:1.4}
+#legend #hotTxt{white-space:normal;text-align:left;overflow-wrap:anywhere;color:#ffe3b9}
+#tourRoot.on{z-index:10000;pointer-events:auto}
+#tourRoot #tourScrim{backdrop-filter:none}
+#tourRoot #tourCard{box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto;background:#12191e;border-color:#ffffff26}
+#tourCard .tourDots i,#tourCard .tourDots i.on{flex:1;height:4px;border-radius:4px;background:#35424a}
+#tourCard .tourDots i.on{background:#f7ba65}
+#tourCard #tourBody,#tourCard #tourStep,#tourCard #tourSkip{color:#c1cdd5}
+#tourCard button[hidden],#tourSpot[hidden]{display:none!important}
+#tourCard .tourNav button{padding:9px 13px}
+#tourCard .tourNav button.primary{background:#ffc16e}
+@media(min-width:900px) and (max-width:1536px){
+  :root,body,#panel{--rail-w:clamp(274px,23vw,330px);--ui-pad:12px;--rail-r:12px}
+  #leftCol,#panel{width:var(--rail-w);top:12px;max-height:calc(100dvh - 24px);box-sizing:border-box}
+  #panel{padding:13px 12px}
+  #panel #mTabs button{font-size:12px;padding:5px 2px}
+  #controlScroll .grp{margin-block:8px;padding-block:9px}
+  #cityScroll{gap:8px}
+  #panel #tourVeh{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  #panel #tourVeh button{min-width:0;padding:7px 3px}
+  #panel :is(input,select){max-width:100%;box-sizing:border-box}
+}
+#mobileTraffic{display:none}@media(max-width:680px){body.m-tab-more #mobileTraffic{display:block;line-height:1.5;color:#ffe3b9}}

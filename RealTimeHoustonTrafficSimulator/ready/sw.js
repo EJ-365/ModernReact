@@ -1,4 +1,4 @@
-const CACHE = "hts-shell-markers-1183";
+const CACHE = "hts-shell-guide-1191";
 const PRECACHE = [
   "/",
   "/index.html",

@@ -1,4 +1,5 @@
-import {createHotspotLayer,overview} from './hotspots.js';
+import {trafficSummary} from './hotspots.js';
+import {setupGuide} from './guide.js';
 import {setupMapTools} from './map-tools.js';
 import {moonAt} from './lunar.js';
 import {createBirds} from './render/birds.js';
@@ -2106,7 +2107,7 @@ if(HTS_IS_AUS&&LADYBIRD&&LADYBIRD.length>=2)(function(){
   }
 })();
 
-/* congestion hotspots — choke points; rings driven by live/modeled congestion nearby */
+/* congestion hotspots — choke points; simulation weights only */
 const HOTSPOTS=[
  {x:0,z:0,r:560,k:0.55,name:'Downtown'},
  {x:W(-980),z:W(180),r:430*WS,k:0.6,name:'I-10 W / 610'},
@@ -2140,76 +2141,6 @@ if(HTS_PACK&&HTS_PACK.hotspots&&HTS_PACK.hotspots.length){
 }
 function hotspotMult(x,z){let m=1;for(const h of HOTSPOTS){const d=Math.hypot(x-h.x,z-h.z);
   if(d<h.r)m+=h.k*(1-d/h.r);}return m;}
-/* Average live/modeled congestion inside a hotspot radius.
-   Rings must track REAL slowdowns — never invent rush-hour glow at 3 AM. */
-const _hotCongCache=new Map();
-let _hotCongAt=0;
-function congFromLiveMph(cur,ff){
-  const ratio=ff>0?clamp(cur/ff,0,1.3):1;
-  /* Free-flow deadband: 80%+ of posted is not a hotspot */
-  if(ratio>=0.80)return 0;
-  if(ratio>=0.55)return clamp((0.80-ratio)/0.25*0.48,0,0.48); /* slow → just under heavy */
-  return clamp(0.48+(0.55-ratio)/0.55*0.52,0.48,1); /* heavy → jam */
-}
-function hotspotLiveCong(hs){
-  const now=performance.now();
-  const cached=_hotCongCache.get(hs.name);
-  /* Per-hotspot TTL — avoid wiping the whole map every 400 ms */
-  if(cached&&cached.mode===liveMode&&cached.feed===window.LIVE_TRAFFIC?.at&&(now-cached.at)<2000)return cached.out; /* feeds refresh in minutes; 2 s keeps rings live without rescanning every road */
-  if(!window.roads||!roads.length){
-    const out={cong:0,liveShare:0,samples:0,live:false};
-    _hotCongCache.set(hs.name,{at:now,out,mode:liveMode,feed:window.LIVE_TRAFFIC?.at});return out;
-  }
-  let livePeak=0,peak=0,sum=0,n=0,liveSeg=0,liveSum=0,liveMphN=0,liveMphSum=0;
-  for(const road of roads){
-    if(road.def.arterial||road.def.surface||road.suburbTraffic)continue;
-    for(const dir of road.dirs){
-      let hit=false;const liveKey=road.def.id+'_'+dir.sign;
-      const flow=window.LIVE_TRAFFIC&&window.LIVE_TRAFFIC.flows&&window.LIVE_TRAFFIC.flows.get(liveKey);
-      const liveOk=liveMode&&liveFlowFresh(flow);
-      const liveC=liveOk?congFromLiveMph(flow.cur,flow.ff||road.def.ff):null;
-      for(let k=0;k<dir.segCong.length;k++){
-        const x=road.segX[k],z=road.segZ[k];
-        if((x-hs.x)**2+(z-hs.z)**2>hs.r**2)continue;
-        let segC=dir.segCong[k];
-        if(liveC!=null){
-          segC=liveC; /* live mph is ground truth for the ring */
-          liveSeg++;if(!hit){hit=true;livePeak=Math.max(livePeak,liveC);liveSum+=liveC;
-          liveMphN++;liveMphSum+=flow.cur;}
-        }
-        peak=Math.max(peak,segC);
-        sum+=segC;n++;
-      }
-    }
-  }
-  const avg=n?sum/n:0;
-  const liveAvg=liveSeg?liveSum/liveMphN:null;
-  const rush=(typeof demand==='function'?demand(simH,weekend):0.5);
-  const overnight=rush<0.30; /* ~10pm–5:30am weekday / quiet weekend hours */
-  let cong=0;
-  if(liveMode&&liveAvg!=null&&liveSeg>0){
-    /* Live mode: rings follow probes only — no demand floor */
-    cong=Math.max(liveAvg,livePeak*0.75);
-    /* Overnight: need a real crawl before lighting a ring */
-    
-  }else{
-    /* Time-lapse / no live coverage: modeled segments only, soft rush accent */
-    cong=Math.max(avg,peak*0.85);
-    if(rush>0.75)cong=Math.max(cong,rush*hs.k*0.35);
-    else if(overnight)cong*=0.45;
-  }
-  /* Houston v2: the ring reflects what the simulated cars inside it are actually doing — lit only
-     when they are crawling bumper-to-bumper, gone the moment the jam clears */
-  if(liveAvg==null&&window.HTS_TRAFFIC2&&window.HTS_TRAFFIC2.speedNear){
-    const ob=window.HTS_TRAFFIC2.speedNear(hs.x,hs.z,hs.r);
-    if(ob.n>=8)cong=congFromLiveMph(ob.ratio*100,100);
-  }
-  const out={cong:clamp(cong,0,1),liveShare:n?liveSeg/n:0,samples:n,live:!!(liveAvg!=null&&liveSeg>0),
-    avgMph:liveMphN?Math.round(liveMphSum/liveMphN):null};
-  _hotCongCache.set(hs.name,{at:now,out,mode:liveMode,feed:window.LIVE_TRAFFIC?.at});
-  return out;
-}
-function flushHotCongCache(){_hotCongAt=performance.now();/* TTL entries expire on read */}
 
 /* ---------------- road materials ---------------- */
 function asphaltTexture(base,noise){
@@ -7187,8 +7118,6 @@ window.updateCrowds=(function(){
   };
 })();
 
-// Keep the statistics independent from the optional screen-space map markers.
-const trafficMarkers=createHotspotLayer(HOTSPOTS,hotspotLiveCong);
 
 /* ---------------- METRORail Red Line (Downtown <-> Med Center) ---------------- */
 const _rpRail={px:0,pz:0,py:0,tx:0,tz:0};
@@ -12930,7 +12859,7 @@ function congColor(c,out){
   else out.copy(COL_HEAVY).lerp(COL_JAM,clamp((c-0.62)/0.3,0,1));
   return out;
 }
-let congTimer=0,overallCong=0,simClock=0,hotLabel='—';
+let congTimer=0,overallCong=0,simClock=0;
 function liveFlowFresh(flow){
   return !!(flow&&flow.cur>0&&flow.at&&(Date.now()-flow.at)<LIVE_FLOW_STALE_MS);
 }
@@ -12960,7 +12889,7 @@ function trafficTick(dt){
   refreshIncidentCount();
   const cx=cam.target.x,cz=cam.target.z;
   const v2Owns=WS!==1&&!!window.HTS_TRAFFIC2;
-  let congSum=0,congN=0,hotMax=-1;
+  let congSum=0,congN=0;
   for(const road of roads){
     const mid=road.segCount>>1;
     const d2=(road.segX[mid]-cx)**2+(road.segZ[mid]-cz)**2;
@@ -13038,10 +12967,6 @@ function trafficTick(dt){
       }
       }
       congSum+=dsum;congN+=dir.segCong.length;
-      const avg=dsum/dir.segCong.length;
-      if(!isArt&&avg>hotMax){hotMax=avg;
-        const inbAvg=dir.segInb.reduce((a,b)=>a+b,0)/dir.segInb.length;
-        hotLabel=road.def.short+' '+(inbAvg>0?'inbound':'outbound');}
       /* v2 paints congestion on OSM roads — skip legacy strip vertex uploads */
       if(!v2Owns){
         const colAttr=dir.strip&&dir.strip.geometry.getAttribute('color');
@@ -14208,8 +14133,10 @@ function updateHUD(nightF,skyH){
   const stK=$('stTrafficK');
   if(stK)stK.textContent=panelStats.congSrc?('Congestion · '+panelStats.congSrc):'Congestion';
   /* Keep hotspot label locked to the same stats object as mph/cong */
-  if(panelStats.hot)hotLabel=panelStats.hot;
-  $('hotTxt').textContent=panelStats.hot||hotLabel||'—';
+  const summary=trafficSummary(panelStats);
+  if($('hotTxt').textContent!==summary)$('hotTxt').textContent=summary;
+  const smallHot=$('mobileHotTxt');
+  if(smallHot&&smallHot.textContent!==summary)smallHot.textContent=summary;
   if(!scrubbing)$('timeSlider').value=Math.round(simH*60);
   updateDriveTimes();
   updateWhereAmI();
@@ -14954,14 +14881,6 @@ function frame(now){
       patrolBadges[i].visible=ok;
       if(ok)patrolBadges[i].position.set(v._px,(v._py||1)+22,v._pz);
     }
-    {
-      const worst=trafficMarkers.sample(now),worstC=worst?.cong||0;
-      if(worst&&worstC>=0.52&&worst.hs&&worst.hs.name){
-        hotLabel=worst.hs.name+(worst.live?' · corridor estimate':' · modeled')+(worstC>=0.72?' · jammed':' · heavy');
-      }else if(demand(simH,weekend)<0.35){
-        hotLabel='Clear overnight';
-      }
-    }
   }
   if(FERRIS){
     FERRIS.rotation.z+=dt*0.25;
@@ -15144,7 +15063,6 @@ function frame(now){
   }else{
     renderer.render(scene,camera);
   }
-  trafficMarkers.draw(now,camera,!HTS_PEEK&&!inOSM&&!window.HTS_TOUR?.active&&!window.HTS_WORLD_ACTIVE&&overview(mapT,cam.radius,camera.position.y,WS));
   if(!firstPaint){
     firstPaint=true;
     performance.mark('hts-first-render');
@@ -15516,229 +15434,8 @@ const signs=createHoustonSigns({parent:scene});
     whenHtsReady(()=>{try{hideGeoToast();}catch(e){}});
     return;
   }
-  const KEY='liveTrafficSim.tour.v4.'+(HTS_CITY_ID||'houston');
-  const root=$('tourRoot');
-  const spot=$('tourSpot');
-  const card=$('tourCard');
-  const titleEl=$('tourTitle');
-  const bodyEl=$('tourBody');
-  const stepEl=$('tourStep');
-  const kickerEl=$('tourKicker');
-  const nextBtn=$('tourNext');
-  const backBtn=$('tourBack');
-  const skipBtn=$('tourSkip');
-  const replay=$('tourReplay');
-  const replayMobile=$('tourReplayMobile');
-  if(!root||!spot||!card)return;
-  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const mobileMq=window.matchMedia('(max-width:680px)');
-  let idx=0,activeEl=null,running=false,renderTimer=0;
-  const city=CITY_NAME||'this metro';
-  const STEPS=[
-    {
-      sel:'#sign',mobileSel:'#mHud',fallback:'#scene',rail:'left',
-      title:'Welcome to '+city,
-      body:'Live Traffic Simulator is a 3D map of roads, weather, local news, and flights. Drag to look around, scroll to zoom, right-drag to pan. Phone: one finger rotates, pinch zooms, two fingers pan.',
-    },
-    {
-      sel:'#wxCard',mobileSel:'#mHudChip',fallback:'#sign',rail:'left',
-      title:'Weather follows the view',
-      body:'The card shows conditions for the suburb under the camera — rain intensity included. Tap NWS weather alerts for watches and warnings. Storm layers appear only when a tornado or tropical threat is near this city.',
-    },
-    {
-      sel:'#legend',mobileSel:'#mHud',fallback:'#sign',rail:'left',
-      title:'Read the freeways',
-      body:'Green is free-flowing. Orange and red mean heavy traffic. Yellow rings show slow traffic and red rings show jams.',
-    },
-    {
-      sel:'.shields',fallback:'#legend',rail:'left',
-      title:'Explore metro highways',
-      body:'The route chips open each highway’s details. Select All to browse the full local network, then use Show on map to center the road in the 3D view.',
-    },
-    {
-      sel:'#localNews',fallback:'#legend',rail:'left',
-      title:'Follow local headlines',
-      body:'This city-specific briefing uses a free public news feed. Open a headline to read the original reporting in a new tab.',
-    },
-    {
-      sel:'#tourLocGrp',mobileOpen:'go',mobileSel:'#mGoFab',rail:'right',
-      title:'Fly anywhere',
-      body:'Open Go and pick a district, airport, or landmark. The camera flies there instantly.',
-    },
-    {
-      sel:'#whereami',fallback:'#mHudLoc',
-      title:'Know where you are',
-      body:'This pill names the district and road under the camera as you move.',
-    },
-    {
-      sel:'#tourFlightGrp',mobileOpen:'live',mobileSel:'#mLiveFab',rail:'right',
-      title:'Live aircraft',
-      body:'Open Live for planes overhead and airport boards. Tap a flight to jump to it in the sky.',
-    },
-    {
-      sel:'#tourTimeGrp',mobileOpen:'more',mobileSel:'#mMoreFab',rail:'right',
-      title:'Time & sky',
-      body:'Scrub Today / Tomorrow / +2 days, speed up the clock, or force Clear, Rain, or Storm. Traffic and the sky follow the clock you set.',
-    },
-    {
-      sel:'#camhint',mobileSel:'#mMapFab',fallback:'#scene',
-      title:'You’re set',
-      body:'Explore on your own. Replay this tour anytime from Replay tour under More (or the cam hint). On a phone, tap Map to close the sheet.',
-    },
-  ];
-  function isMobile(){return mobileMq.matches;}
-  function expandDesktopRails(step){
-    if(isMobile())return;
-    if(step.rail==='left'&&document.body.classList.contains('left-collapsed')){
-      document.body.classList.remove('left-collapsed');
-      try{localStorage.setItem('hts-left-collapsed','0');}catch(e){}
-    }
-    if(step.rail==='right'&&document.body.classList.contains('right-collapsed')){
-      document.body.classList.remove('right-collapsed');
-      try{localStorage.setItem('hts-right-collapsed','0');}catch(e){}
-      const panel=$('panel');
-      if(panel){
-        panel.style.removeProperty('right');
-        panel.style.removeProperty('opacity');
-        panel.style.removeProperty('visibility');
-        panel.style.removeProperty('pointer-events');
-      }
-      const btn=$('rightRailToggle')||$('panelCollapseBtn');
-      if(btn){btn.setAttribute('aria-expanded','true');btn.title='Hide panel';}
-    }
-  }
-  function done(){try{localStorage.setItem(KEY,'1');}catch(e){} finish(true);}
-  function finish(promptGeo){
-    running=false;root.classList.remove('on');root.setAttribute('aria-hidden','true');
-    if(renderTimer){clearTimeout(renderTimer);renderTimer=0;}
-    if(activeEl){activeEl.classList.remove('tour-target-pulse');activeEl=null;}
-    if(replay)replay.style.display='inline';
-    if(window.htsMobile)window.htsMobile.closeSheets();
-    if(promptGeo)maybePromptGeo();
-  }
-  function prepareStep(step){
-    expandDesktopRails(step);
-    if(!isMobile()){
-      if(step.rail==='right')window.htsMobile?.setTab(step.mobileOpen||'go');
-      if(step.rail==='left')document.querySelector('#citySections [data-page="'+(/wx|weather/i.test(step.sel)?'weather':/news/i.test(step.sel)?'news':'roads')+'"]')?.click();
-    }
-    if(!isMobile()||!window.htsMobile)return;
-    if(step.mobileOpen)window.htsMobile.openPanel(step.mobileOpen);
-    else window.htsMobile.closeSheets();
-  }
-  function resolveTarget(step){
-    const prefer=(isMobile()&&step.mobileSel)?step.mobileSel:step.sel;
-    let el=document.querySelector(prefer);
-    if(el){
-      const r=el.getBoundingClientRect();const cs=getComputedStyle(el);
-      const hidden=r.width<2||r.height<2||cs.display==='none'||cs.visibility==='hidden'||cs.opacity==='0';
-      if(!hidden)return el;
-    }
-    if(step.fallback){
-      const fb=document.querySelector(step.fallback);
-      if(fb){
-        const r=fb.getBoundingClientRect();const cs=getComputedStyle(fb);
-        if(r.width>=2&&r.height>=2&&cs.display!=='none'&&cs.visibility!=='hidden')return fb;
-      }
-    }
-    return document.querySelector(step.sel)||document.querySelector('#scene');
-  }
-  function placeCard(targetRect){
-    if(isMobile()){
-      card.style.left='';card.style.top='';card.style.transform='';
-      return;
-    }
-    const pad=14,cw=card.offsetWidth||320,ch=card.offsetHeight||180,vw=window.innerWidth,vh=window.innerHeight;
-    let left=targetRect.left,top=targetRect.bottom+12;
-    if(top+ch>vh-pad)top=targetRect.top-ch-12;
-    if(top<pad)top=Math.max(pad,Math.min(vh-ch-pad,targetRect.top+pad));
-    if(left+cw>vw-pad)left=vw-cw-pad;if(left<pad)left=pad;
-    if(targetRect.left>vw*0.55&&targetRect.left-cw-16>pad){left=targetRect.left-cw-16;top=Math.min(Math.max(pad,targetRect.top),vh-ch-pad);}
-    card.style.transform='';card.style.left=left+'px';card.style.top=top+'px';
-  }
-  function paintStep(){
-    const step=STEPS[idx];
-    const el=resolveTarget(step);
-    if(activeEl)activeEl.classList.remove('tour-target-pulse');
-    activeEl=el;
-    if(el){
-      el.classList.add('tour-target-pulse');
-      try{el.scrollIntoView({block:'nearest',inline:'nearest',behavior:reduce?'auto':'smooth'});}catch(e){}
-      const r=el.getBoundingClientRect();const m=isMobile()?6:8;
-      spot.style.display='block';
-      spot.style.top=(r.top-m)+'px';spot.style.left=(r.left-m)+'px';
-      spot.style.width=Math.max(24,r.width+m*2)+'px';spot.style.height=Math.max(24,r.height+m*2)+'px';
-      spot.style.borderRadius='14px';
-      placeCard(r);
-    }else{
-      spot.style.display='none';
-      placeCard({left:0,top:0,bottom:0,right:0,width:0,height:0});
-    }
-    kickerEl.textContent='City tour · '+city;
-    titleEl.textContent=step.title;
-    bodyEl.textContent=step.body;
-    stepEl.textContent=(idx+1)+' / '+STEPS.length;
-    const dots=$('tourDots');
-    if(dots){
-      if(dots.childElementCount!==STEPS.length){
-        dots.innerHTML=STEPS.map((_,i)=>'<i'+(i===idx?' class="on"':'')+'></i>').join('');
-      }else{
-        Array.from(dots.children).forEach((d,i)=>d.classList.toggle('on',i===idx));
-      }
-    }
-    backBtn.style.visibility=idx===0?'hidden':'visible';
-    nextBtn.textContent=idx===STEPS.length-1?'Let’s go':'Next';
-  }
-  function render(){
-    const step=STEPS[idx];
-    prepareStep(step);
-    if(renderTimer)clearTimeout(renderTimer);
-    const delay=reduce?0:(step.mobileOpen||step.rail==='right'?320:40);
-    requestAnimationFrame(()=>{
-      paintStep();
-      if(delay)renderTimer=setTimeout(()=>{if(running)paintStep();},delay);
-    });
-  }
-  function start(force){
-    if(running)return;
-    if(!force){
-      try{
-        if(localStorage.getItem(KEY)==='1'){
-          if(replay)replay.style.display='inline';
-          maybePromptGeo();
-          return;
-        }
-      }catch(e){}
-    }
-    running=true;idx=0;root.classList.add('on');root.setAttribute('aria-hidden','false');
-    if(replay)replay.style.display='none';
-    if(replayMobile&&!isMobile())replayMobile.style.display='none';
-    hideGeoToast();render();
-  }
-  nextBtn.addEventListener('click',()=>{if(idx>=STEPS.length-1)done();else{idx++;render();}});
-  backBtn.addEventListener('click',()=>{if(idx>0){idx--;render();}});
-  skipBtn.addEventListener('click',done);
-  $('tourScrim').addEventListener('click',done);
-  window.addEventListener('keydown',(e)=>{
-    if(!running)return;
-    if(e.key==='Escape')done();
-    if(e.key==='ArrowRight'||e.key==='Enter'){e.preventDefault();nextBtn.click();}
-    if(e.key==='ArrowLeft'){e.preventDefault();backBtn.click();}
-  });
-  window.addEventListener('resize',()=>{if(running)render();},{passive:true});
-  if(replay){replay.style.display='none';replay.addEventListener('click',(e)=>{e.preventDefault();start(true);});}
-  if(replayMobile)replayMobile.addEventListener('click',()=>start(true));
-  const panel=$('panel');
-  if(panel&&!document.getElementById('tourReplayPanel')){
-    const wrap=document.createElement('div');
-    wrap.className='grp';
-    wrap.id='tourReplayGrp';
-    wrap.innerHTML='<button type="button" class="btn" id="tourReplayPanel" style="width:100%">Replay city tour</button>';
-    $('controlScroll').appendChild(wrap);
-    $('tourReplayPanel').addEventListener('click',()=>start(true));
-  }else if($('tourReplayPanel')){
-    $('tourReplayPanel').textContent='Replay city tour';
-  }
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start=setupGuide(CITY_NAME,HTS_CITY_ID,hideGeoToast,maybePromptGeo);
   whenHtsReady(()=>{if(new URLSearchParams(location.search).has('celebrations')){window.htsMobile?.isMobile()?window.htsMobile.openPanel('celebrate'):window.htsMobile?.setTab('celebrate');return;}if(new URLSearchParams(location.search).has('world'))openWorldMap({fly:true});else if(new URLSearchParams(location.search).has('air')){
     const b=document.getElementById('findPlaneBtn');
     b?.scrollIntoView({block:'center'});
