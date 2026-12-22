@@ -1,3 +1,4 @@
+import {createHotspotLayer,overview} from './hotspots.js';
 import {setupMapTools} from './map-tools.js';
 import {moonAt} from './lunar.js';
 import {createBirds} from './render/birds.js';
@@ -7186,49 +7187,8 @@ window.updateCrowds=(function(){
   };
 })();
 
-/* steady congestion hotspot rings — color from live traffic (red = jam, orange = heavy) */
-window.HOTRINGS=[];
-(function(){
-  function ringTex(hex){
-    const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
-    const r=((hex>>16)&255),g=((hex>>8)&255),b=(hex&255);
-    x.strokeStyle='rgba('+r+','+g+','+b+',.95)';x.lineWidth=8;
-    x.beginPath();x.arc(64,64,52,0,TAU);x.stroke();
-    x.strokeStyle='rgba('+r+','+g+','+b+',.4)';x.lineWidth=18;
-    x.beginPath();x.arc(64,64,40,0,TAU);x.stroke();
-    const fill=x.createRadialGradient(64,64,8,64,64,56);
-    fill.addColorStop(0,'rgba('+r+','+g+','+b+',.35)');
-    fill.addColorStop(0.55,'rgba('+r+','+g+','+b+',.12)');
-    fill.addColorStop(1,'rgba('+r+','+g+','+b+',0)');
-    x.fillStyle=fill;x.beginPath();x.arc(64,64,56,0,TAU);x.fill();
-    return new THREE.CanvasTexture(c);
-  }
-  const TEX={
-    free:ringTex(0x22c55e),slow:ringTex(0xfacc15),heavy:ringTex(0xf97316),jam:ringTex(0xe11d2e)
-  };
-  function congTier(c){
-    if(c<0.28)return 'free';
-    if(c<0.48)return 'slow';
-    if(c<0.68)return 'heavy';
-    return 'jam';
-  }
-  for(const hs of HOTSPOTS){
-    const mat=new THREE.MeshBasicMaterial({map:TEX.jam,transparent:true,opacity:0,depthWrite:false,fog:false});
-    const sp=new THREE.Mesh(new THREE.PlaneGeometry(hs.r*1.55,hs.r*1.55),mat);
-    sp.visible=false;sp.rotation.x=-Math.PI/2;sp.position.set(hs.x,3.2,hs.z);
-    sp.renderOrder=2;
-    scene.add(sp);
-    /* floating label */
-    const lbl=textSprite(hs.name||'Hotspot',0.55);
-    lbl.position.set(hs.x,48,hs.z);
-    lbl.material.opacity=0;
-    lbl.material.depthWrite=false;
-    lbl.renderOrder=3;
-    scene.add(lbl);
-    HOTRINGS.push({mat,mesh:sp,lbl,hs,tier:'jam',cong:0,TEX,congTier});
-  }
-  window._hotspotRingTex=TEX;
-})();
+// Keep the statistics independent from the optional screen-space map markers.
+const trafficMarkers=createHotspotLayer(HOTSPOTS,hotspotLiveCong);
 
 /* ---------------- METRORail Red Line (Downtown <-> Med Center) ---------------- */
 const _rpRail={px:0,pz:0,py:0,tx:0,tz:0};
@@ -13795,7 +13755,7 @@ function envUpdate(dt,h){
   moonDisc.material.opacity=clamp(moon.y*55,0,1)*(1-wxBlend.cloud*.94)*lerp(.36,1,nightF);
   /* Google-Maps night: soft moonlight + warm CBD bounce so towers keep volume */
   nightAmb.intensity=nightF*(WS!==1?0.22:0.2)*(1-wxBlend.rain*0.3);
-  cityFill.intensity=nightF*(WS!==1?0.16:0.22)+(1-nightF)*(.12+.16*cl);
+  cityFill.intensity=nightF*(WS!==1?0.09:0.22)+(1-nightF)*(.12+.16*cl);
   stars.material.opacity=nightF*(1-wxBlend.cloud)*0.85;
   /* keep the star dome centred on the camera — zoomed far out it used to show as a giant dotted dome over the map */
   skyRoot.worldToLocal(stars.position.copy(camera.position));
@@ -13900,7 +13860,7 @@ function envUpdate(dt,h){
 
     }
   }
-  skyUni.haze.value.lerp(_cityGlow,nightF*0.28*(1-wxBlend.cloud*0.35));
+  skyUni.haze.value.lerp(_cityGlow,nightF*0.13*(1-wxBlend.cloud*0.35));
   scene.fog.color.copy(skyUni.haze.value);
   for(const road of roads)if(road.signMats)road.signMats.emissiveIntensity=nightF*0.55;
   const lowSun2=twilight(el,cl,rainF);
@@ -14995,39 +14955,7 @@ function frame(now){
       if(ok)patrolBadges[i].position.set(v._px,(v._py||1)+22,v._pz);
     }
     {
-      /* Hotspot rings: only when traffic is actually heavy — not a rush-hour decoration */
-      /* steady markers: no pulse, and hysteresis so a ring near a threshold doesn't blink on/off or flip red/orange */
-      let worst=null,worstC=-1;
-      /* Stagger: recompute a few rings/frame; others keep last cong + pulse opacity */
-      const mapHotspots=mapT>.55&&cam.radius>5960*WS&&!window.HTS_TOUR?.active&&!inOSM&&!document.getElementById("photoToggle")?.checked;
-      const hrN=HOTRINGS.length,_hrOff=((simClock/90)|0)%Math.max(1,hrN);
-      for(let hi=0;hi<hrN;hi++){
-        const hr=HOTRINGS[(hi+_hrOff)%hrN];
-        if(hi<5){
-          const info=hotspotLiveCong(hr.hs);hr.live=info.live;
-          const cong=(typeof info==='object'&&info)?info.cong:0;
-          hr.cong=lerp(hr.cong||0,cong,0.12);
-        }
-        const show=hr.shown?hr.cong>=0.24:hr.cong>=0.28; hr.shown=show; /* heavy+ only */
-        const tier=hr.tier==='jam'?(hr.cong>=0.64?'jam':'slow'):(hr.cong>=0.68?'jam':'slow');
-        if(show&&tier!==hr.tier){
-          hr.tier=tier;
-          hr.mat.map=hr.TEX[tier];
-          hr.mat.needsUpdate=true;
-        }
-        const op=show&&mapHotspots
-          ? (tier==='jam'?0.5:0.36)*clamp(1-mapT*.4,.6,1)
-          : 0;
-        hr.mat.opacity=op;
-        hr.mesh.visible=op>0.08;
-        hr.mesh.renderOrder=2;
-        if(hr.lbl){
-          hr.lbl.material.opacity=show&&mapHotspots?clamp(op*0.75,0,0.4):0;
-          hr.lbl.visible=hr.lbl.material.opacity>0.08&&mapHotspots;
-          hr.lbl.renderOrder=3;
-        }
-        if(hr.cong>worstC){worstC=hr.cong;worst=hr;}
-      }
+      const worst=trafficMarkers.sample(now),worstC=worst?.cong||0;
       if(worst&&worstC>=0.52&&worst.hs&&worst.hs.name){
         hotLabel=worst.hs.name+(worst.live?' · corridor estimate':' · modeled')+(worstC>=0.72?' · jammed':' · heavy');
       }else if(demand(simH,weekend)<0.35){
@@ -15216,6 +15144,7 @@ function frame(now){
   }else{
     renderer.render(scene,camera);
   }
+  trafficMarkers.draw(now,camera,!HTS_PEEK&&!inOSM&&!window.HTS_TOUR?.active&&!window.HTS_WORLD_ACTIVE&&overview(mapT,cam.radius,camera.position.y,WS));
   if(!firstPaint){
     firstPaint=true;
     performance.mark('hts-first-render');

@@ -78,3 +78,10 @@ html.hts-peek #mapTools,body.hts-world #mapTools,body:has(#loading) #mapTools,bo
 @media(max-width:760px){#mapTools{bottom:calc(78px + env(safe-area-inset-bottom))}}
 body:has(#walkHud) #mapTools{bottom:calc(14px + env(safe-area-inset-bottom))}
 @media(max-height:460px){#mapTools{bottom:12px}#toolList:not([hidden]){gap:1px}}
+#hotspotToggle{width:42px;height:42px;border:1px solid #ffffff26;border-radius:50%;background:#14181ee0;display:grid;place-items:center;cursor:pointer;color:#dce3eb}
+#hotspotToggle:hover,#hotspotToggle[aria-pressed=true]{color:#ffb76c;border-color:#ed993c;background:#382a20}
+body.tour-on #hotspotToggle{display:none}
+#mapHotspots{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
+#mapHotspots i{position:absolute;top:-6px;left:-6px;width:12px;height:12px;box-sizing:border-box;border:2px solid #ff942e;border-radius:50%;box-shadow:0 0 0 1px #111c,inset 0 0 0 1px #111c}
+#mapHotspots i.jam{border-color:#ff4d56}
+@media(max-height:350px){#toolList{max-height:calc(100dvh - 72px);overflow-y:auto}#toolList>*{flex-shrink:0}}
