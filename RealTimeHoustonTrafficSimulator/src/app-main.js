@@ -8503,22 +8503,18 @@ function syncStormLayerAvailability(){
   const ST=window.STORM_TRACKER;
   const torOn=stormHasLocalTornado(ST);
   const hurOn=stormHasLocalHurricane(ST);
-  if(torOn&&!ST._hadLocalTor)ST.showTornado=true;
   if(!torOn)ST.showTornado=false;
-  if(hurOn&&!ST._hadLocalHur)ST.showHurricane=true;
   if(!hurOn)ST.showHurricane=false;
-  ST._hadLocalTor=torOn;
-  ST._hadLocalHur=hurOn;
   const tBtn=$('stormTornadoBtn'),hBtn=$('stormHurricaneBtn'),row=$('stormTrackRow');
   if(tBtn){
     tBtn.style.display=torOn?'':'none';
     tBtn.disabled=!torOn;
-    tBtn.title=torOn?'Toggle local tornado / SPC risk overlay':'No tornado watch, warning, or SPC risk over this metro';
+    tBtn.title=torOn?'Toggle local tornado / SPC risk outline':'No tornado watch, warning, or SPC risk over this metro';
   }
   if(hBtn){
     hBtn.style.display=hurOn?'':'none';
     hBtn.disabled=!hurOn;
-    hBtn.title=hurOn?'Toggle local tropical storm / hurricane overlay':'No tropical storm or hurricane nearby';
+    hBtn.title=hurOn?'Toggle local tropical storm / hurricane outlines':'No tropical storm or hurricane nearby';
   }
   if(row)row.style.display=(torOn||hurOn)?'flex':'none';
 }
@@ -8537,28 +8533,6 @@ function stormGeoRings(geom){
     return rings;
   }
   return [];
-}
-function stormRingToShape(ring){
-  const shape=new THREE.Shape();
-  ring.forEach(([lng,lat],i)=>{
-    const w=geoToWorld(lat,lng);
-    if(i===0)shape.moveTo(w.x,w.z);else shape.lineTo(w.x,w.z);
-  });
-  return shape;
-}
-function stormMakePolyMesh(rings,color,op,y){
-  if(!rings||!rings.length||typeof THREE==='undefined')return null;
-  const shapes=[];
-  for(const ring of rings){
-    if(!ring||ring.length<3)continue;
-    try{shapes.push(stormRingToShape(ring));}catch(e){}
-  }
-  if(!shapes.length)return null;
-  const geom=new THREE.ShapeGeometry(shapes);
-  const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:op||0.28,depthWrite:false,side:THREE.DoubleSide});
-  const mesh=new THREE.Mesh(geom,mat);
-  mesh.rotation.x=-Math.PI/2;mesh.position.y=y||10;
-  return mesh;
 }
 function stormMakeLine(rings,color,op,y){
   if(!rings||!rings.length||typeof THREE==='undefined')return null;
@@ -8639,18 +8613,18 @@ function stormTrackerClearMap(){
 }
 function stormTrackerRenderMap(){
   stormTrackerClearMap();
+  syncStormLayerAvailability();
+  if(!window.STORM_TRACKER.showTornado&&!window.STORM_TRACKER.showHurricane)return;
   const ST=window.STORM_TRACKER;
   if(!scene||typeof THREE==='undefined')return;
   const grp=new THREE.Group();
   ST.group=grp;
   const org=stormTrackerOrigin();
   if(ST.showTornado&&stormHasLocalTornado(ST)){
-    /* Only shade SPC polygons that actually cover this metro — never national risk elsewhere */
+    /* An outlook can span the entire metro. Only draw its boundary on request. */
     if(ST.metroRisk&&ST.metroRisk.geometry){
       for(const ring of stormGeoRings(ST.metroRisk.geometry)){
-        const fill=stormMakePolyMesh([ring],0xfbbf24,0.18,9);
         const edge=stormMakeLine([ring],0xf59e0b,0.75,10);
-        if(fill)grp.add(fill);
         if(edge)grp.add(edge);
       }
       const w=geoToWorld(org.lat,org.lng);
@@ -8661,9 +8635,7 @@ function stormTrackerRenderMap(){
     for(const a of ST.alerts.tornado||[]){
       const col=a.tier==='warning'?0xef4444:0xf97316;
       for(const ring of stormGeoRings(a.feature&&a.feature.geometry)){
-        const fill=stormMakePolyMesh([ring],col,a.tier==='warning'?0.32:0.2,11);
         const edge=stormMakeLine([ring],col,0.95,12);
-        if(fill)grp.add(fill);
         if(edge)grp.add(edge);
       }
       const b=stormGeometryBounds(a.feature&&a.feature.geometry);
@@ -8691,9 +8663,7 @@ function stormTrackerRenderMap(){
       const r=Math.max(80,120+(s.cat||0)*55);
       const col=s.cat>=3?0x7c3aed:s.cat>=1?0x6366f1:0x38bdf8;
       if(onMap&&s.cone&&s.cone.length>=3){
-        const cone=stormMakePolyMesh([s.cone],0xa78bfa,0.13,11);
         const coneEdge=stormMakeLine([s.cone],0xc4b5fd,0.58,12);
-        if(cone)grp.add(cone);
         if(coneEdge)grp.add(coneEdge);
       }
       grp.add(hazMakeDisk(w.x,w.z,onMap?r:r*1.15,col,onMap?0.24:0.32,13));
@@ -8711,9 +8681,7 @@ function stormTrackerRenderMap(){
     for(const a of ST.alerts.hurricane||[]){
       const col=/surge/i.test(a.label)?0x2563eb:0x7c3aed;
       for(const ring of stormGeoRings(a.feature&&a.feature.geometry)){
-        const fill=stormMakePolyMesh([ring],col,0.22,10);
         const edge=stormMakeLine([ring],col,0.8,11);
-        if(fill)grp.add(fill);
         if(edge)grp.add(edge);
       }
       const b=stormGeometryBounds(a.feature&&a.feature.geometry);
@@ -8736,7 +8704,6 @@ function renderStormTrackerPanel(){
   const near=ST.nearStorms||[];
   const localTor=stormHasLocalTornado(ST);
   const localHur=stormHasLocalHurricane(ST);
-  syncStormLayerAvailability();
   if(hCount)hCount.textContent=near.length?(`${near.length} nearby · ${hurN} alert${hurN===1?'':'s'}`)
     :(hurN?(`${hurN} local alert${hurN===1?'':'s'}`):(ST.hurricanes.length?(`${ST.hurricanes.length} basin · none near this metro`):'none nearby'));
   if(tCount)tCount.textContent=torN?(`${torN} local NWS alert${torN===1?'':'s'}`)
@@ -8890,8 +8857,8 @@ function renderStormTrackerPanel(){
       +(age==null?' · fetching…':(age<=0?' · updated just now':' · updated '+age+' min ago'));
   }
   const tBtn=$('stormTornadoBtn'),hBtn=$('stormHurricaneBtn');
-  if(tBtn)tBtn.classList.toggle('on',!!ST.showTornado);
-  if(hBtn)hBtn.classList.toggle('on',!!ST.showHurricane);
+  if(tBtn){tBtn.classList.toggle('on',!!ST.showTornado);tBtn.setAttribute('aria-pressed',String(!!ST.showTornado));}
+  if(hBtn){hBtn.classList.toggle('on',!!ST.showHurricane);hBtn.setAttribute('aria-pressed',String(!!ST.showHurricane));}
 }
 function clearStormAlertEls(){
   for(const el of _stormAlertEls){try{el.remove();}catch(e){}}
@@ -8915,11 +8882,8 @@ function syncStormTrackerAlerts(){
     el.innerHTML='<div class="at"><span class="warnPill">'+escHtml(a.label)+'</span></div>'
       +'<div class="aMeta"><span class="aChip">NWS live</span></div>'
       +'<div class="ab"><b>'+escHtml(p.headline||p.event||a.label)+'</b></div>'
-      +'<div class="aHint">Tap for tracker details · map overlay</div>';
+      +'<div class="aHint">View alert location</div>';
     el.addEventListener('click',()=>{
-      if(a.kind==='tornado')ST.showTornado=true;
-      if(a.kind==='hurricane')ST.showHurricane=true;
-      stormTrackerRenderMap();
       flyToStormAlert(a);
     });
     box.prepend(el);

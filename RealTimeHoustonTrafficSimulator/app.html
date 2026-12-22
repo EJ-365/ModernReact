@@ -1098,7 +1098,7 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.9.2</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.9.3</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1130,8 +1130,8 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
     <button type="button" id="wxReportBtn">NWS weather alerts</button>
     <div id="stormTrackChip" aria-live="polite"></div>
     <div id="stormTrackRow">
-      <button type="button" class="stormBtn tornado on" id="stormTornadoBtn">Tornado layer</button>
-      <button type="button" class="stormBtn hurricane on" id="stormHurricaneBtn">Hurricane layer</button>
+      <button type="button" class="stormBtn tornado" aria-pressed="false" id="stormTornadoBtn">Tornado outline</button>
+      <button type="button" class="stormBtn hurricane" aria-pressed="false" id="stormHurricaneBtn">Hurricane outline</button>
     </div>
     <div id="stormLayerStatus" aria-live="polite">Storm feeds · fetching…</div>
     <div id="stormImpactBanner" class="stormImpact" role="status"></div>
