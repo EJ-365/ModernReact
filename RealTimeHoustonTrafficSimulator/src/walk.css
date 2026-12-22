@@ -103,3 +103,14 @@ body:has(#walkHud) #mapTools{bottom:calc(14px + env(safe-area-inset-bottom))}
 }
 #mobileTraffic{display:none}@media(max-width:680px){body.m-tab-more #mobileTraffic{display:block;line-height:1.5;color:#ffe3b9}}
 #legend #hotTxt,#mobileHotTxt{white-space:pre-line;line-height:1.55;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+
+#flightSearch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;margin:12px 0}
+#flightSearch :is(label,small,output,div){grid-column:1/-1;margin:0;text-align:left}
+#flightSearch #flightQuery{min-width:0;width:100%;background:#091419;color:#fff;border:1px solid #ffffff40;border-radius:9px;font:inherit;padding:9px}
+#flightSearch #flightQuery:focus{outline:2px solid #ffbd74}
+#flightSearch>button{background:#ffc16e;color:#18130f;padding:8px 13px;font-weight:700}
+#flightSearch small{color:#c8c4bd;font-size:11px}
+#flightSearch output{color:#ffcf89;font-size:13px;line-height:1.4}
+#flightSearch>div{display:flex;gap:4px;flex-wrap:wrap}
+#flightSearch :is(output,div):empty{display:none}
+#walkHud .outfit.bike>label{grid-template-columns:1fr auto}

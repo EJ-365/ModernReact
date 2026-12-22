@@ -43,7 +43,7 @@ export function nextWalk(roads,path,p,turn){
   return best;
 }
 export function createWalk({gps=null,cycling=false,scene,camera,cam,camGoal,S,mode,dest,getRoads,getTraffic,music,stop,dests}){
-  const prefs={pantsStyle:'jeans',pantsColor:'#253448',shoeStyle:'runner',shoeColor:'#d5d9df',audioStyle:'studio',audioColor:'#407f86',pack:'#33556d',bagStyle:'day',frame:'#de6632',helmet:true,shell:'#284153',person:'0',style:'curls',hat:false,phones:false,bag:true,pace:'1.42'};
+  const prefs={pantsStyle:'jeans',pantsColor:'#253448',shoeStyle:'runner',shoeColor:'#d5d9df',audioStyle:'studio',audioColor:'#407f86',pack:'#33556d',bagStyle:'day',bikeStyle:'road',rim:'#b0bcca',rack:false,frame:'#de6632',helmet:true,shell:'#284153',person:'0',style:'curls',hat:false,phones:false,bag:true,pace:'1.42'};
   try{const old=JSON.parse(localStorage.htsWalker);if(people[old.person])Object.assign(prefs,old);else prefs.pace=old.pace||prefs.pace}catch{}
   const defaults=()=>{const [, ,skin,hair,style,fabric]=people[prefs.person];Object.assign(prefs,{skin,hair,style,fabric})};
   if(!prefs.hair)defaults();
@@ -61,7 +61,7 @@ export function createWalk({gps=null,cycling=false,scene,camera,cam,camGoal,S,mo
     <div class="flight" hidden><label for="walkFlight">Drone follow</label><select id="walkFlight"><option value="cinema">Cinematic</option><option value="trail">Steady</option><option value="orbit">Orbit</option></select><button data-k="in" aria-label="Zoom in">+</button><button data-k="out" aria-label="Zoom out">−</button></div>
     <div><button data-k="left" title="Next left (A)">↰ Left</button><button data-k="go"></button><button data-k="reverse" title="Turn around (S)">↶</button><button data-k="right" title="Next right (D)">Right ↱</button></div>
     <details><summary>${cycling?'Rider':'Walker'} &amp; pace</summary>
-    <div class="cast"><label>Walker<select name="person">${people.map(([name,f],i)=>'<option value="'+i+'">'+name+' · '+(f?'Woman':'Man')+'</option>').join('')}</select></label>
+    <div class="cast"><label>${cycling?'Rider':'Walker'}<select name="person">${people.map(([name,f],i)=>'<option value="'+i+'">'+name+' · '+(f?'Woman':'Man')+'</option>').join('')}</select></label>
     <label>Hair<select name="style"><option value="curls">Curls</option><option value="fade">Fade</option><option value="waves">Waves</option><option value="sweep">Side part</option><option value="pony">Ponytail</option><option value="bun">Bun</option></select></label></div>
     <label>Hair <input type="color" name="hair"></label>
     <fieldset class="outfit"><legend>Outfit</legend>
@@ -71,9 +71,9 @@ export function createWalk({gps=null,cycling=false,scene,camera,cam,camGoal,S,mo
     <footer><label><input type="checkbox" name="phones"> Headphones</label><button type="button" data-k="outfit">View outfit</button></footer></fieldset>
     <label>Jacket <input type="color" name="fabric"></label><label>Skin <input type="color" name="skin"></label>
     <label>Bag color <input type="color" name="pack"></label><label>Bag style<select name="bagStyle"><option value="day">Daypack</option><option value="mini">Compact</option><option value="trail">Trail</option></select></label>
-    ${cycling?'<label>Bike <input type="color" name="frame"></label><label>Helmet <input type="checkbox" name="helmet"></label><label>Helmet color<input type="color" name="shell"></label>':'<label>Cap <input type="checkbox" name="hat"></label>'}<label>Backpack <input type="checkbox" name="bag"></label>
-    <label>Pace <select name="pace"><option value="1">Stroll</option><option value="1.42">Walk</option><option value="1.85">Brisk</option></select></label>
-    <small>Free look · Drag to orbit · Pinch or scroll to zoom · Right drag to pan · H menu · 1–5 views · Space pause · W walk · S reverse · A/D next turn</small></details>`;
+    ${cycling?'<fieldset class="outfit bike"><legend>Customize bicycle</legend><label>Style<select name="bikeStyle"><option value="road">Road</option><option value="city">City step-through</option><option value="trail">Trail</option></select></label><label>Frame<input type="color" name="frame"></label><label>Rims<input type="color" name="rim"></label><footer><label><input type="checkbox" name="rack"> Rear rack</label><button type="button" data-k="outfit">View bike</button></footer></fieldset><label>Helmet <input type="checkbox" name="helmet"></label><label>Helmet color<input type="color" name="shell"></label>':'<label>Cap <input type="checkbox" name="hat"></label>'}<label>Backpack <input type="checkbox" name="bag"></label>
+    <label>Pace <select name="pace"><option value="1">${cycling?'Cruise':'Stroll'}</option><option value="1.42">${cycling?'Ride':'Walk'}</option><option value="1.85">${cycling?'Sport':'Brisk'}</option></select></label>
+    <small>Free look · Drag to orbit · Pinch or scroll to zoom · Right drag to pan · H menu · 1–5 views · Space pause · W ${cycling?'ride':'walk'} · S reverse · A/D next turn</small></details>`;
   document.body.append(hud);
   const q=s=>hud.querySelector(s),fields=[...hud.querySelectorAll('[name]')];
   function dress(){
@@ -82,7 +82,7 @@ export function createWalk({gps=null,cycling=false,scene,camera,cam,camGoal,S,mo
       const key=f.type==='checkbox'?'checked':'value',n=f.name;
       f[key]=prefs[n];
       if(n==='helmet')model.fitHelmet(f.checked);
-      else if(n==='frame'||n==='shell')model[n].color.set(f.value);
+      else if(n==='frame'||n==='shell'||n==='rim')model[n].color.set(f.value);
       else if(n==='bagStyle'){
         const size=f.value==='mini'?.76:f.value==='trail'?1.16:1;
         model.bag.scale.set(size,size,size);
@@ -97,7 +97,7 @@ export function createWalk({gps=null,cycling=false,scene,camera,cam,camGoal,S,mo
       const n=f.name;
       prefs[n]=f.type==='checkbox'?f.checked:f.value;
       if(n==='audioStyle'||n==='audioColor')prefs.phones=true;
-      if(['person','style','shoeStyle','pantsStyle','audioStyle','helmet'].includes(n)){
+      if(['person','style','shoeStyle','pantsStyle','audioStyle','helmet','bikeStyle'].includes(n)){
         if(n==='person')defaults();
         const lastHeight=model.height;scene.remove(S.obj);
         const mats=new Set();
@@ -105,7 +105,7 @@ export function createWalk({gps=null,cycling=false,scene,camera,cam,camGoal,S,mo
         for(const m of mats)m.dispose();
         model=pedestrian(+prefs.person,prefs.style,{...prefs,helmet:cycling&&prefs.helmet});
         pedal=cycling?bicycle(model,prefs):null;S.obj=model.root;scene.add(S.obj);
-        if(view<3)act(n==='shoeStyle'||n==='pantsStyle'?'outfit':'portrait');else if(view===3&&n==='person')focus+=1.49*(model.height-lastHeight);
+        if(view<3)act(n==='shoeStyle'||n==='pantsStyle'||n==='bikeStyle'?'outfit':'portrait');else if(view===3&&n==='person')focus+=1.49*(model.height-lastHeight);
       }
       dress();
       try{localStorage.htsWalker=JSON.stringify(prefs)}catch{}

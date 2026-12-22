@@ -1,3 +1,4 @@
+import {setupFlightSearch} from './flight-search.js';
 import {trafficSummary,modeledSlowdown,reportedSlowdown} from './hotspots.js';
 import {setupGuide} from './guide.js';
 import {setupMapTools} from './map-tools.js';
@@ -10803,7 +10804,6 @@ function inspectAt(e,settled){
   }
 }
 function stopFollow(){
-  clearRouteLine();
   if(followPlane&&followPlane.m&&followPlane.m.userData&&followPlane.m.userData.halo){
     followPlane.m.userData.halo.visible=false;
     followPlane.m.userData.halo.material.opacity=0;
@@ -10980,6 +10980,10 @@ function findNextAircraftInSky(){
   const btn=$('findPlaneBtn');
   if(btn){btn.textContent='No in-view aircraft right now';setTimeout(()=>{btn.textContent='Find aircraft in sky';},2200);}
 }
+setupFlightSearch($('flightSearch'),()=>getSyncedLiveFlights(),AIRLINE_IATA,f=>{
+  if(window.HTS_TOUR?.active)window.HTS_TOUR.stop?.();
+  return focusAircraftInSky(f);
+});
 document.getElementById('fX').addEventListener('click',stopFollow);
 addEventListener('keydown',e=>{if(e.key==='Escape')stopFollow();});
 (function wireBoardRows(){

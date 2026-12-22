@@ -1098,7 +1098,7 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.9.3</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.10.0</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1159,7 +1159,7 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
     <div class="gl"><b style="color:var(--jam)">Jam</b><span>&lt;15 mph</span></div>
   </div>
   <div id="hotRow"><span class="hotLbl">Traffic slowdowns</span><b id="hotTxt">Waiting for traffic data</b></div>
-  <div id="legendHint">Yellow ring · slow traffic &nbsp; Red ring · traffic jam</div>
+  <div id="legendHint">Road and speed details appear here when available.</div>
   <div id="stats">
     <div class="stat" title="Simulated vehicles drawn right now around the map centre: cars, trucks, buses, motorcycles, bikes and METRORail trains. It rises and falls as you pan and zoom, and is capped by your device's draw budget (1,700 on Windows, 2,800 elsewhere), so it is not a citywide total."><div class="v" id="stVeh">0</div><div class="k">Vehicles in view</div></div>
     <div class="stat"><div class="v" id="stMph">—</div><div class="k" id="stMphK">Avg mph</div></div>
@@ -1564,7 +1564,13 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
   </div>
   <div class="grp" id="tourFlightGrp">
     <label>Live flights <span id="flSrc" style="font-weight:400;color:var(--dim);font-size:9px"></span></label>
-    <div class="sublabel">Click a plane in the sky or a card to select it · Find aircraft jumps between them</div>
+    <form id="flightSearch" role="search" aria-label="Track a live flight">
+      <label for="flightQuery">Flight number or callsign</label>
+      <input id="flightQuery" type="search" placeholder="UA 123 or UAL123" maxlength="16" autocomplete="off" spellcheck="false" aria-describedby="flightScope">
+      <button class="btn" type="submit">Track</button>
+      <small id="flightScope">Live aircraft within map coverage only</small>
+      <output for="flightQuery" aria-live="polite"></output><div></div>
+    </form>
     <button type="button" class="btn" id="findPlaneBtn">Find aircraft in sky</button>
     <div id="flights"></div>
     <div id="archiveBox" hidden><div class="sublabel">Offline snapshot · ADSB.lol · Dec 16, 2026 · 3:38 PM CT</div>
