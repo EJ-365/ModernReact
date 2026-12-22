@@ -3,10 +3,10 @@ export function setupGuide(city,id,hideGeo,promptGeo){
   const root=el('tourRoot'), card=el('tourCard'), spot=el('tourSpot'), next=el('tourNext');
   const key='liveTrafficSim.tour.v5.'+(id||'houston');
   const left=el('cityScroll'),right=el('controlScroll');
-  right.insertAdjacentHTML('beforeend','<div class="grp" id="tourReplayGrp"><p id="mobileTraffic">Traffic hotspots<br><b id="mobileHotTxt">Waiting for traffic data</b></p><button type="button" class="btn" id="tourReplayPanel" style="width:100%">Replay app guide</button></div>');
+  right.insertAdjacentHTML('beforeend','<div class="grp" id="tourReplayGrp"><p id="mobileTraffic">Traffic slowdowns<br><b id="mobileHotTxt">Waiting for traffic data</b></p><button type="button" class="btn" id="tourReplayPanel" style="width:100%">Replay app guide</button></div>');
   const steps=[
     ['Map','Explore '+city,'Drag to rotate, right-drag to pan and scroll to zoom. On touchscreens, pinch to zoom and use two fingers to pan.'],
-    ['Traffic','Find slow roads','Open Traffic for the latest congestion summary. Traffic hotspots appear as text here so your map stays clear.','#hotRow','#mMoreFab'],
+    ['Traffic','Find slow roads','Open Traffic for the latest congestion summary. Look for the road, direction and speed. Simulated slowdowns are labeled separately from traffic reports.','#hotRow','#mMoreFab'],
     ['Explore','Choose a destination','In Explore, choose your starting point and destination. Compare estimated drive times in the route planner.','#routeFrom','#mGoFab'],
     ['Tours','Pick how you travel','Choose By car, By plane, On foot or Bicycle. You can change the camera during your trip.','#tourVeh','#mGoFab'],
     ['Flights','Look up aircraft','Open Flights to browse aircraft and airport activity. Availability depends on the flight feed.','#mTabs [data-tab=live]','#mLiveFab'],
@@ -43,7 +43,7 @@ export function setupGuide(city,id,hideGeo,promptGeo){
     }
     el('tourKicker').textContent=label;
     el('tourTitle').textContent=title;
-    el("tourBody").textContent=index===1&&window.htsMobile?.isMobile()?"Open Settings and scroll to Traffic hotspots for a text summary of slow roads.":copy;
+    el("tourBody").textContent=index===1&&window.htsMobile?.isMobile()?"Open Settings and scroll to Traffic slowdowns for a text summary of slow roads.":copy;
     el('tourStep').textContent=(index+1)+' / '+steps.length;
     el('tourDots').innerHTML=steps.map((_,i)=>i<=index?'<i class="on"></i>':'<i></i>').join('');
     el('tourBack').hidden=!index;

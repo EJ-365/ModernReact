@@ -93,9 +93,10 @@ export function applyTranStarTravelTimes(items, deps) {
     // Only a complete facility, direction and endpoint match can supply the distance.
     const miles=lengths[String(it.title).trim().toLowerCase().replace(/\s+/g,' ')];
     if (!(miles > 0)) continue;
-    if (!buckets.has(key)) buckets.set(key, { mins: [], miles: [], road, sign });
+    if (!buckets.has(key)) buckets.set(key, { titles: [], mins: [], miles: [], road, sign });
     const b = buckets.get(key);
     b.at=Math.min(b.at||Infinity,Date.parse(it.pub)||Date.now());
+    b.titles.push(it.title.trim());
     b.mins.push(mins);
     b.miles.push(miles);
   }
@@ -109,6 +110,7 @@ export function applyTranStarTravelTimes(items, deps) {
       mphs.push(sanitizeLiveMph(mi / (b.mins[i] / 60), ff, b.road));
     }
     if (!mphs.length) continue;
+    const original=mphs.slice();
     mphs.sort((a, c) => a - c);
     const cur = mphs[mphs.length >> 1];
     const ratio = ff > 0 ? clamp(cur / ff, 0.08, 1.25) : 1;
@@ -119,6 +121,7 @@ export function applyTranStarTravelTimes(items, deps) {
       ratio,
       cong,
       at: b.at||Date.now(),
+      segment:b.titles[original.indexOf(cur)],
       src: 'transtar',
     });
     got++;
@@ -164,6 +167,7 @@ export function applyTranStarSpeedJson(data, deps) {
       ratio,
       cong,
       at: Date.now(),
+      segment:[title,row.Direction||row.direction].filter(Boolean).join(' '),
       src: 'transtar-json',
     });
     got++;

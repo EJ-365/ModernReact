@@ -917,20 +917,31 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     }
   }
   /* what the simulated cars are actually doing near (x,z): speed as a share of free-flow */
-  function speedNear(x, z, r, heading, height) {
+  function speedNear(x, z, r, heading, height, details=false) {
+    let road=null;
     const fx=Math.sin(heading),fz=Math.cos(heading);
     let n = 0, sum = 0;
     const r2 = r * r;
     for (const c of probesInRange(x,z,r)) {
       const ff = c.ff * MPH;
+      let count=0,speed=0,probe;
       for (const lane of c.lanes) for (const car of lane) {
         if (car._px == null) continue;
         if(heading!=null&&(car._fx*fx+car._fz*fz<.8||Math.abs(car._py-height)>3))continue;
         const dx = car._px - x, dz = car._pz - z;
         if (dx * dx + dz * dz > r2) continue;
+        if(details){count++;speed+=car.v;probe=car;}
         n++; sum += Math.min(1.2, car.v / ff);
       }
+      if(count>=3 && (c.name||c.ref)){
+        const ratio=speed/(count*ff);
+        if(ratio<=.58 && (!road||ratio<road.ratio)){
+          road={name:[...new Set([c.ref,c.name].filter(Boolean))].join(' · '),ratio,mph:speed/(count*MPH),
+            x:probe._px,z:probe._pz,fx:probe._fx,fz:probe._fz};
+        }
+      }
     }
+    if(details)return {road,n,ratio:n?sum/n:1};
     return { n, ratio: n ? sum / n : 1 };
   }
   /** stop lines of simulated carriageways near (x,z) in world units: cb(x, y, z, inX, inZ, travelX, travelZ, state, halfWidth) */

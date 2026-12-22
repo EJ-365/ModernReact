@@ -102,3 +102,4 @@ body:has(#walkHud) #mapTools{bottom:calc(14px + env(safe-area-inset-bottom))}
   #panel :is(input,select){max-width:100%;box-sizing:border-box}
 }
 #mobileTraffic{display:none}@media(max-width:680px){body.m-tab-more #mobileTraffic{display:block;line-height:1.5;color:#ffe3b9}}
+#legend #hotTxt,#mobileHotTxt{white-space:pre-line;line-height:1.55;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

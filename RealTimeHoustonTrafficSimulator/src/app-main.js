@@ -1,4 +1,4 @@
-import {trafficSummary} from './hotspots.js';
+import {trafficSummary,modeledSlowdown,reportedSlowdown} from './hotspots.js';
 import {setupGuide} from './guide.js';
 import {setupMapTools} from './map-tools.js';
 import {moonAt} from './lunar.js';
@@ -11604,21 +11604,8 @@ function visibleTrafficStats(renderedN,renderedSpeedSum){
   const flows=lt&&lt.flows;
   let worstC=-1,worstName='';
   const carsMph=renderedN>0?Math.round(renderedSpeedSum/renderedN/MPH):null;
-  /* On-screen Houston v2 cars — same set as #stVeh */
-  let v2=null;
-  if(window.HTS_TRAFFIC2&&HTS_TRAFFIC2.speedNear){
-    const r=clamp(cam.radius*0.65,700,2800);
-    const ob=HTS_TRAFFIC2.speedNear(cx,cz,r);
-    if(ob&&ob.n>=5){
-      const cong=clamp(1-ob.ratio,0,1);
-      /* speedNear returns free-flow ratio — convert with on-screen car mph when available */
-      v2={n:ob.n,cong,mph:carsMph,
-        hot:cong>=0.42?(cong>=0.68?'Heavy traffic · jammed':'Heavy traffic'):null};
-    }
-  }
-
   /* Measured corridors only. Renderer counts stay separate. */
-  let liveProbe=null;
+  let liveProbe=null,localWorst=null,metroWorst=null;
   if(liveMode&&flows&&flows.size){
     let localMphN=0,localMphSum=0,localCongN=0,localCongSum=0;
     let metroMphN=0,metroMphSum=0,metroCongN=0,metroCongSum=0;
@@ -11639,18 +11626,8 @@ function visibleTrafficStats(renderedN,renderedSpeedSum){
           localMphSum+=cur;localMphN++;
           localCongSum+=flow.cong;localCongN++;
         }
-        if(near&&flow.cong>worstC){worstC=flow.cong;worstName=road.def.short||road.def.name;}
-      }
-    }
-    /* If nothing near camera, fall back to metro for hotspot only */
-    if(worstC<0){
-      for(const road of roads){
-        if(road.def.arterial||road.def.surface)continue;
-        for(const dir of road.dirs){
-          const flow=flows.get(road.def.id+'_'+dir.sign);
-          if(!liveFlowFresh(flow))continue;
-          if(flow.cong>worstC){worstC=flow.cong;worstName=road.def.short||road.def.name;}
-        }
+        if(!metroWorst||flow.cong>metroWorst.cong)metroWorst={...flow,name:road.def.short||road.def.name};
+        if(near&&(!localWorst||flow.cong>localWorst.cong))localWorst={...flow,name:road.def.short||road.def.name};
       }
     }
     const useLocal=localMphN>=2;
@@ -11664,7 +11641,7 @@ function visibleTrafficStats(renderedN,renderedSpeedSum){
         mph:Math.round(mphSum/mphN),
         cong:congN>0?(congSum/congN):0,
         src,useLocal,
-        hot:worstC>=0.42?worstName+(worstC>=0.68?' · jammed':' · heavy'):null,
+        hot:reportedSlowdown(useLocal?localWorst:metroWorst,src,!useLocal),
       };
     }
   }
@@ -11678,13 +11655,29 @@ function visibleTrafficStats(renderedN,renderedSpeedSum){
     return {veh:renderedN,mph,congPct,congSrc,hot,live:true,mphLabel};
   }
 
+  /* On-screen Houston v2 cars — same set as #stVeh */
+  let v2=null;
+  if(window.HTS_TRAFFIC2&&HTS_TRAFFIC2.speedNear){
+    const r=clamp(cam.radius*0.65,700,2800);
+    const ob=HTS_TRAFFIC2.speedNear(cx,cz,r,undefined,undefined,true);
+    if(ob&&ob.n>=5){
+      const cong=clamp(1-ob.ratio,0,1);
+      /* speedNear returns free-flow ratio — convert with on-screen car mph when available */
+      v2={n:ob.n,cong,mph:carsMph,
+        hot:modeledSlowdown(ob,road=>{
+          const {lat,lng}=worldToGeo(road?.x??cx,road?.z??cz);
+          return nearestNeighborhood(lat,lng,1.5)?.place.n||nearestDistrictByGeo(lat,lng,2)?.district.n||'';
+        })};
+    }
+  }
+
   if(v2){
     return {
       veh:renderedN,
       mph:v2.mph,
       congPct:Math.round(v2.cong*100),
       congSrc:liveMode?'On screen':'Predicted',
-      hot:v2.hot||(worstC>=0.42?worstName+(worstC>=0.68?' · jammed':' · heavy'):null),
+      hot:v2.hot,
       live:false,
       mphLabel:liveMode?'Avg mph · on screen':'Avg mph · predicted',
     };
@@ -11711,7 +11704,7 @@ function visibleTrafficStats(renderedN,renderedSpeedSum){
     mph:mphN>0?Math.round(mphSum/mphN):(carsMph!=null?carsMph:null),
     congPct:congN>0?Math.round(congSum/congN*100):null,
     congSrc:congN>0?'Predicted':(liveMode?'Waiting':''),
-    hot:worstC>=0.42?worstName+(worstC>=0.68?' · jammed':' · heavy'):null,
+    hot:worstC>=0.42?'Predicted · '+worstName+(worstC>=0.68?' · jammed':' · heavy'):null,
     live:false,
     mphLabel:congN>0?'Avg mph · predicted':'Avg mph',
   };

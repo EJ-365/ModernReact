@@ -48,6 +48,7 @@ test('applyTranStarTravelTimes writes median flow', () => {
   const sample = flows.get('i45_1');
   assert.ok(sample);
   assert.equal(sample.src, 'transtar');
+  assert.match(sample.segment,/45/i);
   assert.ok(sample.cur >= 8 && sample.cur <= 78);
   assert.ok(sample.cong >= 0 && sample.cong <= 1);
 });

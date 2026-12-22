@@ -48,6 +48,8 @@ const TRACKS = [
   { g: 'afrobeat', id: 'l2hDOphjf74', title: 'Run Away (OMALICHA)', a: 'Khaid, Gyakie' },
   { g: 'country', id: 'UxANRMspilI', title: 'Lonely Dirt Road', a: 'Dax' },
   { g: 'afrobeat', id: 'McsBZRXg8B0', title: 'Lonely At The Top - Remix', a: 'Asake, H.E.R.' },
+  /* Added Dec 22, 2026 per Ejay: Roi next batch, ID oEmbed verified, duplicates checked */
+  { g: 'electronic', id: 'U5viaAA1WIY', title: 'Roi - Instrumental (Extended Ultra Slowed)', a: 'suishi8' },
   /* Added Dec 13, 2026: 2 Noisemakers songs only, per Ejay */
   { g: 'pop', id: 'gKLePHt6_HQ', title: '5000 years (五千年的烟火)', a: '嘿人李逵Noisemakers' },
   { g: 'pop', id: 'EhJZlv2BKnM', title: '白月光与朱砂痣 - 中英文版', a: '嘿人李逵Noisemakers' },
