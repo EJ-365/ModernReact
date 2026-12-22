@@ -12,7 +12,7 @@ const roads=JSON.parse(readFileSync('public/data/houston/roads-major.json')).roa
 test('Texas inventory matches speed used by vehicles and sign sites clear all major roads',()=>{
  const ids=new Map(roads.map(r=>[r.id,r]));
  const edits=alignRoads(roads);
- const blocked=pavement(roads),signs=planSpeedSigns(roads,1400,blocked);
+ const blocked=pavement(roads),signs=planSpeedSigns(roads,900,blocked);
  assert.ok(signs.length>1000&&edits>0);
  for(const s of signs){
    const r=ids.get(s.id);

@@ -1,3 +1,6 @@
+import {people} from './people.js';import {flightCrew} from './crew.js';
+import {driverSeat,grips,dashboardStreets} from './driver.js';
+import {createWalk} from './walk.js';
 import {follow as rustFollow} from './engine/runtime.js';
 import {signal as laneSignal,flashing} from './render/indicators.js';
 import {stalledQueue,passTarget} from './render/obstructions.js';
@@ -84,7 +87,7 @@ function droneLabel(n) {
   el.textContent = n ? 'DRONE · ' + n.toUpperCase() + '  (press the view again to turn off)' : '';
   el.style.display = n ? '' : 'none';
 }
-const CAR_STYLES = [['sedan', 'Sedan'], ['suv', 'SUV'], ['pickup', 'Pickup'], ['coupe', 'Coupe'], ['van', 'Van'], ['ev', 'EV sedan'], ['hatch', 'Hatchback'], ['muscle', 'Muscle car'], ['cyber', 'Tesla Cybertruck'], ['challenger','Dodge Challenger'], ['charger','Dodge Charger'], ['raptor','Ford F-22 Raptor'], ['sport', 'Sports car'], ['super', 'Supercar'], ['moto', 'Motorbike']];
+const CAR_STYLES = [['sedan', 'Sedan'], ['suv', 'SUV'], ['pickup', 'Pickup'], ['coupe', 'Coupe'], ['van', 'Van'],['jeep','Jeep Wrangler Rubicon'], ['ev', 'EV sedan'], ['hatch', 'Hatchback'], ['muscle', 'Muscle car'], ['cyber', 'Tesla Cybertruck'], ['challenger','Dodge Challenger'], ['charger','Dodge Charger'], ['raptor','Ford F-22 Raptor'], ['sport', 'Sports car'], ['super', 'Supercar'], ['moto', 'Motorbike']];
 const PLANE_STYLES = [['prop', 'Cessna'], ['jet', 'Jet'], ['heli', 'Helicopter'], ['fighter', 'F-16 fighter'], ['b2', 'B-2 Spirit'], ['c130', 'C-130 Hercules']];
 /* tour aircraft picker: [id, name, family]; family drives physics/cockpit/audio, id picks the airliner model */
 const AIRCRAFT = [['b737', 'Boeing 737-800', 'jet'], ['b747', 'Boeing 747-8', 'jet'], ['b777', 'Boeing 777-300ER', 'jet'], ['b787', 'Boeing 787-9 Dreamliner', 'jet'],
@@ -218,10 +221,10 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     color: 0x55707f, metalness: 0.6, roughness: 0.05, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
   });
   const tint = new THREE.MeshStandardMaterial({
-    color: 0x141c24, metalness: 0.5, roughness: 0.29, transparent: true, opacity: 0.66, depthWrite: false, side: THREE.DoubleSide,
+    color: 0x141c24, metalness: 0.5, roughness: 0.29, transparent: true, opacity: detail?.66:.36, depthWrite: false, side: THREE.DoubleSide,
   });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xc4cbd2, metalness: .45, roughness: .38 });
-  const rimM = rimCol != null ? new THREE.MeshStandardMaterial({ color: rimCol, metalness: 0.8, roughness: 0.3 }) : chrome;
+  const rimM = style==="cyber"&&detail&&rimCol==null?new THREE.MeshStandardMaterial({color:0x353941,metalness:.44}):rimCol != null ? new THREE.MeshStandardMaterial({ color: rimCol, metalness: 0.8, roughness: 0.3 }) : chrome;
   g.userData.paint = paint;
   const black = new THREE.MeshLambertMaterial({ color: 0x141618 });
   const tyre = new THREE.MeshStandardMaterial({ color: 0x121416, roughness: 0.92, metalness: 0 });
@@ -240,13 +243,14 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     suv: { Lf: 2.4, Lr: 2.4, gc: 0.25, belt: 1.12, hood: 1.0, trunk: 1.12, wsB: 1.0, rf: 0.3, rb: -2.1, rwB: -2.3, roof: 1.8, W: 1.95, zF: 1.48, zR: -1.45, r: 0.4 },
     pickup: { Lf: 2.75, Lr: 2.75, gc: 0.28, belt: 1.15, hood: 1.1, trunk: 1.15, wsB: 1.05, rf: 0.38, rb: -0.72, rwB: -0.82, roof: 1.88, W: 1.98, zF: 1.85, zR: -1.55, r: 0.42 },
     coupe: { Lf: 2.25, Lr: 2.2, gc: 0.15, belt: 0.86, hood: 0.76, trunk: 0.88, wsB: 0.75, rf: -0.05, rb: -0.75, rwB: -1.55, roof: 1.32, W: 1.86, zF: 1.36, zR: -1.33, r: 0.34 },
-    van: { Lf: 2.55, Lr: 2.55, gc: 0.22, belt: 1.15, hood: 1.02, trunk: 1.9, wsB: 1.6, rf: 1.0, rb: -2.42, rwB: -2.5, roof: 2.1, W: 2.0, zF: 1.75, zR: -1.6, r: 0.38 },
+    jeep:{Lf:2.34,Lr:2.34,gc:.32,belt:1.08,hood:1.06,trunk:1.09,wsB:.94,rf:.66,rb:-2.05,rwB:-2.15,roof:1.86,W:1.9,zF:1.52,zR:-1.49,r:.43},
+    van: { Lf: 2.55, Lr: 2.55, gc: 0.22, belt: 1.15, hood: 1.02, trunk: 1.15, wsB: 1.6, rf: 1.0, rb: -2.42, rwB: -2.5, roof: 2.1, W: 2.0, zF: 1.75, zR: -1.6, r: 0.38 },
     sport: { Lf: 2.3, Lr: 2.2, gc: 0.12, belt: 0.8, hood: 0.66, trunk: 0.84, wsB: 0.95, rf: 0.05, rb: -0.55, rwB: -1.6, roof: 1.18, W: 1.98, zF: 1.38, zR: -1.38, r: 0.36 },
     /* 2020s shapes: fastback EV sedan (Model 3 / Ioniq 6), hot hatch (Golf / Civic), muscle car (Mustang / Camaro), wedge electric truck (Cybertruck) */
     ev: { Lf: 2.3, Lr: 2.37, gc: 0.14, belt: 0.88, hood: 0.72, trunk: 0.9, wsB: 1.05, rf: 0.1, rb: -0.9, rwB: -1.85, roof: 1.44, W: 1.85, zF: 1.44, zR: -1.44, r: 0.34 },
     hatch: { Lf: 2.0, Lr: 2.15, gc: 0.15, belt: 0.92, hood: 0.82, trunk: 1.0, wsB: 0.85, rf: 0.15, rb: -1.7, rwB: -1.95, roof: 1.46, W: 1.79, zF: 1.32, zR: -1.32, r: 0.32 },
     muscle: { Lf: 2.4, Lr: 2.38, gc: 0.13, belt: 0.86, hood: 0.82, trunk: 0.9, wsB: 0.7, rf: -0.15, rb: -0.8, rwB: -1.7, roof: 1.38, W: 1.92, zF: 1.36, zR: -1.36, r: 0.36 },
-    cyber: { Lf: 2.85, Lr: 2.85, gc: 0.3, belt: 1.15, hood: 1.1, trunk: 1.15, wsB: 0.9, rf: 0.3, rb: -0.5, rwB: -2.4, roof: 1.9, W: 2.03, zF: 1.9, zR: -1.9, r: 0.44 },
+    cyber: { Lf: 2.85, Lr: 2.85, gc: 0.3, belt: 1.15, hood: 1.1, trunk: 1.15, wsB: 2.04, rf: .37, rb: .14, rwB: -2.8, roof: 1.85, W: 2.03, zF: 1.9, zR: -1.9, r: 0.44 },
     challenger:{Lf:2.52,Lr:2.5,gc:.14,belt:.96,hood:.89,trunk:.99,wsB:.71,rf:-.01,rb:-.83,rwB:-1.65,roof:1.43,W:1.96,zF:1.47,zR:-1.47,r:.36},
     charger:{Lf:2.55,Lr:2.54,gc:.15,belt:.95,hood:.83,trunk:1,wsB:1,rf:.17,rb:-.85,rwB:-1.88,roof:1.47,W:1.92,zF:1.52,zR:-1.53,r:.36},
     raptor:{Lf:2.96,Lr:2.93,gc:.34,belt:1.28,hood:1.25,trunk:1.26,wsB:1.2,rf:.51,rb:-.95,rwB:-1.05,roof:2,W:2.16,zF:1.88,zR:-1.83,r:.45},
@@ -268,7 +272,22 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     sh.lineTo(zF + ar, gc); sh.lineTo(zF + ar, r); sh.absarc(zF, r, ar, 0, Math.PI, false); sh.lineTo(zF - ar, gc);
     sh.lineTo(zR + ar, gc); sh.lineTo(zR + ar, r); sh.absarc(zR, r, ar, 0, Math.PI, false); sh.lineTo(zR - ar, gc);
     sh.lineTo(-Lr + 0.15, gc + 0.04);
-    ext(sh, W - 0.18, paint, 0.09, 0.07);
+    const shell=ext(sh,W-.18,paint,.09,style==='cyber'?.014:.055);
+    if(detail){
+      // Remove only the broad upward-facing deck between the two window sills.
+      const geo=shell.geometry,v=geo.attributes.position,n=geo.attributes.normal,keep=[];
+      for(let i=0;i<v.count;i+=3){
+        const mid=(v.getZ(i)+v.getZ(i+1)+v.getZ(i+2))/3;
+        if(mid>rwB&&mid<wsB&&n.getY(i)>.95&&v.getY(i)>belt-.01&&Math.abs(v.getX(i)-v.getX(i+1))+Math.abs(v.getX(i)-v.getX(i+2))>W*.6)continue;
+        keep.push(i,i+1,i+2);
+      }
+      geo.setIndex(keep);
+      for(const side of [-1,1]){
+        box(.25,.06,cabinL,paint,side*(W*.5-.139),belt+.018,cabinZ);
+        box(.045,.48,cabinL,plastic,side*(W*.5-.24),belt-.205,cabinZ);
+      }
+      box(W*.74,.35,.09,plastic,0,belt-.14,rwB+.04);
+    }
     /* tinted greenhouse narrower than the body (tumblehome), painted roof, pillars */
     const gh = new THREE.Shape();
     gh.moveTo(rwB, belt - 0.03); if(style==="cyber")gh.lineTo(rb,roof);else gh.quadraticCurveTo(rwB + (rb - rwB) * 0.45, roof - 0.02, rb, roof);
@@ -280,7 +299,7 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     for (const sd of [-1, 1]) {
       const px = sd * (W * 0.39 - 0.02);
       pillar(rf, roof, wsB, belt, px); pillar(rb, roof, rwB, belt, px);
-      if (!sporty && style !== 'van') box(0.07, roof - belt, 0.09, paint, px, (roof + belt) / 2, (rf + rb) / 2 - 0.05);
+      if (!sporty && style !== 'van' && style!=='cyber') box(0.07, roof - belt, 0.09, paint, px, (roof + belt) / 2, Math.min(rf-.23,wsB-.86)-.32);
       box(0.012, belt - gc - 0.2, 0.015, black, sd * (W / 2 + 0.004), (belt + gc) / 2 + 0.04, wsB - 0.12);   /* door seams */
       box(0.012, belt - gc - 0.2, 0.015, black, sd * (W / 2 + 0.004), (belt + gc) / 2 + 0.04, sporty ? rb + 0.1 : rb - 0.15);
       box(0.2, 0.1, 0.13, paint, sd * (W / 2 + 0.07), belt + 0.1, wsB - 0.18);                              /* mirrors */
@@ -291,6 +310,17 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
   box(W * (sporty ? 0.72 : 0.55), sporty ? 0.2 : 0.24, 0.05, black, 0, gc + (sporty ? 0.2 : 0.34), Lf - 0.01);                  /* grille / intake */
   if (pick) box(W * 0.84, 0.06, 1.75, plastic, 0, belt - 0.05, (rwB - Lr) / 2 + 0.05);                                       /* bed floor */
   if (style === 'sport') { box(W * 0.86, 0.04, 0.3, black, 0, trunk + 0.16, -Lr + 0.28); for (const sd of [-1, 1]) box(0.04, 0.16, 0.08, black, sd * W * 0.3, trunk + 0.08, -Lr + 0.3); }
+  if(!detail){
+    const skin=new THREE.MeshStandardMaterial({color:0xb57955,roughness:.85});skin.userData.occupant=true;
+    function seated(x){
+      const h=roof-belt;
+      for(const [mat,y,w,v,d] of [[black,.1,.235,.165,.14],[skin,.52,.109,.13,.107],[black,.72,.115,.079,.113]]){
+        const part=new THREE.Mesh(new THREE.IcosahedronGeometry(1,0),mat);
+        part.position.set(x,belt+h*y,cabinZ+.08);part.scale.set(w,Math.min(v,h*.32),d);g.add(part);
+      }
+    }
+    seated(.36);if(style==='suv'||style==='taxi')seated(-.36);
+  }
   /* Cabin interior — player only (escorts skip for draw-call cost) */
   if (detail) {
     const cabin = new THREE.Group(); cabin.name = 'cabin'; g.add(cabin);
@@ -298,20 +328,24 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
       const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m);
       me.position.set(x, y, z); cabin.add(me); return me;
     };
+    const seatZ=style==='cyber'?-.13:Math.min(rf-.23,wsB-.86);
     cbox(bodyW * 0.78, 0.04, cabinL * 0.85, plastic, 0, 0.42, cabinZ);
     for (const sx of [-0.38, 0.38]) {
-      cbox(0.42, 0.14, 0.48, leather, sx, 0.58, cabinZ + 0.15);
-      cbox(0.42, 0.52, 0.12, leather, sx, 0.88, cabinZ - 0.05);
+      cbox(0.42, 0.14, 0.48, leather, sx, 0.58, seatZ+.11);
+      cbox(0.42, 0.52, 0.12, leather, sx, 0.88, seatZ-.17);
+      cbox(.24,.2,.105,leather,sx,1.195,seatZ-.185);
     }
     if (!coupe && !pick) {
       cbox(bodyW * 0.7, 0.14, 0.42, leather, 0, 0.58, cabinZ - cabinL * 0.28);
       cbox(bodyW * 0.7, 0.45, 0.1, leather, 0, 0.82, cabinZ - cabinL * 0.38);
     }
-    cbox(bodyW * 0.82, 0.28, 0.35, dashM, 0, 0.95, cabinZ + cabinL * 0.38);
+    cbox(bodyW * .695, .16, .26, dashM, 0, style==="van"?.668:.787, Math.min(wsB-.282,seatZ+.69));
     cbox(0.28, 0.22, 0.45, plastic, 0, 0.78, cabinZ + 0.2);
     const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.028, 6, 12), black);
-    wheel.position.set(0.38, 1.05, cabinZ + cabinL * 0.28); wheel.rotation.x = Math.PI / 2.4; cabin.add(wheel);
-    cabin.scale.y = Math.min(1, (roof - 0.12) / 1.35); /* low sports cars: seats and dash stay under the roof */
+    wheel.position.set(0.38, 1.05, seatZ+.47); wheel.rotation.x = .34; cabin.add(wheel);
+    g.userData.seat=driverSeat(cabin,wheel,tint);
+    cabin.scale.y=Math.min(1.04,(roof-belt+.17)/.73);
+    cabin.position.y=roof-.105-1.39*cabin.scale.y; /* low sports cars: seats and dash stay under the roof */
     g.userData.cabin = cabin;
   }
   const wheelSeg = detail ? 28 : 14;
@@ -323,8 +357,9 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     if (detail) {
       const sd = Math.sign(x), rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.68, r * 0.68, 0.06, 20), rimM); rim.rotation.z = Math.PI / 2; rim.position.set(x + sd * 0.11, r, z); g.add(rim);
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, r * 0.5, 0.07, 16), black); hub.rotation.z = Math.PI / 2; hub.position.set(x + sd * 0.115, r, z); g.add(hub);
-      for (let k = 0; k < 5; k++) { const a=k*Math.PI*2/5;
-        const sp=box(.027,r*.56,.056,rimM,x+sd*.157,r+Math.cos(a)*r*.32,z+Math.sin(a)*r*.32);
+      const spokes=style==='cyber'?7:5;
+      for (let k = 0; k < spokes; k++) { const a=k*Math.PI*2/spokes;
+        const sp=box(.027,r*.56,style==="cyber"?.096:.056,rimM,x+sd*.157,r+Math.cos(a)*r*.32,z+Math.sin(a)*r*.32);
         sp.rotation.x=a; }
       const pivot=new THREE.Group();
       pivot.position.set(x,r,z);
@@ -390,6 +425,8 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
         const ring=new THREE.Mesh(new THREE.RingGeometry(.058,.081,20),head);
         ring.position.set(x+offset,hY,Lf+.132);g.add(ring);
       }
+    }else if(style==='jeep'){
+      const lamp=new THREE.Mesh(new THREE.CircleGeometry(.121,24),head);lamp.position.set(x,hY,Lf+.13);g.add(lamp);
     }else box(.44,style==='cyber'?.042:.085,.08,head,x,hY,Lf+.1);
     box(0.46, 0.11, 0.08, tail, x, tY, zTail - 0.1);
   }
@@ -403,9 +440,36 @@ export function makeTourCar(color, style, detail = true, rimCol = null, patrol =
     if(style==='charger')for(const dy of [-.054,.054])box(.97,.029,.04,tail,0,tY+dy,-Lr-.117);
     else box(.9,.15,.04,black,0,hY,Lf+.1);
   }
+  if(style==='van'){
+    for(const side of [-1,1])for(const z of [-1.54,.12])box(.085,.946,.088,paint,side*.777,1.62,z);
+  }
+  if(style==='jeep'){
+    for(let i=-3;i<=3;i++)box(.068,.34,.045,black,i*.115,hY-.05,Lf+.106);
+    box(W*.84,.092,2.89,plastic,0,roof,(rf+rb)*.5);
+    const spare=new THREE.Mesh(new THREE.TorusGeometry(.31,.117,10,32),black);
+    spare.position.set(0,1.02,-Lr-.17);g.add(spare);
+    const hub=new THREE.Mesh(new THREE.CylinderGeometry(.218,.218,.19,18),plastic);
+    hub.rotation.x=Math.PI/2;hub.position.copy(spare.position);g.add(hub);
+    for(const side of [-1,1]){
+      box(.18,.09,1.76,black,side*.98,.38,0);
+      for(const z of [zR,zF])box(.28,.091,1.03,plastic,side*.91,.95,z);
+      for(const z of [-1.22,-.24])box(.063,.054,.19,black,side*.963,1,z);
+    }
+  }
   if(style==='cyber'){
-    box(W*.58,.042,.04,head,0,hY,Lf+.112);
-    box(W*.62,.05,.04,tail,0,tY,-Lr-.118);
+    const sail=new THREE.Shape();sail.moveTo(-2.82,belt);sail.lineTo(.15,roof);sail.lineTo(-1.14,1.512);sail.lineTo(-1.32,belt);sail.closePath();
+    ext(sail,W*.8,paint,.008,.006);
+    box(W*.8,.044,3.04,plastic,0,1.502,-1.33,-.232);
+    for(const side of [-1,1]){
+      box(.055,.62,.065,black,side*.791,1.46,-.48);
+      for(const z of [-1.04,-.22])box(.035,.032,.235,plastic,side*1.02,1.054,z);
+      for(const z of [zF,zR]){
+        box(.16,.084,.7,plastic,side*1.002,.98,z);
+        for(const d of [-1,1])box(.16,.09,.68,plastic,side*1.002,.681,z+d*.513,d*1.055);
+      }
+    }
+    box(W*.93,.042,.04,head,0,hY,Lf+.112);
+    box(W*.93,.05,.04,tail,0,tY,-Lr-.118);
     for(const side of [-1,1])box(.045,.135,zF-zR-2*ar,plastic,side*W*.505,gc+.1,.01);
   }
   if(style==='raptor'){
@@ -528,6 +592,11 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     carColor: prefs.carColor, carStyle: prefs.carStyle, wheelColor: prefs.wheelColor, planeColor: prefs.planeColor, planeAccent: prefs.planeAccent, planeTail: prefs.planeTail || 0, planeStyle: prefs.planeStyle, jetModel: prefs.jetModel, acClass: 'prop',
     soundOn: prefs.soundOn !== false, soundVol: Number.isFinite(prefs.soundVol) ? prefs.soundVol : 0.45,
     radioOn: prefs.radioOn !== false, musicOn: !!prefs.musicOn };
+  let driver=false,driverId=1;
+  try{const n=Number(localStorage.htsDriverId);if(Number.isInteger(n)&&people[n])driverId=n}catch{}
+  const crewRole=()=>S.kind==='car'?'Driver':S.planeStyle==='jet'?'Captain':'Pilot';
+  try{driver=localStorage.htsDriver==='1'}catch{}
+  let walker=null,locationRequest=0;
   const dests = [];
   let destId = 0;
   function pushDest(g, n, x, z) {
@@ -585,10 +654,14 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   function findDest(id) { return dests.find((d) => d.id === id) || null; }
   const vehBtns = document.querySelectorAll('#tourVeh .btn');
   vehBtns.forEach((b) => b.addEventListener('click', () => {
+    locationRequest++;const cycling=b.dataset.veh==='bike',walking=cycling||b.dataset.veh==='walk';
+    if(walker || (walking && S.mode))stop();
+    $('walkHint').hidden=!walking;
+    $('tourGo').textContent=cycling?'Start ride':walking?'Start walk':'Start tour';
     S.kind = b.getAttribute('data-veh'); vehBtns.forEach((x) => x.classList.toggle('on', x === b));
     const ar = $('tourAptRow'); if (ar) ar.style.display = S.kind === 'plane' ? '' : 'none';
     const dr = $('tourDriveRow'); if (dr) dr.style.display = S.kind === 'car' ? '' : 'none';
-    const fb = $('tourFree'); if (fb) fb.textContent = S.kind === 'car' ? 'Free drive' : 'Free flight';
+    const fb = $('tourFree'); if (fb) fb.textContent = cycling?'Free ride':walking?'Free walk':S.kind === 'car' ? 'Free drive' : 'Free flight';
   }));
   function flightModel(){return S.planeStyle==='jet'?S.jetModel:S.planeStyle;}
   function planLevel(){if(S.wx?.km)S.wx.alt=routeLevel(S.wx.km,flightModel(),S.wx.east);}
@@ -625,7 +698,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   }
   const goBtn = $('tourGo'); if (goBtn) goBtn.addEventListener('click', () => {
     const carNow = ((document.querySelector('#tourVeh .btn.on') || {}).getAttribute?.('data-veh') || S.kind || 'car') === 'car';
-    const wp = carNow ? window.HTS_DRIVE_PENDING : window.HTS_WORLD_PENDING;
+    const wp = (S.kind==='walk'||S.kind==='bike')?null:carNow ? window.HTS_DRIVE_PENDING : window.HTS_WORLD_PENDING;
     if (carNow && ($('tourDrive') || {}).value && !(wp && wp.dest)) { note('Loading the highway route…'); return; }
     if (wp && wp.dest) { beginTour(wp.dest, wp.opts); return; } /* another city: the same tour, all the way there on the flat map */
     const v = $('tourDest') && $('tourDest').value;
@@ -650,6 +723,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   function note(t) { const n = $('tourNote'); if (n) n.textContent = t; }
   /* ---------- crash simulator: real accident scenarios at any airport, any fixed-wing aircraft ---------- */
   function startCrash(scn, wrong) {
+    if(walker)stop();
     const sel = $('tourAc'); if (sel && (!sel.value || scn === 'lj60')) sel.value = scn === 'lj60' ? 'lj75' : 'b737';
     if (!chooseAircraft()) return;
     if (S.planeStyle === 'heli') { note('Pick a fixed-wing aircraft for the crash simulator.'); return; }
@@ -790,6 +864,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     pickup: { ring: '#aab2ba', face: '#0b0a08', nd: '#ffb020', rp: '#ffb020', acc: '#e8c43a', badge: '4X4', lay: 'twin', extra: 1 },
     coupe: { ring: '#b3202a', face: '#050505', nd: '#ff2a2a', rp: '#ff2a2a', acc: '#ff5a3a', badge: 'GT', lay: 'sport' },
     moto: { ring: '#e8742a', face: '#050505', nd: '#ff7a1a', rp: '#ff7a1a', acc: '#ffa040', badge: 'MOTO', lay: 'sport' },
+    jeep:{Lf:2.34,Lr:2.34,gc:.32,belt:1.08,hood:1.06,trunk:1.09,wsB:.94,rf:.66,rb:-2.05,rwB:-2.15,roof:1.86,W:1.9,zF:1.52,zR:-1.49,r:.43},
     van: { ring: '#56606a', face: '#0a0c0e', nd: '#ffffff', rp: '#31d06a', acc: '#9aa3ab', badge: 'VAN', lay: 'digital' },
     sport: { ring: '#e8c020', face: '#050505', nd: '#ffd21a', rp: '#ffd21a', acc: '#ffe066', badge: 'RS', lay: 'sport' },
     super: { ring: '#18d6b8', face: '#020405', nd: '#18f0c8', rp: '#ff3a6a', acc: '#6af5dc', badge: 'V12', lay: 'digital' },
@@ -862,7 +937,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       + [704, 716, 728, 740].map((x) => '<rect class="led" x="' + x + '" y="318" width="8" height="4" rx="1.5" fill="#7a1f1f"/>').join('')
       + '<rect id="dNavScr" x="612" y="142" width="220" height="134" rx="14" fill="#050608" stroke="#2a3138" stroke-width="3"/>'
       + '<rect class="gl" x="632" y="160" width="180" height="98" rx="7" fill="#0d1620"/>'
-      + '<svg x="632" y="160" width="180" height="98" viewBox="0 0 100 80" overflow="hidden"><path id="dashRoute" stroke="#57bafa" fill="none" stroke-width="5" stroke-linejoin="round"/><path fill="white" d="M50 60L44 74L50 71L56 74Z"/></svg>'
+      + '<svg x="632" y="160" width="180" height="98" viewBox="0 0 100 80" overflow="hidden"><path id="dashStreets" stroke="#486278" stroke-width="2" fill="none"/><path id="dashRoute" stroke="#57bafa" fill="none" stroke-width="5" stroke-linejoin="round"/><path fill="white" d="M50 60L44 74L50 71L56 74Z"/></svg>'
       + '<rect x="660" y="282" width="124" height="14" rx="4" fill="#15191e" stroke="#2a3138"/><polygon points="722,284 728,294 716,294" fill="#d2453b"/>';
     return g + '<rect x="10" y="156" width="44" height="56" rx="5" fill="#fff" stroke="#111" stroke-width="2"/>'
       + '<text x="32" y="168" fill="#111" font-size="7" font-weight="700" text-anchor="middle">SPEED</text>'
@@ -873,6 +948,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       + '<g id="dWheel" transform="translate(255,318) scale(.7)"><circle r="122" fill="none" stroke="url(#leather)" stroke-width="26"/><circle r="122" fill="none" stroke="#3a322c" stroke-width="4"/>'
       + '<rect x="-122" y="-11" width="244" height="22" rx="10" fill="#1b1f24"/><rect x="-13" y="-11" width="26" height="120" fill="#1b1f24"/>'
       + '<rect class="led" x="-80" y="-4" width="12" height="7" rx="2" fill="#7a1f1f"/><rect class="led" x="68" y="-4" width="12" height="7" rx="2" fill="#7a1f1f"/>'
+      + grips.replaceAll("#a76546",people[driverId][2])
       + '<circle id="dHorn" r="34" fill="#15191d" stroke="' + t.ring + '" stroke-width="3" style="pointer-events:all;cursor:pointer"><title>Horn (tap the wheel hub, or press N)</title></circle><text y="5" fill="' + t.acc + '" font-size="11" text-anchor="middle" font-weight="700">' + t.badge + '</text>'
       + '</g>'
       + '</svg>';
@@ -893,11 +969,12 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   const CAR_DASH_REST = CAR_GLASS + '<div class="dashMusic" id="dashMusic" title="YouTube music"></div>'
     + '<div class="carplay" id="dashCarplay">'
     + '<div class="cpEyebrow" title="Drag to move · grip to resize · Reset recenters">'
-    + '<span>⠿ Now on</span><button type="button" class="cpReset" data-cp-reset="1" title="Reset position">Reset</button></div>'
-    + '<div style="display:flex;align-items:center;gap:5px"><div class="cpStreet" style="flex:1;min-width:0;font-size:clamp(11px,1.1vw,17px);white-space:normal;line-height:1.1" id="cpStreet">—</div><svg id="cpNav" width="46" height="36" style="flex:none;background:#0b1e30;border-radius:6px" viewBox="0 0 100 80"><path id="cpRoute" stroke="#59baff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path fill="white" d="M50 54L40 77L50 73L60 77Z"/></svg></div>'
+    + '<span>⠿ NAVIGATION</span><button type="button" class="cpReset" data-cp-reset="1" title="Reset position">Reset</button></div>'
+    + '<div style="display:flex;align-items:center;gap:5px"><div class="cpStreet" style="flex:1;min-width:0;font-size:clamp(11px,1.1vw,17px);white-space:normal;line-height:1.1" id="cpStreet">—</div><svg id="cpNav" width="46" height="36" style="flex:none;background:#0b1e30;border-radius:6px" viewBox="0 0 100 80"><path id="cpStreets" stroke="#486278" stroke-width="2" fill="none"/><path id="cpRoute" stroke="#59baff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path fill="white" d="M50 54L40 77L50 73L60 77Z"/></svg></div>'
     + '<div class="cpSub" id="cpSub">Looking for road…</div>'
     + '<div class="cpRow"><span id="cpHead">000°</span><span id="dGear">D</span><span id="dTrip">0.0 mi</span></div>'
     + '<div class="cpRow"><span id="cpDest">—</span><span id="dRem">— mi</span><span id="dEta">ETA —</span></div>'
+    + '<div id="cpTrack"></div>'
     + '<div class="cpResize" data-cp-resize="1" title="Drag to resize"></div>'
     + '</div>';
   const carDash = (st) => carDashSvg(st) + CAR_DASH_REST;
@@ -1145,6 +1222,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       _cpDragBound = false;
       try { music.clearDriverPin(); } catch (e) { /* ignore */ }
       dash.innerHTML = S.kind === 'car' ? carDash(S.carStyle) : planeDashHtml();
+      if(driver&&S.kind==='plane')dash.insertAdjacentHTML('beforeend',flightCrew(driverId,S.planeStyle==='jet'));
       dashKind = want;
       const strip=document.createElement('div');strip.className='instrumentLine';
       strip.innerHTML='<b></b><span></span><strong></strong><small></small>';dash.append(strip);
@@ -1152,6 +1230,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       dash.dataset.vehicle=S.kind==='car'?'car':S.planeStyle;
     }
     dash.classList.toggle('jetCockpit', S.kind === 'plane' && S.acClass === 'jet');
+    dash.classList.toggle('withDriver',carDriver&&driver);
     syncDriverMusic(carDriver);
     if (carDriver) bindCarplayChrome();
     const q = (id) => {if(!dash._lookup.has(id))dash._lookup.set(id,dash.querySelector('#'+id));return dash._lookup.get(id)};
@@ -1189,16 +1268,22 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
         else dEta.textContent = 'ETA ' + fmtDur(et);
       }
       const steer = Math.abs(S.v) > 0.5 ? Math.atan(2.7 * S.yawRate / S.v) : 0;
-      const wh = q('dWheel'); if (wh) wh.setAttribute('transform', 'translate(255,318) scale(.7) rotate(' + Math.max(-540, Math.min(540, -steer * 15 * 180 / Math.PI)).toFixed(1) + ')');
+      const wh = q('dWheel'); if (wh) wh.setAttribute('transform', 'translate(255,318) scale(.7) rotate(' + Math.max(driver?-33:-540, Math.min(driver?33:540, -steer * 15 * 180 / Math.PI)).toFixed(1) + ')');
       const now = performance.now();
       if (now - _streetT > 120 || dash._lastRoad!==S.info) {
         dash._lastRoad=S.info;
         _streetT = now;
+        const track=q('cpTrack'),song=music.title;
+        if(track){const label=S.musicOn&&song?'♫  '+song:'';if(track.textContent!==label)track.textContent=label}
         refreshStreetInfo();
         const nav=S.mode==='tour'?navigation(S.route,S._si,S.s,S.p,S.hd,S.v):null;
         const street=nav?.title||liveRoadLabel(S.info,S.roadName);
         for(const id of ['cpRoute','dashRoute'])q(id)?.setAttribute('d',nav?.line||'');
-        if(q('cpNav'))q('cpNav').style.display=nav?'':'none';
+        if(!dash._streetsAt||now-dash._streetsAt>330){
+          const streets=dashboardStreets(getTraffic(),S.p,S.hd,S.v);
+          for(const id of ['cpStreets','dashStreets'])q(id)?.setAttribute('d',streets);
+          dash._streetsAt=now;
+        }
         const cs = q('cpStreet'); if (cs) cs.textContent = street || '—';
         const sub = q('cpSub');
         if (sub) {
@@ -1229,6 +1314,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     if (!S.mode) return;
     if (e.key === 'Escape') { stop(); return; }
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if(walker){walker.key(e);return;}
     if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       setHudHidden(!S.hudHid); e.preventDefault(); return;
     }
@@ -1326,6 +1412,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     else S.obj.rotation.set(-pitch, hd, roll, 'YXZ');
   }
   function renderHud() {
+    if(S.kind==="walk")return;
     const views = VIEWS[S.kind].map(([id, n], i) => '<button data-view="' + id + '" class="' + (S.view === id ? 'on' : '') + '" title="key ' + (i + 1) + '">' + n + '</button>').join('');
     const speeds = S.kind === 'car' && S.mode === 'tour'
       ? '<span style="color:#8a96a3;align-self:center">Cruise</span>' + [0, 30, 40, 50, 60, 70, 80, 90, 100].map((x) => '<button data-cruise="' + x + '" class="' + (S.cruise === x ? 'on' : '') + '">' + (x ? x : 'Limit +5') + '</button>').join('')
@@ -1376,6 +1463,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       + '<div class="row" style="margin-top:6px;flex-wrap:wrap"><span style="color:#8a96a3">' + (S.kind === 'car' ? 'Garage</span><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));width:100%;gap:4px;max-height:145px;overflow:auto">' + styles + '</div>' : 'Aircraft</span><b style="align-self:center;margin:0 4px">' + acName() + '</b>') + '<span style="color:#8a96a3;margin-left:4px">' + (S.kind === 'car' ? 'Color' : 'Main') + '</span>' + cols + accs
       + '<span class="snd"><button type="button" class="mute' + (S.soundOn ? '' : ' on') + '" data-mute="1" title="Mute engine sound (M)">' + (S.soundOn ? 'Sound' : 'Muted') + '</button>'
       + (S.kind === 'plane' ? '<button type="button" class="' + (S.radioOn ? 'on' : '') + '" data-radio="1" title="ATC radio chatter">Radio</button>' : '')
+      + (S.kind==='plane'||S.carStyle!=='moto'?`<button type="button" data-person aria-pressed="${driver}" class="${driver?'on':''}">${crewRole()} ${driver?'on':'off'}</button><select data-crew aria-label="Choose ${crewRole()}">${people.map(([name],i)=>'<option value="'+i+'" '+(i===driverId?'selected':'')+'>'+name+'</option>').join('')}</select>`:'')
       + '<button type="button" class="' + (S.musicOn ? 'on' : '') + '" data-music="1" title="Shuffle music · ' + music.trackCount + ' songs">Music</button>'
       + '<input type="range" min="0" max="100" value="' + Math.round(S.soundVol * 100) + '" data-vol="1" title="Engine / radio volume" aria-label="Tour volume"/></span></div>';
     applyHudPos();
@@ -1413,6 +1501,18 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       audio.setRadio(S.radioOn && S.kind === 'plane');
       persistVeh();
       renderHud();
+    });
+    hud.querySelector('[data-crew]')?.addEventListener('change',e=>{
+      driverId=+e.target.value;
+      try{localStorage.htsDriverId=driverId}catch{}
+      if(!driver)hud.querySelector('[data-person]').click();
+      dashKind='';
+    });
+    hud.querySelector('[data-person]')?.addEventListener('click',e=>{
+      driver=!driver;
+      try{localStorage.htsDriver=driver?'1':'0'}catch{}
+      e.currentTarget.textContent=crewRole()+(driver?' on':' off');dashKind='';
+      e.currentTarget.setAttribute('aria-pressed',String(driver));e.currentTarget.classList.toggle('on',driver);
     });
     const yb = hud.querySelector('[data-music]');
     if (yb) yb.addEventListener('click', () => {
@@ -1739,6 +1839,21 @@ function icRealLeft(x, z, t) {
     /* a new trip never inherits the last trip's title ("Car tour: Atlanta → Houston" on a flight) */
     S.icDrive = false; S.icTitle = null;
     if (S._starting) return;
+    locationRequest++;if(walker)stop();
+    if(kind==='walk'||kind==='bike'){
+      if(!houstonTour()){note('Switch to Houston for sidewalk walks.');return;}
+      if(S.mode)stop();
+      stopFollow?.();
+      const token=locationRequest;
+      note('Finding your location…');
+      const g=await locate().catch(()=>null);
+      if(token!==locationRequest||S.mode)return;
+      const point=g&&geoToWorld(g.lat,g.lng);
+      const gps=point&&Math.hypot(point.x,point.z)<90000?point:null;
+      note(gps?'Starting near your location':'Location unavailable. Using map center.');
+      walker=createWalk({gps,cycling:kind==='bike',scene,camera,cam,camGoal,S,mode,dest,getRoads,getTraffic,music,stop,dests});
+      return;
+    }
     S._starting = true;
     const localStart=kind==='car'&&mode==='tour'&&houstonTour()&&!opts.icRoute;
     try {
@@ -2120,6 +2235,7 @@ function icRealLeft(x, z, t) {
     } else clearGround();
   }
   function stop() {
+    locationRequest++;if(walker){walker.dispose();walker=null;}
     S.loadingDrive=false;
     if (crashSim) crashSim.clear();
     S.mode = null; S.hudHid = false; clearObj(); clearGround();
@@ -2257,7 +2373,10 @@ function icRealLeft(x, z, t) {
     if(outer){o.x-=o.lx*(ln-1)*lw;o.z-=o.lz*(ln-1)*lw;S.p.x=o.x;S.p.z=o.z;}
     S._ln = ln;
     /* honk once when a slower car cuts in close ahead */
-    if ((S._hornT = (S._hornT || 0) - dt) <= 0 && gap < 9 && S.v > 7 && lv < S.v * 0.6) { horn(); S._hornT = 15; }
+    S._hornT=Math.max(0,(S._hornT||0)-dt);
+    const close=(gap<1.1&&S.v-lv>1)||(gap<7&&S.v>8&&S.v-lv>5);
+    if(!S._close&&close&&!S._hornT&&Math.random()<.32){horn();S._hornT=25}
+    S._close=close;
     if (S.lane == null) { S.lane = !outer&&ln >= 3 ? 1 : 0; S.latCur = (ln - 1 - S.lane) * lw; S._lcT = 3; S._laneManT = 0; }
     if (S.lane > ln - 1) S.lane = ln - 1;
     if(outer&&S.prevLanes!==ln){S.latCur=(ln-1-S.lane)*lw;S.prevLanes=ln;}
@@ -3082,6 +3201,7 @@ function icRealLeft(x, z, t) {
     const ud = S.obj && S.obj.userData;
     if (!ud) return;
     if (ud._shellOff && S.view !== 'driver') { for (const c of S.obj.children) c.visible = true; ud._shellOff = false; }
+    if(S.kind==='car'&&ud.seat)ud.seat(driver&&S.view!=='driver',Math.abs(S.v)>.5?-15*Math.atan(2.7*S.yawRate/S.v):0,nf,driverId);
     if (S.kind === 'car' && ud.carLights) {
       const L = ud.carLights;
       const side=S.phase==='drive'?flashing(S,performance.now()):0;
@@ -3113,6 +3233,7 @@ function icRealLeft(x, z, t) {
     }
   }
   function update(dt) {
+    if(walker){if(isFollowing?.())stop();else walker.update(dt);return;}
     if (!S.mode || !S.obj) return;
     if(S.loadingDrive)return;
     if (isFollowing && isFollowing()) { stop(); return; }

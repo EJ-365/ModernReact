@@ -19,9 +19,13 @@ function facadeTextures() {
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < TILE; i++) for (let j = 0; j < TILE; j++) {
     const px = i * cw + 6, py = j * cw + 8, w = cw - 12, h = cw - 15;
-    x.fillStyle = '#39444f'; x.fillRect(px, py, w, h);
+    const glass=x.createLinearGradient(px,py,px,py+h);
+    glass.addColorStop(0,'#273443');glass.addColorStop(.26,'#506072');glass.addColorStop(1,'#354553');
+    x.fillStyle=glass;x.fillRect(px,py,w,h);
+    x.fillStyle='rgba(14,21,29,.44)';x.fillRect(px+w*.5,py,1,h);x.fillRect(px-1,py+h,w+2,2);
+    if((i+3*j)%5===1){x.fillStyle='rgba(202,203,195,.26)';x.fillRect(px,py,w,h*.5)}
     x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(px, py, w, 3);
-    if (rnd() < 0.55) { y.fillStyle = rnd() < 0.7 ? '#ffd9a0' : '#fff4dc'; y.fillRect(px, py, w, h); }
+    if (rnd() < 0.37) { y.fillStyle = rnd() < 0.7 ? '#dcc099' : '#c6d3d8'; y.fillRect(px, py, w, h);y.fillStyle='#15181c';y.fillRect(px+w*.5,py,1,h); }
   }
   const t = new THREE.CanvasTexture(c), te = new THREE.CanvasTexture(e);
   for (const k of [t, te]) { k.wrapS = k.wrapT = THREE.RepeatWrapping; k.anisotropy = 4; k.colorSpace = THREE.SRGBColorSpace; }

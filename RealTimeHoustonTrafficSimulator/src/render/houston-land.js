@@ -1,5 +1,5 @@
 import {pineClusters} from './pine.js';
-import {boulevardRow} from './road-details.js';
+import {boulevardRow,medianRows} from './road-details.js';
 import {liveOak} from './live-oak.js';
 import {clearBay} from './parking.js';
 import {surfaceBays,parkedCars} from './parking.js';
@@ -576,6 +576,15 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
         const v=hash(bucket|0),h=6.8+v*2.6;
         trees.push({x,z,sx:h*.37,sy:h*.5,sz:h*.37,r:v*6.28,c:TREE_COLS[Math.floor(v*TREE_COLS.length)]});
       };
+      medianRows(maj,(x,z,ux,uz,gap)=>{
+        if(gap>=13){plant(x,z,ux,uz);return}
+        if(bushes.length>=350||Math.floor(x/index.tile)!==kx||Math.floor(z/index.tile)!==kz)return;
+        for(const d of [-3,0,3]){
+          const a=x+d*ux,b=z+d*uz;
+          if(!onRoad(a,b)&&!t.water.hit(a,b)&&!window.HTS_OSM_CITY?.occupied?.(X(a),X(b),2))
+            bushes.push({x:a,z:b,sx:1.12,sy:.49,sz:1.09,r:0,c:0x57733c});
+        }
+      });
       for(const r of maj)boulevardRow(r,plant);
       for(const r of mr?.roads||[])if(Math.abs(kx)>3||Math.abs(kz)>2)boulevardRow(r,plant);
       const clearLot = (x, z, w, d, a) => { /* whole rotated footprint (+2 m) off every carriageway, not just its centre */

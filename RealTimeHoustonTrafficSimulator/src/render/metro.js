@@ -1,3 +1,5 @@
+import {freightAt,sugarLandMovements} from './freight.js';
+import {railClock,railRoute} from './rail-motion.js';
 import * as T from 'three';
 import feed from './metro.json' with {type:'json'};
 
@@ -25,7 +27,8 @@ function pose(path,d){
 }
 export function createMetro(scene,project){
   const root=new T.Group();root.name='Houston METRORail · schedule simulation';scene.add(root);
-  const routes=Object.entries(feed.runs).map(([id,r])=>({...r,id,path:r.path.map(([lat,lng,d])=>({...project(lat,lng),d}))}));
+  const routes=Object.entries(feed.runs).map(([id,r])=>({...railRoute(r,project),id}));
+  let preview=railClock(),wasLive=false;
   const cube=new T.BoxGeometry(),flat=new T.MeshLambertMaterial(),lit=new T.MeshBasicMaterial({toneMapped:false});
   const obj=new T.Object3D(),color=new T.Color();
   function batch(size,mat,moving=false){
@@ -78,7 +81,8 @@ export function createMetro(scene,project){
     // Keep subsecond motion smooth even when the HUD clock only refreshes twice per second.
     const minute=Math.floor(now/60000);
     if(live&&minute!==lastMinute){baseHour=Number(clock.format(now))*3600;lastMinute=minute}
-    const t=live?baseHour+(now%3600000)/1000:hour*3600;
+    if(wasLive!==live){preview=railClock();wasLive=live}
+    const t=live?baseHour+(now%3600000)/1000:preview(hour*3600,offset,now);
     const key=Math.floor(t/60)+':'+offset+':'+Math.floor(now/60000);
     if(key!==stamp){
       stamp=key;active=[];
@@ -108,9 +112,25 @@ export function createMetro(scene,project){
         if(dist<1500**2){
           for(const f of [-4,0,4])box(units,1.85,2.17,f,2.68,2.48,1.38,0x8796a1);
           box(units,1.85,2.1,-end*6.93,2.43,2.8,.16,0x30333a);
+          box(units,1.85,2.56,end*6.95,2.34,1.25,.10,0x142432);
+          box(units,1.85,1.02,end*6.95,2.44,.23,.12,0x313b42);
+          box(lights,1.85,3.33,end*6.95,1.14,.11,.09,0xeeb558);
           for(const s of [-.87,.87])box(lights,1.85+s,1.43,end*7,.33,.18,.08,end>0?0xfff2cf:0xdc3724);
           if(night>.25)for(const f of [-5.55,-2,2,5.55])box(lights,1.85,2.62,f,2.665,.75,1.66,0x817969);
         }
+      }
+    }
+    if(live&&sugarLandMovements.length){
+      const passage=freightAt(sugarLandMovements,now,project);
+      if(passage)for(let i=0;i<18&&units.count<4088;i++){
+        const d=passage.d-i*18;
+        if(d<8||d>passage.path.at(-1).d-8)continue;
+        frame(pose(passage.path,d-8),pose(passage.path,d+8));
+        if((x-cam.x)**2+(z-cam.z)**2>4200**2)continue;
+        box(units,0,1,0,3,1,17.6,0x33363a);
+        box(units,0,2.92,0,2.88,2.93,16.6,i?[0x824330,0x50667a,0x9b9279][i%3]:0xe7ac38);
+        if(!i)box(units,0,4.23,5,3,1.27,4.7,0x484e54);
+        for(const end of [-1,1])box(units,0,.7,end*5.9,2.6,1,3,0x242427);
       }
     }
     for(const m of [units,lights])if(m.count)for(const a of [m.instanceMatrix,m.instanceColor]){

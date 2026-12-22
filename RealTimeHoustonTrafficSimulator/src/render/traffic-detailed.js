@@ -5,7 +5,14 @@ import {roll,tyreMaterial,prepareTyres} from './rolling.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const SLOT = { paint: 1, paint2: 2, head: 3, tail: 4, glowH: 5, glowT: 6 };
+const tones=[0x653922,0x875136,0xa66b47,0xc28a63,0xe0aa81,0xf1c4a1];
+const drivers=new WeakMap();let nextDriver=0;
+function complexion(car){
+ if(!car||typeof car!=='object')return tones[2];
+ if(!drivers.has(car))drivers.set(car,tones[nextDriver++%tones.length]);
+ return drivers.get(car);
+}
+const SLOT = { occupant:7, paint: 1, paint2: 2, head: 3, tail: 4, glowH: 5, glowT: 6 };
 const lensMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 let _glowTex = null;
 function glowMat() {
@@ -34,7 +41,7 @@ export function createDetailedTraffic(scene, defs) {
     model.traverse((o) => {
       if (!o.isMesh || !o.visible || o.userData.staticRim) return;
       const m = o.material;
-      const key = m === ud.paint ? 'paint' : m === ud.paint2 ? 'paint2' : m === ud.lampHead ? 'head' : m === ud.lampTail ? 'tail' : m;
+      const key = m.userData.occupant?'occupant':m === ud.paint ? 'paint' : m === ud.paint2 ? 'paint2' : m === ud.lampHead ? 'head' : m === ud.lampTail ? 'tail' : m;
       const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
       g.applyMatrix4(o.matrixWorld);
@@ -68,7 +75,7 @@ export function createDetailedTraffic(scene, defs) {
         geo.setAttribute('wheelCS',spin);
       }
       const slot = SLOT[key] || 0;
-      const mat = slot === 1 || slot === 2 ? new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.26, roughness: 0.47 })
+      const mat = slot===7?new THREE.MeshStandardMaterial({color:0xffffff,roughness:.84}):slot === 1 || slot === 2 ? new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.26, roughness: 0.47 })
         : slot === 3 || slot === 4 ? lensMat : glow ? glowMat() : key;
       const im = new THREE.InstancedMesh(geo, mat, cap);
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -118,7 +125,7 @@ export function createDetailedTraffic(scene, defs) {
         im.setMatrixAt(i, matrix);
         const k = im.userData.slot;
         if (!k) continue;
-        const hex = k === 1 ? col : k === 2 ? (col2 != null ? col2 : col) : !L ? 0 : k === 3 ? L.h : k === 4 ? L.t : k === 5 ? L.hg : L.tg;
+        const hex = k===7?complexion(vehicle):k === 1 ? col : k === 2 ? (col2 != null ? col2 : col) : !L ? 0 : k === 3 ? L.h : k === 4 ? L.t : k === 5 ? L.hg : L.tg;
         im.setColorAt(i, _c.setHex(hex));
       }
       return true;

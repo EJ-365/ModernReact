@@ -1,4 +1,4 @@
-import {alignRoads} from './road-alignment.js';
+import {joinDecks,alignRoads} from './road-alignment.js';
 import {roadFrame} from '../engine/runtime.js';
 import {curbStreet} from './residential-parking.js';
 import {alignStripes} from './road-details.js';
@@ -232,6 +232,8 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     const cls = CLASS[r.h] || CLASS.residential;
     const pts = prof ? prof.p : r.p, ys = prof ? prof.ys : null;
     const f = frame(pts, ys);
+    if(r.startJoin)[f.nx[0],f.nz[0],f.m[0]]=r.startJoin;
+    if(r.endJoin)[f.nx[f.n-1],f.nz[f.n-1],f.m[f.n-1]]=r.endJoin;
     if (buckets.major) { noteHeights(pts, ys, cls); net.push({ r, f, ys, cy: cls.y }); }
     else if (buckets.tileNet) buckets.tileNet.push({ r, f, ys, cy: cls.y });
     const w = r.w, hw = w / 2;
@@ -297,15 +299,18 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
         }
       }
     }
-    if(!r.j&&!elevated && (r.h==='residential'||r.h==='living_street'||r.h==='unclassified')){
+    if(!r.j&&!elevated && /^(residential|living_street|unclassified|secondary|tertiary|primary)$/.test(r.h)){
       const lip=buckets('curb');
       for(const side of [-1,1]){
         // Model neighborhood paths on the existing concrete batch. Leave
         // junction mouths clear and respect explicit side exclusions.
         const length=f.cum[f.n-1],trim=Math.max(5,hw+1.7);
-        const walk=r.sidewalk??(r.h==='residential'?'both':'no');
+        const walk=r.sidewalk??'both';
         if(length>2*trim+3&&!r.b&&!r.tunnel&&['yes','both',side>0?'right':'left'].includes(walk)){
           const verge=curbStreet(r)?1.85:1.05;
+          // Keep sidewalk centrelines in world coordinates, shared by both travel directions.
+          const path=[];
+          (f.walks??=[]).push(path);
           let prev=-1;
           for(let j=1;j<f.n;j++){
             const a=f.cum[j-1],b=f.cum[j];
@@ -317,6 +322,9 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
                 const x=i=>pts[2*i]+f.nx[i]*off(i),z=i=>pts[2*i+1]+f.nz[i]*off(i);
                 lip.vert(X(x(j-1)*(1-t)+x(j)*t),yAt(j-1)*(1-t)+yAt(j)*t+.055*kv,Z(z(j-1)*(1-t)+z(j)*t),0,1,0,width/3,d/3);
               }
+              const mid=i=>side*(hw*sc[i]+verge+.775)*f.m[i];
+              const mx=i=>pts[2*i]+f.nx[i]*mid(i),mz=i=>pts[2*i+1]+f.nz[i]*mid(i);
+              path.push(X(mx(j-1)*(1-t)+mx(j)*t),yAt(j-1)*(1-t)+yAt(j)*t+.055*kv,Z(mz(j-1)*(1-t)+mz(j)*t));
               if(prev>=0)lip.quad(prev);
               prev=start;
             };
@@ -328,6 +336,17 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
         strip(lip,edge-.15,edge+.15,.065,1/3,1/3);
         wall(lip,edge-side*.15,-.03,.066);
       }
+    }
+    // Free exploration can continue along a local verge past the last slab.
+    if(!f.walks?.length&&!r.tunnel&&!r.t&&!r.j&&/^(residential|living_street|unclassified|tertiary|secondary|primary)$/.test(r.h)){
+      f.walks=[-1,1].map(side=>{
+        const path=[];
+        for(let i=0;i<f.n;i++){
+          const d=side*(hw*sc[i]+.82)*f.m[i];
+          path.push(X(pts[2*i]+d*f.nx[i]),yAt(i)+.055*kv,Z(pts[2*i+1]+d*f.nz[i]));
+        }
+        return path;
+      });
     }
     if (elevated && !isBridge) {
       const dk = buckets('deck'), bm = buckets('berm');
@@ -461,6 +480,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     const add = (x, z, r) => { const kk = nodeKey(x, z); let a = ends.get(kk); if (!a) ends.set(kk, (a = [])); a.push(r); };
     for (const r of roads) if (ok(r)) { const n = r.p.length; add(r.p[0], r.p[1], r); add(r.p[n - 2], r.p[n - 1], r); }
     alignStripes(roads,ends,nodeKey);
+    joinDecks(ends);
     const endW = (r, x, z) => {
       const a = ends.get(nodeKey(x, z)); if (!a || a.length !== 2) return 0;
       const o = a[0] === r ? a[1] : a[0]; if (o === r || isOw(o) !== isOw(r)) return 0;

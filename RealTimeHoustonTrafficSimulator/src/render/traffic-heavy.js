@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const M = {
+  pane:new THREE.MeshStandardMaterial({color:0x3e5864,transparent:true,opacity:.31,depthWrite:false}),
+  rider:new THREE.MeshStandardMaterial({color:0xb3795a,roughness:.8,emissive:0x27140c}),
   blue:new THREE.MeshStandardMaterial({color:0x005596}),
   red:new THREE.MeshStandardMaterial({color:0xd52d3c}),
   glass: new THREE.MeshStandardMaterial({ color: 0x18222c, metalness: 0.6, roughness: 0.12 }),
@@ -18,6 +20,7 @@ const M = {
   amber: new THREE.MeshBasicMaterial({ color: 0xffa21a }),
 };
 
+M.rider.userData.occupant=true;
 function bx(list, w, h, l, x, y, z, r = 0) {
   const g = r > 0 ? new RoundedBoxGeometry(w,h,l,2,r) : new THREE.BoxGeometry(w,h,l).toNonIndexed();
   g.deleteAttribute('uv'); g.translate(x, y, z); list.push(g);
@@ -46,21 +49,40 @@ function lamps(P, w, y, zf, zr, hy = 0.22) {
   }
 }
 
+function seated(P,x,y,z,d){
+  for(const [mat,dy,w,h,l] of [[P.dark,-.32,.24,.29,.15],[P.rider,0,.112,.15,.124],[P.dark,.084,.119,.09,.13]]){
+    const part=new THREE.IcosahedronGeometry(1,0);
+    part.deleteAttribute('uv');part.scale(w,h,l*d);part.translate(x,y+dy,z);mat.push(part);
+  }
+}
 function busParts() {
   const P = { blue:[],red:[],paint: [], glass: [], dark: [], chrome: [], tyre: [], rim: [], white: [], head: [], tail: [], amber: [] };
   const L = 12.5, W = 2.6, H = 3.2, z0 = L / 2;
-  bx(P.paint, W, H - 0.45, L - 0.1, 0, 0.45 + (H - 0.45) / 2, 0, 0.16);
+  P.pane=[];P.rider=[];
+  bx(P.paint,W,1.31,L-.1,0,1.1,0,.07);
+  bx(P.paint,W,.46,L-.1,0,2.97,0,.09);
+  bx(P.paint,W,.99,.35,0,2.25,-6.02);
+  for(const side of [-1,1]){
+    bx(P.paint,.08,1,.15,side*1.26,2.25,6.1);
+    bx(P.pane,.04,1,2.14,side*1.31,2.25,5.1);
+    for(const z of [-4.7,-3.27,-.76,1.38,3.36]){
+      if(side<0&&z<0&&z>-4)continue;
+      seated(P,side*.89,2.36+.06*Math.sin(z),z,1);
+    }
+  }
+  seated(P,.77,2.33,5.39,1);
+  bx(P.dark,.62,.18,.31,.77,1.94,5.95);
   bx(P.white, W - 0.3, 0.12, L - 1.4, 0, H + 0.04, -0.2);
   bx(P.white, 1.5, 0.3, 2.6, 0, H + 0.2, -2.2, 0.08);
   for (const s of [-1, 1]) {
-    bx(P.glass, 0.04, 1.0, L - 2.6, s * (W / 2 + 0.01), 2.25, -0.9);
+    bx(P.pane, 0.04, 1.0, L - 2.6, s * (W / 2 + 0.01), 2.25, -0.9);
     for (let z = -z0 + 0.9; z < z0 - 1.5; z += 1.35) bx(P.paint, 0.06, 1.02, 0.1, s * (W / 2 + 0.02), 2.25, z);
     bx(P.dark, 0.05, 0.12, L - 0.4, s * (W / 2 + 0.01), 0.62, 0);
     bx(P.chrome, 0.08, 0.2, 0.26, s * (W / 2 + 0.2), 2.6, z0 - 0.4);
   }
-  bx(P.glass, 0.05, 2.1, 1.1, -(W / 2 + 0.015), 1.6, z0 - 1.0);
-  bx(P.glass, 0.05, 2.1, 1.2, -(W / 2 + 0.015), 1.6, -0.6);
-  bx(P.glass, W - 0.16, 1.55, 0.06, 0, 2.0, z0 - 0.02);
+  bx(P.pane, 0.05, 2.1, 1.1, -(W / 2 + 0.015), 1.6, z0 - 1.0);
+  bx(P.pane, 0.05, 2.1, 1.2, -(W / 2 + 0.015), 1.6, -0.6);
+  bx(P.pane, W - 0.16, 1.55, 0.06, 0, 2.0, z0 - 0.02);
   bx(P.dark,2.23,.34,.06,0,2.95,z0);
   ['10001011111011111011110001110','11011010000000100010001010001','10101011110000100011110010001','10001010000000100010100010001','10001011111000100010011001110'].forEach((row,i)=>{
     for(let j=0;j<row.length;j++)if(row[j]==='1')bx(P.amber,.048,.034,.02,(j-14)*.061,3.04-i*.045,z0+.04);
@@ -75,7 +97,7 @@ function busParts() {
   }
   for(let i=0;i<3;i++)bx(P.chrome,1.55,.046,.06,0,.79+i*.24,z0+.2);
   for(let i=0;i<7;i++)bx(P.dark,1.22,.035,.08,0,H+.36,-2.9+i*.22);
-  bx(P.glass, W - 0.5, 0.7, 0.05, 0, 2.4, -z0 + 0.02);
+  bx(P.pane, W - 0.5, 0.7, 0.05, 0, 2.4, -z0 + 0.02);
   bx(P.dark, W + 0.04, 0.32, 0.25, 0, 0.6, z0);
   bx(P.dark, W + 0.04, 0.32, 0.25, 0, 0.6, -z0);
   bx(P.chrome, 1.0, 0.5, 0.06, 0, 1.0, z0 + 0.03);
@@ -105,6 +127,7 @@ function boxParts() {
   for (const s of [-1, 1]) bx(P.amber, 0.1, 0.06, 0.06, s * 1.15, 3.6, z0 - 2.3);
   axle(P, z0 - 1.0, 0.46, W / 2 - 0.1, false);
   axle(P, -z0 + 2.0, 0.46, W / 2 - 0.1, true);
+  P.rider=[];seated(P,.63,2.26,3.796,.035);
   return P;
 }
 
@@ -144,6 +167,7 @@ function semiParts() {
   axle(P, z0 - 6.3, 0.5, W / 2 - 0.12, true);
   axle(P, -z0 + 2.0, 0.5, W / 2 - 0.12, true);
   axle(P, -z0 + 3.3, 0.5, W / 2 - 0.12, true);
+  P.rider=[];seated(P,.63,2.86,6.646,.035);
   return P;
 }
 
@@ -173,6 +197,7 @@ function schoolParts(){
   for(const z of [2.85,3.36])bx(P.glass,.055,1.85,.43,-1.31,1.61,z);
   axle(P,5,.51,1.14,false);axle(P,-3.29,.51,1.14,true);
   lamps(P,2.35,1.17,6.21,-6.23);
+  P.rider=[];seated(P,.63,2.3,4.426,.035);
   return P;
 }
 const BUILDERS = { school:schoolParts,bus: busParts, box: boxParts, semi: semiParts };

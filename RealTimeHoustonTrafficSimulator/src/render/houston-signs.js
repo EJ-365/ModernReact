@@ -38,8 +38,8 @@ function signTex(lines, kind) {
     oct(63, '#f4f4f0'); oct(57, '#c4161c');
     g2.fillStyle = '#ffffff'; g2.font = 'bold 40px Arial, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('STOP', 64, 66, 108);
   } else if (kind === 'speed') {
-    const W2 = 96, H2 = 128; c.width = W2; c.height = H2;
-    const g2 = c.getContext('2d');
+    const W2 = 96, H2 = 128; c.width = W2*2; c.height = H2*2;
+    const g2 = c.getContext('2d'); g2.scale(2,2);
     g2.fillStyle = '#f6f6f2'; g2.fillRect(0, 0, W2, H2);
     g2.strokeStyle = '#111'; g2.lineWidth = 4; g2.strokeRect(5, 5, W2 - 10, H2 - 10);
     g2.fillStyle = '#111'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
@@ -122,7 +122,7 @@ export function planSpeedSigns(roads,every=1400,blocked=pavement(roads)){
  // Prefer locations just beyond a zone change or through intersection.
  for(const r of roads){
    const p=r.p,limit=postedMph(r);
-   if(!limit||r.b||r.y||r.t||r.j||r.h.endsWith('_link'))continue;
+   if(!limit||r.b||r.y||r.t||r.tunnel||r.j||r.h.endsWith('_link'))continue;
    for(const i of [0,p.length-2]){
      const key=nodeKey(p[i],p[i+1]);
      let list=zones.get(key);
@@ -133,9 +133,9 @@ export function planSpeedSigns(roads,every=1400,blocked=pavement(roads)){
  const candidates=[];
  for(const r of roads){
    const mph=postedMph(r),p=r.p;
-   if(!mph||r.b||r.y||r.t||r.j||r.h.endsWith('_link'))continue;
+   if(!mph||r.b||r.y||r.t||r.tunnel||r.j||r.h.endsWith('_link'))continue;
    const freeway=r.h==='motorway',w=Math.max(r.w||8,r.wa||0,r.wb||0);
-   const edge=freeway?4.8:2.4;
+   const edge=freeway?4.8:3.95;
    const spacing=Math.max(100,every)*(freeway?1.6:1),margin=freeway?40:24;
    const total=p.length-2;
    for(const dir of (r.o===-1||r.o==='-1'?[-1]:r.o&&r.o!=='no'&&r.o!=='0'?[1]:[1,-1])){
@@ -240,7 +240,7 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
     for(const [x,z] of lights?.s||[])controlled.add(nodeKey(x,z));
     alignRoads(d.roads);mainPaved=pavement(d.roads);
     plan = planFreewaySigns(d.roads);
-    plan.speed = planSpeedSigns(d.roads,1400,mainPaved);
+    plan.speed = planSpeedSigns(d.roads,900,mainPaved);
     for(const [i,s] of plan.speed.entries()){
       const k=cell(s.x,s.z);
       if(!speedCells.has(k))speedCells.set(k,[]);
@@ -416,7 +416,7 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
           if(!ids)continue;
           for(const i of ids){
             const s=plan.speed[i],d=(s.x-camX)**2+(s.z-camZ)**2;
-            if(d<1600**2)want.push([Math.sqrt(d)+400,'v'+i,s]);
+            if(d<1600**2)want.push([Math.sqrt(d)+40,'v'+i,s]);
           }
         }
       }

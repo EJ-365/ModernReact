@@ -7,6 +7,7 @@ import * as T from 'three';
 
 // Soft architectural zones in the Houston road frame, not parcel boundaries.
 const districts=[
+  [29.746,-95.471,1550,1340,'uptown'],
   [29.751,-95.429,1740,1030,'river'],
   [29.728,-95.403,1240,520,'boulevard'],
   [29.718,-95.433,1460,1020,'west'],
@@ -107,7 +108,7 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco,localTile}){
       const style=residentialStyle(x,z,w,d,height);
       const post=style==='tanglewood'||style==='broad',bungalow=style==='heights'||style==='montrose';
       const district=post?style:homeDistrict(x,z,w,d,height);
-      const royal=district==='royale',estate=!!district, classic=post||royal||district==='river'||district==='boulevard';
+      const royal=district==='royale',estate=!!district, classic=post||royal||district==='river'||district==='boulevard'||district==='uptown';
       const small=estate||(style!=='garden'&&w*d<490&&depth<33&&height<12), shed=w*d<60;
       const h=style==='garden'?Math.max(6.15,height):post?Math.max(height,6.65):royal?Math.max(7.35,height):estate?(height>0?Math.max(3.5,height):classic?7:6.6):small?(shed?2.7:height>6.2?6.25:height>0?3.25:rand()<.28?6.4:3.45):
         Math.max(4,Math.min(104,height||((w*d>2300?8:5)+Math.floor(rand()*3)*3)));
@@ -272,6 +273,16 @@ export function neighbourhoods({root,geos,mats,instanced,base,eco,localTile}){
       if(L>7&&w>9&&!(mask&4)){
         const edge=d*.5+L-2.7,hedge=-side*w*.32;
         put(solid,hedge,edge,.18,w*.32,.57,.82,0x3c562a);
+        if(estate||((seed>>>0)%7===0&&w>11)){
+          const petal=[0xefb8b7,0xffecd1,0xae597e,0xeab561][(seed>>>3)&3];
+          const bed=hedge,span=Math.min(w*.27,4.6);
+          put(solid,bed,edge+.52,.17,span,.16,.65,0x604534);
+          for(let j=-2;j<=2;j++){
+            const px=bed+j*span*.19;
+            put(plants,px,edge+.55,.35,.58,.32,.49,0x4c7038);
+            put(plants,px+.07,edge+.61,.58+(j%2)*.04,.23,.16,.22,petal);
+          }
+        }
         if(estate){
           const tint=pick([0xb56271,0xe1c9c1,0xd09a91,0x768b42]);
           for(let j=-2;j<=2;j++)put(plants,hedge+j*w*.055,edge-.46,.45,.58,.36,.53,tint);

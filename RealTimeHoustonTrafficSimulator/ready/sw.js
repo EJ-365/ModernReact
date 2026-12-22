@@ -1,4 +1,4 @@
-const CACHE = "hts-shell-traffic-1110";
+const CACHE = "hts-shell-tools-1181";
 const PRECACHE = [
   "/",
   "/index.html",

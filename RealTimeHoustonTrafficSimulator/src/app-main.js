@@ -1,3 +1,8 @@
+import {setupMapTools} from './map-tools.js';
+import {moonAt} from './lunar.js';
+import {createBirds} from './render/birds.js';
+import './walk.css';
+import {houstonDay,twilight,facingSun} from './render/twilight.js';
 import {createMidway,midway} from './render/aquarium.js';
 import {pineClusters} from './render/pine.js';
 import {mergeGeometries as mergePineParts} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1250,8 +1255,7 @@ const moonDisc=(function(){
   const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
   const tex=new THREE.CanvasTexture(c);
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,fog:false}));
-  sp.userData.draw=()=>{
-    const d=(Date.now()-Date.UTC(2000,0,6,18,14))/864e5,p=((d/29.530588853)%1+1)%1;
+  sp.userData.draw=(p=moonAt(Date.now()).phase)=>{
     sp.userData.phase=p;sp.userData.t=Date.now();
     x.clearRect(0,0,128,128);
     const g=x.createRadialGradient(64,64,30,64,64,64);
@@ -2150,27 +2154,27 @@ function hotspotLiveCong(hs){
   const now=performance.now();
   const cached=_hotCongCache.get(hs.name);
   /* Per-hotspot TTL — avoid wiping the whole map every 400 ms */
-  if(cached&&(now-cached.at)<2000)return cached.out; /* feeds refresh in minutes; 2 s keeps rings live without rescanning every road */
+  if(cached&&cached.mode===liveMode&&cached.feed===window.LIVE_TRAFFIC?.at&&(now-cached.at)<2000)return cached.out; /* feeds refresh in minutes; 2 s keeps rings live without rescanning every road */
   if(!window.roads||!roads.length){
     const out={cong:0,liveShare:0,samples:0,live:false};
-    _hotCongCache.set(hs.name,{at:now,out});return out;
+    _hotCongCache.set(hs.name,{at:now,out,mode:liveMode,feed:window.LIVE_TRAFFIC?.at});return out;
   }
-  let peak=0,sum=0,n=0,liveSeg=0,liveSum=0,liveMphN=0,liveMphSum=0;
+  let livePeak=0,peak=0,sum=0,n=0,liveSeg=0,liveSum=0,liveMphN=0,liveMphSum=0;
   for(const road of roads){
     if(road.def.arterial||road.def.surface||road.suburbTraffic)continue;
     for(const dir of road.dirs){
-      const liveKey=road.def.id+'_'+dir.sign;
+      let hit=false;const liveKey=road.def.id+'_'+dir.sign;
       const flow=window.LIVE_TRAFFIC&&window.LIVE_TRAFFIC.flows&&window.LIVE_TRAFFIC.flows.get(liveKey);
       const liveOk=liveMode&&liveFlowFresh(flow);
       const liveC=liveOk?congFromLiveMph(flow.cur,flow.ff||road.def.ff):null;
       for(let k=0;k<dir.segCong.length;k++){
         const x=road.segX[k],z=road.segZ[k];
-        if(Math.hypot(x-hs.x,z-hs.z)>hs.r)continue;
+        if((x-hs.x)**2+(z-hs.z)**2>hs.r**2)continue;
         let segC=dir.segCong[k];
         if(liveC!=null){
           segC=liveC; /* live mph is ground truth for the ring */
-          liveSeg++;liveSum+=liveC;
-          liveMphN++;liveMphSum+=flow.cur;
+          liveSeg++;if(!hit){hit=true;livePeak=Math.max(livePeak,liveC);liveSum+=liveC;
+          liveMphN++;liveMphSum+=flow.cur;}
         }
         peak=Math.max(peak,segC);
         sum+=segC;n++;
@@ -2178,15 +2182,15 @@ function hotspotLiveCong(hs){
     }
   }
   const avg=n?sum/n:0;
-  const liveAvg=liveSeg?liveSum/liveSeg:null;
+  const liveAvg=liveSeg?liveSum/liveMphN:null;
   const rush=(typeof demand==='function'?demand(simH,weekend):0.5);
   const overnight=rush<0.30; /* ~10pm–5:30am weekday / quiet weekend hours */
   let cong=0;
   if(liveMode&&liveAvg!=null&&liveSeg>0){
     /* Live mode: rings follow probes only — no demand floor */
-    cong=Math.max(liveAvg,peak*0.75);
+    cong=Math.max(liveAvg,livePeak*0.75);
     /* Overnight: need a real crawl before lighting a ring */
-    if(overnight&&cong<0.62)cong*=0.35;
+    
   }else{
     /* Time-lapse / no live coverage: modeled segments only, soft rush accent */
     cong=Math.max(avg,peak*0.85);
@@ -2195,13 +2199,13 @@ function hotspotLiveCong(hs){
   }
   /* Houston v2: the ring reflects what the simulated cars inside it are actually doing — lit only
      when they are crawling bumper-to-bumper, gone the moment the jam clears */
-  if(window.HTS_TRAFFIC2&&window.HTS_TRAFFIC2.speedNear){
+  if(liveAvg==null&&window.HTS_TRAFFIC2&&window.HTS_TRAFFIC2.speedNear){
     const ob=window.HTS_TRAFFIC2.speedNear(hs.x,hs.z,hs.r);
     if(ob.n>=8)cong=congFromLiveMph(ob.ratio*100,100);
   }
   const out={cong:clamp(cong,0,1),liveShare:n?liveSeg/n:0,samples:n,live:!!(liveAvg!=null&&liveSeg>0),
     avgMph:liveMphN?Math.round(liveMphSum/liveMphN):null};
-  _hotCongCache.set(hs.name,{at:now,out});
+  _hotCongCache.set(hs.name,{at:now,out,mode:liveMode,feed:window.LIVE_TRAFFIC?.at});
   return out;
 }
 function flushHotCongCache(){_hotCongAt=performance.now();/* TTL entries expire on read */}
@@ -7211,7 +7215,7 @@ window.HOTRINGS=[];
   for(const hs of HOTSPOTS){
     const mat=new THREE.MeshBasicMaterial({map:TEX.jam,transparent:true,opacity:0,depthWrite:false,fog:false});
     const sp=new THREE.Mesh(new THREE.PlaneGeometry(hs.r*1.55,hs.r*1.55),mat);
-    sp.rotation.x=-Math.PI/2;sp.position.set(hs.x,3.2,hs.z);
+    sp.visible=false;sp.rotation.x=-Math.PI/2;sp.position.set(hs.x,3.2,hs.z);
     sp.renderOrder=2;
     scene.add(sp);
     /* floating label */
@@ -9168,29 +9172,27 @@ let rainWindX=0.28,rainWindZ=0.12; /* slant direction, refreshed from live wind 
 /* TOD keyframes = clear-sky baseline; envUpdate dims/grays them from wxBlend.cloud/rain */
 /* Night keyed dark — deep ink sky, not dusk-blue “mode” */
 const SKY_TOP=[{t:0,v:'#010208'},{t:4.8,v:'#02040e'},{t:6.0,v:'#1d2f5e'},{t:6.6,v:'#3a5a96'},
- {t:8,v:'#3f86d8'},{t:12,v:'#3480d6'},{t:17.5,v:'#3f78c0'},{t:19.6,v:'#3a2e5c'},{t:20.4,v:'#0c1028'},{t:21.4,v:'#02040c'}];
-const SKY_BOT=[{t:0,v:'#04060c'},{t:4.8,v:'#060910'},{t:6.0,v:'#c96a3e'},{t:6.7,v:'#ffb066'},
- {t:8,v:'#d4e6f5'},{t:12,v:'#c8dff0'},{t:17.5,v:'#e4d4b0'},{t:19.4,v:'#ff8a4d'},{t:20.3,v:'#4a2238'},{t:21.4,v:'#060810'}];
+ {t:8,v:'#3f86d8'},{t:12,v:'#3480d6'},{t:17.5,v:'#3f78c0'},{t:19.6,v:'#35527b'},{t:20.4,v:'#182a49'},{t:21.4,v:'#02040c'}];
+const SKY_BOT=[{t:0,v:'#04060c'},{t:4.8,v:'#060910'},{t:6.0,v:'#59677b'},{t:6.7,v:'#dec599'},
+ {t:8,v:'#d4e6f5'},{t:12,v:'#c8dff0'},{t:17.5,v:'#e4d4b0'},{t:19.4,v:'#e2bb89'},{t:20.3,v:'#66778b'},{t:21.4,v:'#060810'}];
 const SUN_COL=[{t:5.8,v:'#ff9a55'},{t:7,v:'#ffd9a0'},{t:9,v:'#fff8ea'},{t:12,v:'#ffffff'},
  {t:17,v:'#ffe9c4'},{t:19,v:'#ff9e5a'},{t:20.2,v:'#ff7040'},{t:21,v:'#1a2238'},{t:4.5,v:'#1a2238'}];
 const SUN_INT=[{t:0,v:0},{t:5.6,v:0},{t:6.6,v:.5},{t:8,v:.95},{t:12,v:1.08},{t:17,v:.95},
  {t:19.3,v:.45},{t:20.5,v:.05},{t:21,v:0}];
 const HEMI_INT=[{t:0,v:.04},{t:5.5,v:.08},{t:6.6,v:.48},{t:9,v:.82},{t:12,v:.9},{t:18,v:.72},{t:20,v:.22},{t:21.2,v:.04}];
-const FOG_COL=[{t:0,v:'#03050a'},{t:6.2,v:'#7a5a58'},{t:7.5,v:'#c0d4e4'},{t:12,v:'#bcd2e4'},
- {t:18,v:'#ccc4ac'},{t:19.6,v:'#5a3840'},{t:20.6,v:'#04060c'}];
+const FOG_COL=[{t:0,v:'#03050a'},{t:6.2,v:'#535f72'},{t:7.5,v:'#c0d4e4'},{t:12,v:'#bcd2e4'},
+ {t:18,v:'#ccc4ac'},{t:19.6,v:'#697588'},{t:20.6,v:'#04060c'}];
 
 /* real Houston sunrise/sunset for today (NOAA solar equations, America/Chicago clock) — sky keyframes are authored
    for a 6.4 h / 20.4 h day, so envUpdate remaps the clock onto them and dawn/dusk land at the real times */
 let SUNRISE=6.4,SUNSET=20.4,solarDec=0;
 function houSunTimes(d=new Date()){
-  const doy=Math.floor((Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-Date.UTC(d.getUTCFullYear(),0,0))/864e5);
+  const {doy,off}=houstonDay(d);
   const g=2*Math.PI/365*(doy-1),lat=29.7604*Math.PI/180,lng=-95.3698;
   const eq=229.18*(0.000075+0.001868*Math.cos(g)-0.032077*Math.sin(g)-0.014615*Math.cos(2*g)-0.040849*Math.sin(2*g));
   const dec=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g);
   solarDec=dec;
   const ha=Math.acos(Math.cos(90.833*Math.PI/180)/(Math.cos(lat)*Math.cos(dec))-Math.tan(lat)*Math.tan(dec))*180/Math.PI;
-  let off=-6;
-  try{const lh=+new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',hour12:false}).format(d)%24;off=((lh-d.getUTCHours()+36)%24)-12;}catch(_e){}
   const rise=((720-4*(lng+ha)-eq)/60+off+24)%24,set=((720-4*(lng-ha)-eq)/60+off+24)%24;
   if(Number.isFinite(rise)&&Number.isFinite(set)&&set>rise){SUNRISE=rise;SUNSET=set;}
 }
@@ -9897,7 +9899,7 @@ function maybePromptGeo(){
 /* locate-me: fly to house / blue dot */
 document.getElementById('locBtn').addEventListener('click',()=>flyToMyLocation());
 /* ambient soundscapes: pick one (or Off) while exploring; muted automatically in car/aircraft tours */
-const AMB=createAmbient();window.HTS_AMBIENT=AMB;
+const flock=createBirds(scene);let soundCheck=0;const AMB=createAmbient();window.HTS_AMBIENT=AMB;
 (function(){const btn=$('ambBtn'),menu=$('ambMenu'),list=$('ambList'),vol=$('ambVol');if(!btn)return;
   let sel=null;try{sel=localStorage.getItem('hts-amb')||null;}catch(_e){}
   try{const v=+localStorage.getItem('hts-amb-vol');if(v>=0&&localStorage.getItem('hts-amb-vol')!=null)vol.value=v;}catch(_e){}
@@ -10481,8 +10483,8 @@ async function refreshLiveTraffic(){
           }
           $('reportCount').textContent=valid.length+' TranStar routes · '+new Date(reading).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'})+' CT';
           report.replaceChildren(fragment);report.parentElement.hidden=false;
-          window.LIVE_TRAFFIC.reportAt=reading;
         }
+        window.LIVE_TRAFFIC.reportAt=reading;
         // Replace the snapshot only after receiving a dated, usable report.
         const lt=window.LIVE_TRAFFIC;
         for(const [key,row] of lt.flows)if(row.src==='transtar')lt.flows.delete(key);
@@ -10530,7 +10532,7 @@ async function refreshLiveTraffic(){
     window.LIVE_TRAFFIC.src=usedTranStar?'TranStar':(window.LIVE_TRAFFIC.src||'');
     const lt=window.LIVE_TRAFFIC;
     if(doFlow&&flowGot>0)lt.at=lt.reportAt||Date.now();
-    lt.ok=!!lt.flows?.size&&Date.now()-lt.at<600000;
+    lt.ok=!!lt.flows?.size&&Date.now()-lt.at<LIVE_FLOW_STALE_MS;
     lt.err=lt.ok?'':'Modeled traffic · waiting for travel times';
   }catch(e){
     window.LIVE_TRAFFIC.err=String(e?.message||e);
@@ -11613,7 +11615,7 @@ function indexTranStarCorridorTimes(items){
         if(!re.test(title))continue;
         const mins=parseTravelMinutes(it.desc);
         if(!(mins>0))continue;
-        if(!best||mins<best.mins)best={mins,title,pub:it.pub};
+        if(!best||Date.parse(it.pub)>Date.parse(best.pub))best={mins,title,pub:it.pub};
       }
       if(!best)continue;
       const okMins=saneCorridorMinutes(c,applyCorridorPad(c,best.mins),true);
@@ -11642,13 +11644,14 @@ function indexTranStarCorridorTimes(items){
   }
 }
 function corridorLiveEntry(c,outbound){
+  if(!liveMode)return null;
   const ct=window.LIVE_TRAFFIC&&window.LIVE_TRAFFIC.corridorTimes;
   if(!ct)return null;
   const sign=corridorTravelSign(c,outbound);
-  const live=ct.get(corridorPanelKey(c,sign))||ct.get(corridorPanelKey(c,-sign));
+  const live=ct.get(corridorPanelKey(c,sign));
   if(live&&live.mins>0&&(Date.now()-live.at)<LIVE_FLOW_STALE_MS){
     const ok=saneCorridorMinutes(c,live.mins,true);
-    if(ok!=null)return {mins:ok,src:live.src||'transtar',title:live.title||'',miles:live.miles};
+    if(ok!=null)return {mins:ok,src:live.src||'transtar',pad:live.pad,at:live.at,title:live.title||'',miles:live.miles};
   }
   return null;
 }
@@ -11657,6 +11660,7 @@ function corridorLiveMinutes(c,outbound){
   return e?e.mins:null;
 }
 function corridorMinutesFromFlow(c,outbound){
+  if(!liveMode)return null;
   /* Road-wide mph is too coarse for suburb→downtown chips — skip for toDt. */
   if(c.toDt)return null;
   const road=c.roadObj||findRoadByKey(c.road);
@@ -13761,7 +13765,7 @@ function envUpdate(dt,h){
   const sscl=0.0093*_sdist/0.21*(1+lowSun*0.12)*(1-cl*0.2);
   sunDisc.scale.set(sscl,sscl,1);
   sunDisc.material.color.copy(_sc2Sun(_sc,h));
-  sunDisc.material.opacity=clamp(sy*3,0,1)*(1-cl)*(1-rainF*0.5);
+  sunDisc.material.opacity=THREE.MathUtils.smoothstep(sy,-.018,.027)*(1-cl)*(1-rainF*0.5);
   sunGlare.position.copy(sp);
   /* glare only when you actually look toward the sun — it used to wash over the map from above */
   {const _vd=camera.getWorldDirection(_glV||( _glV=new THREE.Vector3())),_sd=_glS||(_glS=new THREE.Vector3());_sd.copy(sp).sub(camera.position).normalize();
@@ -13775,15 +13779,20 @@ function envUpdate(dt,h){
   if(!sun.target.parent)scene.add(sun.target);
   skyUni.sunDir.value.copy(sp).normalize();
   skyUni.glowCol.value.copy(_sc);
-  skyUni.glowI.value=clamp(keyNum(SUN_INT,h),0,1.2)*lerp(0.5,0.03,cl)*lerp(1,0.5,rainF);
-  /* the moon trails the sun by its phase angle (new moon with the sun, full moon opposite) */
-  if(Date.now()-(moonDisc.userData.t||0)>36e5)moonDisc.userData.draw();
-  const mA=A-TAU*moonDisc.userData.phase;
-  /* place the moon relative to the eye, not the sky root (which sits at the orbit target): no parallax swing when orbiting */
-  moonDisc.position.set(Math.cos(mA)*15000+camera.position.x-skyRoot.position.x,Math.max(Math.sin(mA),-0.2)*9000+400+camera.position.y,-4200+camera.position.z-skyRoot.position.z);
-  {const ox=Math.cos(mA)*15000,oy=Math.max(Math.sin(mA),-0.2)*9000+400;const ms=0.0091*Math.hypot(ox,oy,4200)/0.62;moonDisc.scale.set(ms,ms,1);} /* real 0.52 degree disc */
-  moonDisc.material.opacity=clamp(Math.sin(mA)*2.5,0,1)*(1-wxBlend.cloud*0.9)*lerp(0.55,1,nightF);
-  hemi.intensity=lerp(1.06,.84,nightF)*keyNum(HEMI_INT,h)*lerp(1,.76,cl)*lerp(1,0.35,nightF)*lerp(1,0.85,rainF);
+  skyUni.glowI.value=clamp(keyNum(SUN_INT,h),0,1.2)*.48*(1-cl)*(1-rainF)+.29*twilight(el,cl,rainF);
+  const lunarTime=Date.now()+(liveMode?0:(window.simOffsetSec||0)*1000);
+  const data=moonDisc.userData;
+  if(!data.position||Math.abs(lunarTime-data.time)>10000){
+    data.time=lunarTime;
+    data.position=moonAt(lunarTime);
+    if(Math.abs(data.phase-data.position.phase)>.0008)data.draw(data.position.phase);
+  }
+  const moon=data.position;
+  moonDisc.visible=moon.y>0;
+  moonDisc.position.set(moon.x*15000,moon.y*15000,moon.z*15000).add(camera.position).sub(skyRoot.position);
+  const ms=moon.size*15000/.62;
+  moonDisc.scale.set(ms,ms,1);
+  moonDisc.material.opacity=clamp(moon.y*55,0,1)*(1-wxBlend.cloud*.94)*lerp(.36,1,nightF);
   /* Google-Maps night: soft moonlight + warm CBD bounce so towers keep volume */
   nightAmb.intensity=nightF*(WS!==1?0.22:0.2)*(1-wxBlend.rain*0.3);
   cityFill.intensity=nightF*(WS!==1?0.16:0.22)+(1-nightF)*(.12+.16*cl);
@@ -13894,8 +13903,8 @@ function envUpdate(dt,h){
   skyUni.haze.value.lerp(_cityGlow,nightF*0.28*(1-wxBlend.cloud*0.35));
   scene.fog.color.copy(skyUni.haze.value);
   for(const road of roads)if(road.signMats)road.signMats.emissiveIntensity=nightF*0.55;
+  const lowSun2=twilight(el,cl,rainF);
   {
-    const lowSun2=clamp(1-Math.abs(Math.sin(clamp((h-6.4)/14,-0.3,1.3)*Math.PI))*1.5,0,1);
     const dayN=1-nightF;
     const wrap=clouds.userData.spreadHalf||45000;
     const cx=camera.position.x,cy=camera.position.y,cz=camera.position.z;
@@ -13925,11 +13934,12 @@ function envUpdate(dt,h){
       c.userData.baseOp=base;
       /* high clouds keep catching the sun for a while after sunset (that's when the dotted altocumulus glows) */
       const hi=ty==='ac'?0.6:ty==='ci'?0.85:ty==='st'?-0.3:0;
-      const lit=clamp(dayN+hi*0.35*lowSun2,0,1),gold=clamp(lowSun2*(1+hi*0.6),0,1)*lit;
+      const lit=clamp(dayN+hi*.32*lowSun2,0,1);
+      const gold=lowSun2*facingSun(c.position.x-cx,c.position.z-cz,solarEast,solarSouth)*(.48+.28*hi);
       c.material.color.setRGB(
-        lerp(lerp(0.14,grey,lit), lerp(1.0,_sc.r*1.08,0.8), gold),
-        lerp(lerp(0.16,grey,lit), lerp(0.78,_sc.g*0.82,0.8), gold),
-        lerp(lerp(0.22,grey*1.04,lit), lerp(0.82,_sc.b*0.9+0.08*hi,0.7), gold));
+        lerp(lerp(.08,grey,lit),1,gold),
+        lerp(lerp(.105,grey,lit),.62,gold),
+        lerp(lerp(.16,grey*1.035,lit),.29,gold));
       const travel=drift*(.62+c.userData.vx*.061);
       c.position.x+=cloudX*travel;c.position.z+=cloudZ*travel;
       /* endless deck: wrap around the camera on both axes */
@@ -14015,7 +14025,7 @@ function updateDriveTimes(){
     const road=c.roadObj||findRoadByKey(c.road);
     const sign=corridorTravelSign(c,outbound);
     const flow=road&&window.LIVE_TRAFFIC&&window.LIVE_TRAFFIC.flows&&window.LIVE_TRAFFIC.flows.get(road.def.id+'_'+sign);
-    const liveMph=liveFlowFresh(flow)?sanitizeLiveMph(flow.cur,flow.ff,road):null;
+    const liveMph=liveMode&&liveFlowFresh(flow)?sanitizeLiveMph(flow.cur,flow.ff,road):null;
     /* Prefer live probe mph for color + label so chips match left-panel traffic */
     const showMph=liveMph!=null?Math.round(liveMph):chipMph;
     const col=liveMph!=null?mphTier(liveMph):(ratio<1.15?'var(--free)':ratio<1.45?'var(--slow)':ratio<1.9?'var(--heavy)':'var(--jam)');
@@ -14023,8 +14033,8 @@ function updateDriveTimes(){
     const [sub,dtn]=c.label.split(' · ');
     c.el.querySelector('.nm').textContent=outbound?('Downtown → '+dtn):(dtn+' → Downtown');
     const src=entry
-      ?(entry.src==='tomtom-route'?'TomTom':'TranStar')
-      :(fromFlow!=null||liveMph!=null?'live mph':'modeled');
+      ?(entry.src==='tomtom-route'?'TomTom':(entry.pad?'TranStar + estimate':'TranStar')+' · '+Math.max(0,Math.round((Date.now()-entry.at)/1000))+'s ago')
+      :(fromFlow!=null?'estimated from traffic':liveMph!=null?'modeled ETA · corridor speed':'modeled');
     c.el.querySelector('.tm').innerHTML=fmtMin(t)+'<small>'+sub+' · '+mi.toFixed(0)+' mi · usually '+fmtMin(usual)+' · '+src+' · '+showMph+' mph</small>';
   }
 }
@@ -14352,7 +14362,7 @@ function updateHUD(nightF,skyH){
     if(!liveMode){
       tlt.textContent='Predicted · time-lapse';
       if(tsl)tsl.textContent='Feed · modeled rush + forecast weather · '+phaseLabel(simH);
-    }else if(lt&&lt.ok&&lt.flows&&lt.flows.size>0){
+    }else if(lt&&lt.ok&&lt.flows&&lt.flows.size>0&&Date.now()-lt.at<LIVE_FLOW_STALE_MS){
       const src=lt.src||(lt.transtar?'TranStar':(lt.tomtom?'TomTom':'live'));
       tlt.textContent=src+' · estimated speeds';
       if(tsl)tsl.textContent=src+' · '+Math.max(0,Math.round((Date.now()-lt.at)/1000))+'s ago · '+lt.flows.size+' directions'
@@ -14989,11 +14999,12 @@ function frame(now){
       /* steady markers: no pulse, and hysteresis so a ring near a threshold doesn't blink on/off or flip red/orange */
       let worst=null,worstC=-1;
       /* Stagger: recompute a few rings/frame; others keep last cong + pulse opacity */
+      const mapHotspots=mapT>.55&&cam.radius>5960*WS&&!window.HTS_TOUR?.active&&!inOSM&&!document.getElementById("photoToggle")?.checked;
       const hrN=HOTRINGS.length,_hrOff=((simClock/90)|0)%Math.max(1,hrN);
       for(let hi=0;hi<hrN;hi++){
         const hr=HOTRINGS[(hi+_hrOff)%hrN];
         if(hi<5){
-          const info=hotspotLiveCong(hr.hs);
+          const info=hotspotLiveCong(hr.hs);hr.live=info.live;
           const cong=(typeof info==='object'&&info)?info.cong:0;
           hr.cong=lerp(hr.cong||0,cong,0.12);
         }
@@ -15004,21 +15015,21 @@ function frame(now){
           hr.mat.map=hr.TEX[tier];
           hr.mat.needsUpdate=true;
         }
-        const op=show
+        const op=show&&mapHotspots
           ? (tier==='jam'?0.5:0.36)*clamp(1-mapT*.4,.6,1)
           : 0;
         hr.mat.opacity=op;
         hr.mesh.visible=op>0.08;
         hr.mesh.renderOrder=2;
         if(hr.lbl){
-          hr.lbl.material.opacity=show?clamp(op*0.75,0,0.4):0;
-          hr.lbl.visible=hr.lbl.material.opacity>0.08&&!inOSM&&mapT<0.8;
+          hr.lbl.material.opacity=show&&mapHotspots?clamp(op*0.75,0,0.4):0;
+          hr.lbl.visible=hr.lbl.material.opacity>0.08&&mapHotspots;
           hr.lbl.renderOrder=3;
         }
         if(hr.cong>worstC){worstC=hr.cong;worst=hr;}
       }
       if(worst&&worstC>=0.52&&worst.hs&&worst.hs.name){
-        hotLabel=worst.hs.name+(worstC>=0.72?' · jammed':' · heavy');
+        hotLabel=worst.hs.name+(worst.live?' · corridor estimate':' · modeled')+(worstC>=0.72?' · jammed':' · heavy');
       }else if(demand(simH,weekend)<0.35){
         hotLabel='Clear overnight';
       }
@@ -15069,7 +15080,11 @@ function frame(now){
   }
   /* Tour update first so Free look (orbit) gets a fresh target before applyCam */
   if(!HTS_PEEK&&window.HTS_TOUR)HTS_TOUR.update(tourElapsed);
-  {const _tb=!!(window.HTS_TOUR&&HTS_TOUR.active);AMB.setBlocked(_tb);if(document.body.classList.contains('tour-on')!==_tb)document.body.classList.toggle('tour-on',_tb);}
+  {const _tb=!!(window.HTS_TOUR&&HTS_TOUR.active);const walking=!!document.getElementById('walkHud'),day=simH>SUNRISE&&simH<SUNSET,t=performance.now()*.001;
+  AMB.setBlocked(_tb&&!walking);
+  if(t>=soundCheck){soundCheck=t+1;AMB.locate(cam.target.x,cam.target.z,day,wxBlend.rain)}
+  flock(cam.target.x,cam.target.z,t,day&&wxBlend.rain<.12&&(!_tb||walking)&&camera.position.y<180);
+  if(document.body.classList.contains('tour-on')!==_tb)document.body.classList.toggle('tour-on',_tb);}
   const _tourOn=window.HTS_TOUR&&HTS_TOUR.active;
   const _tourOrbit=_tourOn&&HTS_TOUR.state&&HTS_TOUR.state.view==='orbit';
   if(!_tourOn||_tourOrbit)applyCam(dt);
@@ -15810,26 +15825,7 @@ if(!htsReadyFired&&!document.getElementById('loading'))fireHtsReady();
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{});});
 }
-/* keep the locate-me button just left of the side panel at every breakpoint (it used to sit on top of the panel) */
-(function(){
-  const b=document.getElementById('locBtn'),p=document.getElementById('panel');if(!b||!p)return;
-  const place=()=>{
-    const r=p.getBoundingClientRect();
-    const open=r.width>40&&getComputedStyle(p).display!=='none'&&!document.body.classList.contains('right-collapsed');
-    b.style.right=open?Math.round(innerWidth-r.left+16)+'px':'';
-    for(const id of ['ambWrap','tollWrap','worldWrap']){const a=document.getElementById(id);if(a)a.style.right=b.style.right;}
-  };
-  let pending=false,collapsed=document.body.classList.contains('right-collapsed');
-  const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;place()})}};
-  addEventListener('resize',schedule);
-  new MutationObserver(()=>{
-    const next=document.body.classList.contains('right-collapsed');
-    if(next!==collapsed){collapsed=next;schedule()}
-  }).observe(document.body,{attributes:true,attributeFilter:['class']});
-  new ResizeObserver(schedule).observe(p);
-  p.addEventListener('transitionend',e=>{if(e.target===p)schedule()});
-  setTimeout(place,500);place();
-})();
+setupMapTools();
 /* toll roads toggle: purple overlay of Houston's tolled freeways (OSM ref/name tags) + legend with miles per corridor */
 (function(){
   const btn=document.getElementById('tollBtn'),leg=document.getElementById('tollLegend');if(!btn||!leg)return;

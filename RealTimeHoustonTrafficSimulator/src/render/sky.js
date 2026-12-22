@@ -22,7 +22,7 @@ export function createSky(skyUni){
         float s=max(dot(d,sunDir),0.0);
         /* low sun: the sky on the sun's side of the horizon glows warmer and brighter (forward scattering) */
         float lowSun=1.0-smoothstep(0.05,0.45,sunDir.y);
-        c=mix(c,bot*1.12+glowCol*0.12,pow(s,2.5)*lowSun*(1.0-h)*0.55);
+        c=mix(c,glowCol*1.1,pow(s,2.5)*lowSun*(1.0-h)*min(.72,glowI*1.7));
         /* soft haze band, no hard line where the sky meets the ground fog */
         c+=glowCol*glowI*(pow(s,7.0)*0.5+pow(s,90.0)*0.9+pow(s,900.0)*1.6);
         gl_FragColor=vec4(mix(haze,c,smoothstep(0.0,0.2,d.y)),1.0);

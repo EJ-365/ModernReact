@@ -957,5 +957,13 @@ export function createHoustonTraffic({ net, stopSigns = [], k = 1, kv = k, offse
     }
   }
   addWays(net);
-  return { routeGraph:byFrom,get roadRevision(){return topology},recoverQueue, setBlocks, removeSchoolBuses, tick, nearby, forEach, stats, carriageways: C, active, speedNear, addTile, removeTile, setSignals, signalsNear, canLeaveStop, setEgo };
+  function streetsNear(x,z,r){
+    const list=[];
+    for(let gx=Math.floor((x-r)/CELL);gx<=Math.floor((x+r)/CELL);gx++)
+      for(let gz=Math.floor((z-r)/CELL);gz<=Math.floor((z+r)/CELL);gz++)
+        for(const c of grid.get(gx+','+gz)||[])
+          if(c.sign===1&&c.x0<=x+r&&c.x1>=x-r&&c.z0<=z+r&&c.z1>=z-r)list.push(c);
+    return list;
+  }
+  return { streetsNear,routeGraph:byFrom,get roadRevision(){return topology},recoverQueue, setBlocks, removeSchoolBuses, tick, nearby, forEach, stats, carriageways: C, active, speedNear, addTile, removeTile, setSignals, signalsNear, canLeaveStop, setEgo };
 }

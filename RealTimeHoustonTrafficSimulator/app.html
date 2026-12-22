@@ -517,7 +517,7 @@
   #ambList button{display:block;width:100%;text-align:left;padding:7px 9px;margin:2px 0;border-radius:8px;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
   #ambList button:hover{background:rgba(255,255,255,.07)}#ambList button.on{background:rgba(232,168,56,.2);color:#ffd08a}
   #ambMenu .ambVol{display:flex;gap:8px;align-items:center;margin-top:6px}#ambMenu .ambVol input{flex:1}
-  html.hts-peek #ambWrap,body.tour-on #ambWrap{display:none}
+  html.hts-peek #ambWrap,body.tour-on:not(:has(#walkHud)) #ambWrap{display:none}
   #worldWrap{position:fixed;bottom:calc(var(--ui-pad) + var(--dock-h) + 166px);right:calc(var(--ui-pad) + var(--rail-w) + 6px);z-index:11;transition:right .32s cubic-bezier(.22,1,.36,1)}
   body.left-collapsed #worldWrap{right:calc(var(--ui-pad) + var(--rail-w) + 10px)}body.right-collapsed #worldWrap{right:calc(var(--ui-pad) + 10px)}
   html.hts-peek #worldWrap,body.tour-on #worldWrap{display:none}
@@ -796,7 +796,7 @@
 
     /* Map first: hide desktop chrome piles */
     #leftCol{display:none!important}
-    #legend,#incidentPanel,#bottomDock,#compass,#locBtn{display:none!important}
+    #legend,#incidentPanel,#bottomDock,#compass{display:none!important}
     #vignette{opacity:.55}
 
     /* Slim always-on HUD */
@@ -1098,7 +1098,7 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.1.1</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.8.2</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1380,7 +1380,8 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
   </div>
   <div class="grp" id="tourRideGrp">
     <label>Tour Houston</label>
-    <div class="btnrow" id="tourVeh"><button type="button" class="btn on" data-veh="car">By car</button><button type="button" class="btn" data-veh="plane">By plane</button></div>
+    <div class="btnrow" id="tourVeh"><button type="button" class="btn on" data-veh="car">By car</button><button type="button" class="btn" data-veh="plane">By plane</button><button type="button" class="btn" data-veh="walk">On foot</button><button class="btn" type="button" data-veh="bike">Bicycle</button></div>
+    <p id="walkHint" hidden>Allow location to start nearby. Tours follow sidewalks and simulated roadsides. Without GPS, routes begin at map center.</p>
     <select id="tourDest" style="margin-top:6px"><option value="">Loading places…</option></select>
     <div id="tourDriveRow" style="margin-top:6px">
       <label class="mini" for="tourDrive" style="letter-spacing:.08em">Drive to another city</label>
@@ -1606,10 +1607,16 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
   </div>
 </div>
 
+<aside id="mapTools" aria-label="Map tools">
+<button id="toolsToggle" type="button" aria-label="Show map tools" title="Show map tools" aria-controls="toolList" aria-expanded="false">
+<svg viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><g class="gridIcon"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></g><path class="closeIcon" stroke-linecap="round" d="M6 6l12 12M6 18L18 6"/></svg>
+</button>
+<div id="toolList" hidden>
 <div id="worldWrap" hidden><button id="worldBtn" type="button" title="World map: fly to 58 cities (or keep zooming out)" aria-label="World map"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#e8edf2" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5M12 3.5C9.4 5.9 8.1 8.7 8.1 12s1.3 6.1 3.9 8.5"/></svg></button></div>
 <div id="tollWrap"><button id="tollBtn" type="button" title="Show toll roads" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M4 20 L9 4 M20 20 L15 4" stroke="#e8edf2" stroke-width="2" stroke-linecap="round"/><path d="M12 6v2M12 11v2M12 16v2" stroke="#b06cff" stroke-width="2" stroke-linecap="round"/></svg></button><div id="tollLegend" hidden></div></div>
 <div id="ambWrap"><button id="ambBtn" type="button" title="Ambient sound (while exploring)" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="#e8edf2" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></button><div id="ambMenu" role="menu" hidden><div class="ambHead">Ambient sound <small>map view only</small></div><div id="ambList"></div><label class="ambVol">Volume <input id="ambVol" type="range" min="0" max="100" value="50"></label></div></div>
 <button id="locBtn" title="Go to my location"><svg viewBox="0 0 24 24" width="20" height="20" fill="none"><circle cx="12" cy="12" r="7" stroke="#e8edf2" stroke-width="2"/><circle class="dot" cx="12" cy="12" r="3.2" fill="#e8edf2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" stroke="#e8edf2" stroke-width="2" stroke-linecap="round"/></svg></button>
+</div></aside>
 <button type="button" id="tourReplayMobile">Replay tour</button>
 <button type="button" id="mSheetScrim" aria-label="Close panel"></button>
 
