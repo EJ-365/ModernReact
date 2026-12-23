@@ -5,7 +5,14 @@ export async function fetchHoustonAir(id,signal){
   let rate;
   try{rate=JSON.parse(localStorage.getItem(key))}catch{}
   if(rate?.day!==day)rate={day,count:0,at:0};
-  if(rate.count>=98||Date.now()-rate.at<11000||Date.now()<rate.until)throw Error('Waiting for next feed window');
+  if(rate.count>=98||Date.now()<rate.until)throw Error('Quota');
+  const wait=rate.at+11000-Date.now();
+  if(wait>0){
+    if(!id||signal?.aborted)throw Error('Busy');
+    await new Promise(resolve=>setTimeout(resolve,wait+30));
+    if(signal?.aborted)throw Error('Cancelled');
+    return fetchHoustonAir(id,signal);
+  }
   const save=()=>{try{localStorage.setItem(key,JSON.stringify(rate))}catch{}};
   rate.count++;rate.at=Date.now();save();
   const ctrl=new AbortController(),abort=()=>ctrl.abort(),timer=setTimeout(abort,5000);

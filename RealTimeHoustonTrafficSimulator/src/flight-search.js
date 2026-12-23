@@ -77,13 +77,13 @@ function watchFlight(id,status,box){
     if(!active)return;
     if(document.hidden){timer=setTimeout(refresh,15000);return}
     request=new AbortController();
-    const timeout=setTimeout(()=>request.abort(),18000);
+    const timeout=setTimeout(()=>request.abort(),28000);
     try{
       const data=await worldwidePosition(id,request.signal);
       if(!active)return;
       const list=positions(data,id);
       const plane=hex?list.find(a=>a.hex===hex):list[0];
-      if(!plane){show(id+' · No recent position. Check the operating callsign or try later.');cancel();button.textContent='Clear';return}
+      if(!plane){show(id+' · No match yet. Retrying in 20s.');flightFallback(box,id);timer=setTimeout(refresh,20000);return}
       if(!hex&&list.length>1){
         show(id+' · Choose an aircraft');
         for(const a of list){
@@ -119,9 +119,9 @@ function watchFlight(id,status,box){
         }
         ctx.beginPath();ctx.arc(x(lon),y(lat),9,0,Math.PI*2);ctx.fillStyle='#ffb249';ctx.fill();ctx.strokeStyle='white';ctx.stroke();
       }).catch(()=>map.remove());
-    }catch{
+    }catch(error){
       if(!active)return;
-      show(id+' · Global feed unavailable. Retrying in 20 seconds.');
+      show(id+' · '+error.message+'. Retrying in 20s.');flightFallback(box,id);
     }finally{clearTimeout(timeout)}
     if(active)timer=setTimeout(refresh,20000);
   }
@@ -129,11 +129,22 @@ function watchFlight(id,status,box){
 }
 
 async function worldwidePosition(id,signal){
-  let empty;
+  let reason='No coverage';
   try{
     const data=await fetchHoustonAir(id,signal);
     if(positions(data,id).length)return data;
-    if(!data.ac.length)empty=data;
-  }catch{}
-  try{return await liveAirFeed(id,signal)}catch(error){if(empty)return empty;throw error}
+    reason=data.ac.length?'No fresh fix':'No match';
+  }catch(err){
+    reason=/^AvioADSB 429|^Quota/.test(err.message)?'Feed limit reached':'Feed unavailable';
+  }
+  try{return await liveAirFeed(id,signal)}catch{throw Error(reason)}
+}
+function flightFallback(box,id){
+  const code=Object.keys(codes).find(k=>codes[k]===id.slice(0,3));
+  const number=code&&/^\d+[A-Z]?$/.test(id.slice(3))?code+id.slice(3):id;
+  const link=document.createElement('a');
+  link.href='https://www.flightradar24.com/'+(number===id?'data/flights/'+id.toLowerCase():'data/flights/'+number.toLowerCase());
+  link.target='_blank';link.rel='noopener noreferrer';
+  link.textContent='Check '+number+' on Flightradar24 ↗';
+  box.prepend(link);
 }
