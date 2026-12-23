@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="11.11.0">
+<meta name="application-version" content="11.11.1">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Houston Traffic Simulator · 3D Live · Ejay Gabriel</title>
 <meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard scenarios. Created by Ejay Gabriel.">
@@ -1086,7 +1086,37 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 #tourRouteGrp #routeEta{background:#231f18;color:#f3dfc1;padding:10px 12px;border-radius:9px;line-height:1.55;border-left:3px solid #dda44c}
 #whereami,#ambBtn,#worldBtn,#locBtn,#tollBtn,#clockRow{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 #controlScroll>.grp{content-visibility:auto;contain-intrinsic-size:auto 210px}
-</style></head>
+</style><style>
+#followChip.hasAirDock,#airDock [hidden],#airDock[hidden],#airCompact[hidden]{display:none!important}
+#airDock,#airCompact{color:#faf6ef;background:#181b1e;border:1px solid #454245;border-radius:14px;font:12px/1.45 system-ui;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#airDock{margin:0 0 12px;overflow:hidden}
+#airDock header,#airFold{display:flex;align-items:center;gap:8px}
+#airDock header{padding:2px 8px 2px 12px;background:linear-gradient(110deg,#283333,#191d21)}
+#airDock button,#airCompact,#airMore summary{cursor:pointer}
+#airDock button{color:inherit;border:0;background:transparent;padding:0;min-height:36px;font:inherit}
+#airDock button:hover,#airMore summary:hover{color:#ffce87}
+#airFold{flex:1;min-width:0;text-align:left}
+#airNumber{font-size:15px;color:#ffca83}
+#airSummary{flex:1;color:#b9ddd8;font-size:11px}
+#airDock #airStop{width:32px;font-size:20px}
+#airBody{padding:9px 12px;color:#bbc1c7}
+#airPath,.airGrid{display:grid;align-items:start;margin:8px 0;gap:4px}
+#airPath{grid-template-columns:1fr auto 1fr}
+#airPath strong{display:block;color:white;font-size:19px;letter-spacing:.045em}
+#airPath b{color:#ffc16e;font-size:19px}
+#airPath div:last-child,#airMore dd{text-align:right}
+#airDistance,#airAge,#airPath span{font-size:11px}
+.airGrid{grid-template-columns:1fr 1.25fr .7fr;padding:9px 0;border-block:1px solid #ffffff18;font-size:10px}
+.airGrid b{display:block;font-size:12px;color:white}
+#airMore summary{color:#ffcb87;font-weight:600;padding:4px 0}
+#airMore dl{display:grid;grid-template-columns:auto 1fr;gap:6px;margin:6px 0}
+#airMore dd{margin:0;color:#fff}
+#airCompact{display:none;position:fixed;right:14px;top:16px;padding:9px 13px;z-index:13}
+@media(min-width:681px){body.right-collapsed #airCompact{display:block}}
+@media(max-width:680px){body:not(.m-panel-open) #airCompact{display:block;top:calc(72px + env(safe-area-inset-top))}}
+html.hts-peek #airCompact{display:none!important}
+</style>
+</head>
 <body>
 <canvas id="scene"></canvas>
 <div id="vignette"></div>
@@ -1099,7 +1129,7 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.11.0</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.11.1</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1905,6 +1935,86 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 })();
 </script>
 <div hidden id="archiveLabel" style="position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:9999;background:#151311ed;color:#ffdc95;padding:10px 14px;border-radius:14px;font:12px system-ui"><span id="archiveDetails"></span> <button id="archiveExit" class="btn">Exit</button></div>
+<script>
+// Selected 3D aircraft. Airport coordinates from src/world/catalog.json (OpenStreetMap contributors).
+(()=>{
+ const airports={"IAH":["Houston",29.9902,-95.3368,"George Bush Intercontinental"],"AUS":["Austin",30.1945,-97.6699,"Austin-Bergstrom International"],"DFW":["Dallas",32.8998,-97.0403,"Dallas/Fort Worth International"],"SAT":["San Antonio",29.5337,-98.4698,"San Antonio International"],"JFK":["New York",40.6413,-73.7781,"John F. Kennedy International"],"LAX":["Los Angeles",33.9416,-118.4085,"Los Angeles International"],"ORD":["Chicago",41.9742,-87.9073,"O'Hare International"],"MIA":["Miami",25.7959,-80.287,"Miami International"],"YYZ":["Toronto",43.6777,-79.6248,"Toronto Pearson International"],"YVR":["Vancouver",49.1967,-123.1815,"Vancouver International"],"MEX":["Mexico City",19.4361,-99.0719,"Benito Juárez International"],"CUN":["Cancún",21.0365,-86.8771,"Cancún International"],"GDL":["Guadalajara",20.5218,-103.3112,"Guadalajara International"],"LOS":["Lagos",6.5774,3.3211,"Murtala Muhammed International"],"ACC":["Accra",5.6052,-0.1668,"Kotoka International"],"CAI":["Cairo",30.1219,31.4056,"Cairo International"],"FCO":["Rome",41.8003,12.2389,"Rome Fiumicino"],"LHR":["London",51.47,-0.4543,"London Heathrow"],"CDG":["Paris",49.0097,2.5479,"Paris Charles de Gaulle"],"MAD":["Madrid",40.4983,-3.5676,"Adolfo Suárez Madrid–Barajas"],"BER":["Berlin",52.3667,13.5033,"Berlin Brandenburg"],"DXB":["Dubai",25.2532,55.3657,"Dubai International"],"HND":["Tokyo",35.5494,139.7798,"Tokyo Haneda"],"GMP":["Seoul",37.5583,126.7906,"Gimpo International"],"SIN":["Singapore",1.3644,103.9915,"Singapore Changi"],"BKK":["Bangkok",13.69,100.7501,"Suvarnabhumi"],"MNL":["Manila",14.5086,121.0198,"Ninoy Aquino International"],"BOM":["Mumbai",19.0896,72.8656,"Chhatrapati Shivaji Maharaj International"],"DEL":["New Delhi",28.5562,77.1,"Indira Gandhi International"],"SYD":["Sydney",-33.9399,151.1753,"Sydney Kingsford Smith"],"MEL":["Melbourne",-37.669,144.841,"Melbourne Tullamarine"],"PEK":["Beijing",40.0799,116.6031,"Beijing Capital International"],"PVG":["Shanghai",31.1443,121.8083,"Shanghai Pudong International"],"SZX":["Shenzhen",22.6393,113.8107,"Shenzhen Bao'an International"],"CAN":["Guangzhou",23.3924,113.2988,"Guangzhou Baiyun International"],"HKG":["Hong Kong",22.308,113.9185,"Hong Kong International"],"ATL":["Atlanta",33.6407,-84.4277,"Hartsfield-Jackson Atlanta International"],"SEA":["Seattle",47.4502,-122.3088,"Seattle-Tacoma International"],"SFO":["San Francisco",37.6213,-122.379,"San Francisco International"],"DEN":["Denver",39.8561,-104.6737,"Denver International"],"BOS":["Boston",42.3656,-71.0096,"Boston Logan International"],"LAS":["Las Vegas",36.084,-115.1537,"Harry Reid International"],"PHX":["Phoenix",33.4342,-112.0116,"Phoenix Sky Harbor International"],"DCA":["Washington, D.C.",38.8512,-77.0402,"Ronald Reagan Washington National"],"IST":["Istanbul",41.2753,28.7519,"Istanbul Airport"],"GRU":["São Paulo",-23.4356,-46.4731,"São Paulo/Guarulhos International"],"AMS":["Amsterdam",52.3105,4.7683,"Amsterdam Schiphol"],"EZE":["Buenos Aires",-34.8222,-58.5358,"Ministro Pistarini (Ezeiza) International"],"BOG":["Bogotá",4.7016,-74.1469,"El Dorado International"],"LIM":["Lima",-12.0219,-77.1143,"Jorge Chávez International"],"GIG":["Rio de Janeiro",-22.809,-43.2506,"Rio de Janeiro/Galeão International"],"SCL":["Santiago",-33.393,-70.7858,"Arturo Merino Benítez International"],"JNB":["Johannesburg",-26.1337,28.242,"O. R. Tambo International"],"CPT":["Cape Town",-33.9715,18.6021,"Cape Town International"],"NBO":["Nairobi",-1.3192,36.9278,"Jomo Kenyatta International"],"CMN":["Casablanca",33.3675,-7.5898,"Mohammed V International"],"SVO":["Moscow",55.9726,37.4146,"Sheremetyevo International"],"LED":["Saint Petersburg",59.8003,30.2625,"Pulkovo"],"PDX":["Portland",45.587835,-122.6027055,"Portland International"],"PHL":["Philadelphia",39.864936,-75.2545055,"Philadelphia International"],"DTW":["Detroit",42.21675109863281,-83.36064910888672,"Detroit Metropolitan"],"BNA":["Nashville",36.13089942932129,-86.68179702758789,"Nashville International"],"MSY":["New Orleans",29.992899894714355,-90.26634979248047,"Louis Armstrong New Orleans International"],"MSP":["Minneapolis",44.88294982910156,-93.22329711914062,"Minneapolis–Saint Paul International"],"CLT":["Charlotte",35.213694000000004,-80.9519905,"Charlotte Douglas International"],"SLC":["Salt Lake City",40.791050999999996,-111.97504649999999,"Salt Lake City International"],"LIS":["Lisbon",38.781495500000005,-9.135839,"Humberto Delgado"],"DUB":["Dublin",53.43618,-6.26279,"Dublin Airport"],"VIE":["Vienna",48.10420036315918,16.584749221801758,"Vienna International"],"ITM":["Osaka",34.7817635,135.44035100000002,"Osaka Itami"],"AKL":["Auckland",-37.011878499999995,174.78637,"Auckland Airport"],"HNL":["Honolulu",21.325222,-157.925188,"Daniel K. Inouye International"],"ANC":["Anchorage",61.167846499999996,-150.00776,"Ted Stevens Anchorage International"]};
+ const operators={UAL:'United Airlines',AAL:'American Airlines',DAL:'Delta Air Lines',SWA:'Southwest Airlines',BAW:'British Airways',AFR:'Air France',KLM:'KLM',DLH:'Lufthansa',ACA:'Air Canada',AMX:'Aeroméxico',JBU:'JetBlue',FFT:'Frontier Airlines',NKS:'Spirit Airlines',QTR:'Qatar Airways',UAE:'Emirates',ANA:'All Nippon Airways',EVA:'EVA Air',THY:'Turkish Airlines',SIA:'Singapore Airlines',FDX:'FedEx Express',UPS:'UPS Airlines',SKW:'SkyWest Airlines',ASH:'Mesa Airlines',ASQ:'ExpressJet'};
+ const by=id=>document.getElementById(id),chip=by('followChip'),scroll=by('controlScroll');
+ if(!chip||!scroll)return;
+ const card=document.createElement('section');
+ card.id='airDock';card.hidden=true;card.setAttribute('aria-label','Selected flight');
+ card.innerHTML=`<header><button id="airFold" aria-expanded="true" aria-controls="airBody"><strong id="airNumber"></strong><span id="airSummary"></span><span aria-hidden="true" id="airArrow">⌃</span></button><button id="airStop" aria-label="Stop following aircraft" title="Stop following">×</button></header>
+ <div id="airBody"><div id="airCarrier"></div>
+ <div id="airPath"><div><strong id="airFrom"></strong><span id="airOrigin"></span></div><b aria-hidden="true">→</b><div><strong id="airTo"></strong><span id="airDestination"></span></div></div>
+ <div id="airDistance"></div>
+ <div class="airGrid"><div>Altitude<b id="airAlt"></b></div><div>Ground speed<b id="airSpeed"></b></div><div>Track<b id="airTrack"></b></div></div>
+ <details id="airMore"><summary>Aircraft &amp; position</summary><dl></dl></details>
+ <small id="airAge"></small></div>`;
+ scroll.prepend(card);
+ const set=(id,value)=>{const el=by(id);if(el.textContent!==value)el.textContent=value};
+ const fold=closed=>{by('airBody').hidden=closed;by('airFold').setAttribute('aria-expanded',String(!closed));set('airArrow',closed?'⌄':'⌃')};
+ by('airFold').onclick=()=>fold(!by('airBody').hidden);
+ by('airStop').onclick=()=>by('fX').click();
+ const compact=document.createElement('button');
+ compact.id='airCompact';compact.hidden=true;compact.title='Open flight details';
+ document.body.append(compact);
+ compact.onclick=()=>{
+   if(window.htsMobile?.isMobile?.())window.htsMobile.openPanel('live');
+   else if(document.body.classList.contains('right-collapsed'))by('rightRailToggle').click();
+   scroll.scrollTop=0;fold(false);
+ };
+ const valid=Number.isFinite;
+ const fmt=(x,unit)=>valid(x)?Math.round(x).toLocaleString('en-US')+unit:'—';
+ const rad=Math.PI/180;
+ function miles(lat,lon,a){
+   const h=Math.sin((a[1]-lat)*rad/2)**2+Math.cos(lat*rad)*Math.cos(a[1]*rad)*Math.sin((a[2]-lon)*rad/2)**2;
+   return 7917.6*Math.asin(Math.sqrt(Math.min(1,h)));
+ }
+ let active,lastDetails='',timer;
+ function render(){
+   const f=window._followPlaneRef;
+   const label=by('fTxt').textContent;
+   const on=!!f&&chip.style.display==='flex'&&!/ mph$/.test(label);
+   chip.classList.toggle('hasAirDock',on);
+   card.hidden=compact.hidden=!on;
+   if(!on){active=null;clearInterval(timer);timer=null;return}
+   if(!timer)timer=setInterval(render,1000);
+   if(active!==f){
+     active=f;fold(false);by('airMore').open=false;scroll.scrollTop=0;
+   }
+   const id=f.csIata||label.replace(/^Following /,'').split(' · ')[0]||f.cs||'Aircraft';
+   const raw=f._adsb||{},lat=f._tLat??raw.lat,lon=f._tLon??raw.lon;
+   const located=valid(lat)&&valid(lon);
+   const vs=f.vsFpm??raw.baro_rate;
+   const phase=f.onGround||raw.alt_baro==='ground'?'On ground':!valid(vs)?'Tracking':vs>150?'Climbing':vs< -150?'Descending':'Level';
+   const route=f._routeVerified&&f.dep&&f.arr;
+   const dest=route&&airports[f.arr],origin=route&&airports[f.dep];
+   const age=valid(f._feedAt)?Math.max(0,Math.floor((Date.now()-f._feedAt)/1000)):null;
+   const stale=age!==null&&age>120;by('airAge').style.color=stale?'#ffbd80':'';
+   const speed=f.gsKts??raw.gs??f.kts??f.lastPos?.groundspeed;
+   const alt=f.altFt??f.lastPos?.altitude??(valid(f._tAltM)?f._tAltM*3.28084:null);
+   const track=raw.track??f.track??f._tTrk;
+   set('airNumber',id);set('airSummary',stale?'Last known':by('airBody').hidden&&route?f.dep+' → '+f.arr:phase);
+   set('airCompact',id+' · Details');
+   set('airCarrier',[operators[String(f.cs).slice(0,3)],f.actype,f.reg].filter(Boolean).join(' · '));
+   by('airPath').hidden=!route;
+   set('airFrom',route?f.dep:'');set('airTo',route?f.arr:'');
+   set('airOrigin',origin?.[0]||'Departure');set('airDestination',dest?.[0]||'Arrival');
+   set('airDistance',!route?'Route unconfirmed':dest&&located?fmt(miles(lat,lon,dest),' mi')+' straight-line distance to '+f.arr:'');
+   set('airAlt',fmt(alt,' ft'));set('airSpeed',fmt(speed,' kt'));set('airTrack',valid(track)?Math.round(track)%360+'°':'—');
+   set('airAge',age===null?'Update time unavailable':(stale?'Stale position · ':'Updated ')+(age<60?age+'s':Math.floor(age/60)+' min')+' ago');
+   const rows=[['Callsign',f.cs],['Registration',f.reg],['Type',f.actype],['Vertical rate',valid(vs)?fmt(vs,' ft/min'):null],['Position',located?lat.toFixed(3)+', '+lon.toFixed(3):null],['ICAO 24',f.icao24],['Departure',origin?.[3]],['Arrival',dest?.[3]]].filter(x=>x[1]);
+   const key=JSON.stringify(rows);
+   if(key!==lastDetails){
+     lastDetails=key;
+     card.querySelector('dl').replaceChildren(...rows.flatMap(([k,v])=>[k,v].map((s,i)=>{const el=document.createElement(i?'dd':'dt');el.textContent=s;return el})));
+   }
+ }
+ new MutationObserver(render).observe(chip,{attributes:true,attributeFilter:['style']});
+ render();
+})();
+</script>
 </body>
 </html>
 </user_query>
