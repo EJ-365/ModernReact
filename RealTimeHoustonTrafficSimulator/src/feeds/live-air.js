@@ -1,5 +1,5 @@
 // Both server and browser use the same position freshness checks.
-export async function liveAirFeed(id,signal,edge=false) {
+export async function liveAirFeed(id,signal,edge=false,apiKey) {
   const local=id==='_houston';
   if(!local&&!/^[A-Z0-9]{2,8}$/.test(id))throw Error('Invalid callsign');
   const path=local?'lat/29.7604/lon/-95.3698/dist/75':'callsign/'+id;
@@ -11,7 +11,7 @@ export async function liveAirFeed(id,signal,edge=false) {
   if(!edge)sources.unshift(['Pages','/api/flight/'+id]);
   let empty=false;
   const health={};
-  if(!local&&edge)sources.push(['AvioADSB','https://avioadsb.org/v1/callsign/'+id]);
+  if(edge&&apiKey)sources.push(['AvioADSB','https://avioadsb.org/v1/'+(local?'point/29.7604/-95.3698/75':path)]);
   for(const [source,url] of sources){
     if(signal?.aborted)throw Error('Cancelled');
     const ctrl=new AbortController();
@@ -19,7 +19,7 @@ export async function liveAirFeed(id,signal,edge=false) {
     const timer=setTimeout(abort,source==='Pages'?6500:edge?1950:1600);
     signal?.addEventListener('abort',abort,{once:true});
     try{
-      const res=await fetch(url,{signal:ctrl.signal,headers:{Accept:'application/json'},...(edge?{}:{cache:'no-store',credentials:'omit'})});
+      const res=await fetch(url,{signal:ctrl.signal,headers:{Accept:'application/json',...(source==='AvioADSB'?{'X-API-Key':apiKey}:{})},...(edge?{}:{cache:'no-store',credentials:'omit'})});
       health[source]=res.status;
       if(!res.ok)continue;
       const data=await res.json(),rows=data.ac??data.aircraft;

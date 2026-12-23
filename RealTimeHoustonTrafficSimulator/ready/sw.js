@@ -1,4 +1,4 @@
-const CACHE = "hts-shell-global-11112-feed";
+const CACHE = "hts-shell-global-11113-feed";
 const PRECACHE = [
   "/",
   "/index.html",

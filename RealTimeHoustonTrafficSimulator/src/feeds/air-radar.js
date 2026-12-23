@@ -1,18 +1,22 @@
-// Public Houston point request only. No device coordinates are sent.
-export async function fetchHoustonAir(){
-  const now=Date.now(),day=new Date(now).toISOString().slice(0,10);
-  const key='hou-air-quota-v1';
-  let rate={};
-  try{rate=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
-  if(rate.day!==day)rate={day,count:0,at:0};
-  if(rate.count>=98||now-rate.at<11000)throw Error('Waiting for next feed window');
-  rate.count++;rate.at=now;
-  try{localStorage.setItem(key,JSON.stringify(rate))}catch{}
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9000);
+// Share the anonymous daily allowance between local and worldwide tracking.
+export async function fetchHoustonAir(id,signal){
+  if(id&&!/^[A-Z0-9]{2,8}$/.test(id))throw Error('Invalid callsign');
+  const key='hou-air-quota-v1',day=new Date().toISOString().slice(0,10);
+  let rate;
+  try{rate=JSON.parse(localStorage.getItem(key))}catch{}
+  if(rate?.day!==day)rate={day,count:0,at:0};
+  if(rate.count>=98||Date.now()-rate.at<11000||Date.now()<rate.until)throw Error('Waiting for next feed window');
+  const save=()=>{try{localStorage.setItem(key,JSON.stringify(rate))}catch{}};
+  rate.count++;rate.at=Date.now();save();
+  const ctrl=new AbortController(),abort=()=>ctrl.abort(),timer=setTimeout(abort,5000);
+  signal?.addEventListener('abort',abort,{once:true});
   try{
-    const r=await fetch('https://avioadsb.org/v1/point/29.7604/-95.3698/75',{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+    const path=id?'callsign/'+id:'point/29.7604/-95.3698/75';
+    const r=await fetch('https://avioadsb.org/v1/'+path,{credentials:'omit',referrerPolicy:'no-referrer',signal:ctrl.signal,cache:'no-store'});
+    if(r.status===429){rate.until=Date.now()+Math.max(60,Number(r.headers.get('Retry-After'))||60)*1000;save()}
     if(!r.ok)throw Error('AvioADSB '+r.status);
-    return await r.json();
-  }finally{clearTimeout(timer)}
+    const data=await r.json();
+    if(!Number.isFinite(data.now)||!Array.isArray(data.ac??data.aircraft))throw Error('Invalid feed');
+    return {ac:data.ac??data.aircraft,now:data.now,source:'AvioADSB'};
+  }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
-

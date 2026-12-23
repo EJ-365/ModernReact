@@ -1,3 +1,4 @@
+import {fetchHoustonAir} from './feeds/air-radar.js';
 import {liveAirFeed} from './feeds/live-air.js';
 // Only resolve exact identifiers. Never infer a carrier from a partial prefix.
 const clean=value=>String(value??'').toUpperCase().replace(/[\s-]/g,'');
@@ -76,9 +77,9 @@ function watchFlight(id,status,box){
     if(!active)return;
     if(document.hidden){timer=setTimeout(refresh,15000);return}
     request=new AbortController();
-    const timeout=setTimeout(()=>request.abort(),12000);
+    const timeout=setTimeout(()=>request.abort(),18000);
     try{
-      const data=await liveAirFeed(id,request.signal);
+      const data=await worldwidePosition(id,request.signal);
       if(!active)return;
       const list=positions(data,id);
       const plane=hex?list.find(a=>a.hex===hex):list[0];
@@ -125,4 +126,14 @@ function watchFlight(id,status,box){
     if(active)timer=setTimeout(refresh,20000);
   }
   show('Looking up '+id+' worldwide…');refresh();return cancel;
+}
+
+async function worldwidePosition(id,signal){
+  let empty;
+  try{
+    const data=await fetchHoustonAir(id,signal);
+    if(positions(data,id).length)return data;
+    if(!data.ac.length)empty=data;
+  }catch{}
+  try{return await liveAirFeed(id,signal)}catch(error){if(empty)return empty;throw error}
 }
