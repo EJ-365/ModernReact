@@ -1,3 +1,4 @@
+import {liveAirFeed} from './feeds/live-air.js';
 // Only resolve exact identifiers. Never infer a carrier from a partial prefix.
 const clean=value=>String(value??'').toUpperCase().replace(/[\s-]/g,'');
 function key(value){
@@ -77,16 +78,7 @@ function watchFlight(id,status,box){
     request=new AbortController();
     const timeout=setTimeout(()=>request.abort(),12000);
     try{
-      const options={signal:request.signal,cache:'no-store'};
-      const read=async url=>{
-        const response=await fetch(url,options);
-        if(!response.ok)throw Error('Feed unavailable');
-        return response.json();
-      };
-      const data=await read('https://api.adsb.lol/v2/callsign/'+id).catch(error=>{
-        if(!active||!location.hostname.endsWith('.pages.dev'))throw error;
-        return read('/api/flight/'+id);
-      });
+      const data=await liveAirFeed(id,request.signal);
       if(!active)return;
       const list=positions(data,id);
       const plane=hex?list.find(a=>a.hex===hex):list[0];
@@ -110,7 +102,7 @@ function watchFlight(id,status,box){
       map.setAttribute('aria-label','World position of '+id);
       const link=document.createElement('a');link.href='https://www.openstreetmap.org/?mlat='+lat+'&mlon='+lon+'#map=8/'+lat+'/'+lon;
       link.target='_blank';link.rel='noopener noreferrer';link.textContent=lat.toFixed(3)+', '+lon.toFixed(3)+' ↗';
-      const source=document.createElement('small');source.textContent='ADSB.lol · Updates every 20 seconds';
+      const source=document.createElement('small');source.textContent=data.source+' · Updates every 20 seconds';
       box.prepend(map,details,link,source);
       import('./world/borders.json').then(({default:lines})=>{
         if(!map.isConnected)return;

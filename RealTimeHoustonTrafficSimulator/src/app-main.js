@@ -1,3 +1,4 @@
+import {liveAirFeed} from './feeds/live-air.js';
 import {setupFlightSearch} from './flight-search.js';
 import {trafficSummary,modeledSlowdown,reportedSlowdown} from './hotspots.js';
 import {setupGuide} from './guide.js';
@@ -5037,35 +5038,14 @@ window.FLIGHTS=[];
     /* Prefer public feeds with keyless point queries. */
     const radiusNm=75;
     const local=import.meta.env.MODE==='web'?false:typeof isLocalDevHost==='function'?isLocalDevHost():/localhost|127\.0\.0\.1/.test(location.hostname);
-    const pointPath='/v2/point/'+METRO_LAT+'/'+METRO_LNG+'/'+radiusNm;
-    const adHosts=[
-      {src:'adsb.lol', direct:'https://api.adsb.lol'+pointPath, proxy:'/api/adsblol'+pointPath},
-      {src:'adsb.fi', direct:'https://opendata.adsb.fi/api/v2/lat/'+METRO_LAT+'/lon/'+METRO_LNG+'/dist/'+radiusNm, proxy:'/api/adsbfi/api/v2/lat/'+METRO_LAT+'/lon/'+METRO_LNG+'/dist/'+radiusNm},
-      {src:'airplanes.live', direct:'https://api.airplanes.live'+pointPath, proxy:'/api/airplanes'+pointPath},
-    ];
-    const now=Date.now();
     function decode(j,src){
       const rows=mapAdsbLol(j?.ac||j?.aircraft,j?.now).filter(a=>a.observed&&/^[a-f0-9]{6}$/i.test(a.icao24)&&
         Number.isFinite(a.lat)&&Number.isFinite(a.lon)&&Math.abs(a.lat-METRO_LAT)<1.3&&Math.abs(a.lon-METRO_LNG)<1.55);
       if(!rows.length)throw Error('No current tracks');
       return {src,rows};
     }
-    const localFeeds=async()=>{
-      for(const h of adHosts.slice(0,2)){
-        if((ADSB_COOLDOWN.get(h.src)||0)>now)continue;
-        try{return decode(await tryJson([h.proxy]),h.src)}
-        catch(e){if(/429|403/.test(String(e)))ADSB_COOLDOWN.set(h.src,now+300000)}
-      }
-      throw Error('No local feed');
-    };
-    const directFeed=async()=>decode(await fetchHoustonAir(),'AvioADSB');
-    if(local){
-      try{return await localFeeds()}catch{}
-      try{return await directFeed()}catch{}
-    }else{
-      try{return await directFeed()}catch{}
-      try{return await localFeeds()}catch{}
-    }
+    try{const feed=await liveAirFeed('_houston');return decode(feed,feed.source)}catch{}
+    try{return decode(await fetchHoustonAir(),'AvioADSB')}catch{}
     const b=bbox();
     const qs='lamin='+b.lamin+'&lomin='+b.lomin+'&lamax='+b.lamax+'&lomax='+b.lomax;
     const osDirect='https://opensky-network.org/api/states/all?'+qs;
