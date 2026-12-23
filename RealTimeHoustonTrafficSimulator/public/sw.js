@@ -1,4 +1,4 @@
-const CACHE = "hts-shell-global-11110";
+const CACHE = "hts-shell-global-11110-city1";
 const PRECACHE = [
   "/",
   "/index.html",
@@ -34,6 +34,18 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   /* Never cache API proxies */
   if (url.pathname.startsWith("/api/")) return;
+
+  // An incomplete Pages deploy could return the HTML shell for missing map
+  // files. Recover even if a force-cache request finds that response again.
+  if (/^\/data\/(houston\/|roads-)/.test(url.pathname)) {
+    event.respondWith(fetch(req).then(res => {
+      if (!res.headers.get('content-type')?.includes('text/html')) return res;
+      return fetch(req, { cache: 'reload' }).then(fresh =>
+        fresh.headers.get('content-type')?.includes('text/html')
+          ? new Response(null, { status: 404 }) : fresh);
+    }));
+    return;
+  }
 
   // Versioned city JSON uses the browser HTTP cache directly. A reload must bypass old entries.
   if (url.pathname.startsWith("/data/cities/") && url.searchParams.get("r") === "11") return;
