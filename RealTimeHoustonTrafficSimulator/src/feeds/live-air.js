@@ -10,6 +10,8 @@ export async function liveAirFeed(id,signal,edge=false) {
   ];
   if(!edge)sources.unshift(['Pages','/api/flight/'+id]);
   let empty=false;
+  const health={};
+  if(!local&&edge)sources.push(['AvioADSB','https://avioadsb.org/v1/callsign/'+id]);
   for(const [source,url] of sources){
     if(signal?.aborted)throw Error('Cancelled');
     const ctrl=new AbortController();
@@ -18,9 +20,11 @@ export async function liveAirFeed(id,signal,edge=false) {
     signal?.addEventListener('abort',abort,{once:true});
     try{
       const res=await fetch(url,{signal:ctrl.signal,headers:{Accept:'application/json'},...(edge?{}:{cache:'no-store',credentials:'omit'})});
+      health[source]=res.status;
       if(!res.ok)continue;
       const data=await res.json(),rows=data.ac??data.aircraft;
       const stamp=Number(data.now)*(data.now<1e11?1000:1),delay=(Date.now()-stamp)/1000;
+      health[source]='invalid or stale';
       if(!Array.isArray(rows)||!Number.isFinite(delay)||delay< -10||delay>=120)continue;
       const ac=rows.filter(a=>{
         const age=a?.seen_pos??a?.seen;
@@ -29,13 +33,14 @@ export async function liveAirFeed(id,signal,edge=false) {
         if(local)return /^[a-f0-9]{6}$/i.test(a.hex)&&Math.abs(a.lat-29.7604)<1.3&&Math.abs(a.lon+95.3698)<1.55;
         return String(a.flight||'').trim().toUpperCase().replace(/^([A-Z]{3})0+(?=\d)/,'$1')===id;
       });
+      health[source]='no match';
       if(ac.length)return {ac,now:stamp,source:source==='Pages'?data.source||'ADS-B':source};
       if(!local&&!rows.length){
         empty=true;
         if(source==='Pages')break;
       }
-    }catch{}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
+    }catch{health[source]=ctrl.signal.aborted?"timeout":"unavailable"}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
   }
   if(empty)return {ac:[],now:Date.now()};
-  throw Error('No fresh ADS-B feed');
+  throw Object.assign(Error('No fresh ADS-B feed'),{health});
 }

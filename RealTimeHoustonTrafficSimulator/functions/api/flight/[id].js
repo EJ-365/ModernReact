@@ -4,5 +4,5 @@ export async function onRequestGet({params}){
   try{
     const data=await liveAirFeed(params.id,undefined,true);
     return Response.json(data,{headers:{'Cache-Control':'public, max-age=8'}});
-  }catch{return new Response(null,{status:503,headers:{'Cache-Control':'no-store'}})}
+  }catch(error){return Response.json({error:'No fresh ADS-B feed',providers:error.health},{status:503,headers:{'Cache-Control':'no-store'}})}
 }
