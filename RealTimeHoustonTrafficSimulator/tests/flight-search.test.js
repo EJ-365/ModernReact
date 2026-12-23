@@ -28,6 +28,17 @@ test('track selects only a current exact flight and reports coverage misses',()=
  let submit,selected,available=flights;
  setupFlightSearch({querySelector:k=>({input,output,div})[k],addEventListener:(k,fn)=>submit=()=>fn({preventDefault(){}})},()=>available,{UAL:'UA'},f=>{selected=f;return true});
  submit();assert.equal(selected,flights[0]);
- selected=null;input.value='AA999';submit();assert.equal(selected,null);assert.match(output.textContent,/No match/);
- available=[];submit();assert.match(output.textContent,/Waiting/);
+ selected=null;input.value='999';submit();assert.equal(selected,null);assert.match(output.textContent,/Include the airline/);
+ available=[];submit();assert.match(output.textContent,/Include the airline/);
+});
+
+import {globalId,positions} from '../src/flight-search.js';
+test('worldwide search converts flight numbers and validates aircraft reports',()=>{
+ assert.equal(globalId('BA 0117'),'BAW117');
+ assert.equal(globalId('QTR987'),'QTR987');
+ assert.equal(globalId('6E123'),'IGO123');
+ assert.equal(globalId('123'),null);
+ const a={flight:'BAW117 ',lat:51,lon:-1,seen_pos:1};
+ assert.deepEqual(positions({ac:[a,{...a,lat:97},{...a,seen_pos:121},{...a,flight:'BAW1170'}]},'BAW117'),[a]);
+ assert.deepEqual(positions({ac:[a],now:Date.now()-180000},'BAW117'),[]);
 });

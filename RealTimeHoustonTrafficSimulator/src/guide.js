@@ -9,7 +9,7 @@ export function setupGuide(city,id,hideGeo,promptGeo){
     ['Traffic','Find slow roads','Open Traffic for the latest congestion summary. Look for the road, direction and speed. Simulated slowdowns are labeled separately from traffic reports.','#hotRow','#mMoreFab'],
     ['Explore','Choose a destination','In Explore, choose your starting point and destination. Compare estimated drive times in the route planner.','#routeFrom','#mGoFab'],
     ['Tours','Pick how you travel','Choose By car, By plane, On foot or Bicycle. On a bike, open Rider & pace to choose a frame, rim color or rear rack.','#tourVeh','#mGoFab'],
-    ['Flights','Look up aircraft','Enter a flight number or callsign in Flights and choose Track. Only aircraft in the live local feed can be followed.','#mTabs [data-tab=live]','#mLiveFab'],
+    ['Flights','Look up aircraft','Enter a flight number or callsign in Flights and choose Track. Follow nearby planes in 3D or check their worldwide position on the tracking map.','#mTabs [data-tab=live]','#mLiveFab'],
     ['Map tools','Keep the view clear','Use the grid button to open or tuck away the map tools, including location and ambient sound.','#toolsToggle','#toolsToggle'],
     ['Settings','Ready to explore','Find Replay app guide in Settings whenever you want a refresher.','#tourReplayPanel','#mMoreFab']
   ];

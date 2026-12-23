@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="11.10.0">
+<meta name="application-version" content="11.11.0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Houston Traffic Simulator · 3D Live · Ejay Gabriel</title>
 <meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard scenarios. Created by Ejay Gabriel.">
@@ -1099,7 +1099,7 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.10.0</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.11.0</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1567,9 +1567,9 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
     <label>Live flights <span id="flSrc" style="font-weight:400;color:var(--dim);font-size:9px"></span></label>
     <form id="flightSearch" role="search" aria-label="Track a live flight">
       <label for="flightQuery">Flight number or callsign</label>
-      <input id="flightQuery" type="search" placeholder="UA 123 or UAL123" maxlength="16" autocomplete="off" spellcheck="false" aria-describedby="flightScope">
+      <input id="flightQuery" type="search" placeholder="BA 117 or BAW117" maxlength="16" autocomplete="off" spellcheck="false" aria-describedby="flightScope">
       <button class="btn" type="submit">Track</button>
-      <small id="flightScope">Live aircraft within map coverage only</small>
+      <small id="flightScope">Worldwide ADS-B · Use the operating airline or callsign</small>
       <output for="flightQuery" aria-live="polite"></output><div></div>
     </form>
     <button type="button" class="btn" id="findPlaneBtn">Find aircraft in sky</button>

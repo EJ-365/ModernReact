@@ -114,3 +114,8 @@ body:has(#walkHud) #mapTools{bottom:calc(14px + env(safe-area-inset-bottom))}
 #flightSearch>div{display:flex;gap:4px;flex-wrap:wrap}
 #flightSearch :is(output,div):empty{display:none}
 #walkHud .outfit.bike>label{grid-template-columns:1fr auto}
+
+#flightSearch canvas{width:100%;height:auto;background:#0a1a25;border-radius:9px}
+#flightSearch>div:not(:empty){display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+#flightSearch a{font-size:12px;color:#93ddcf}
+#flightSearch>div small{font-size:12px;line-height:1.4}
