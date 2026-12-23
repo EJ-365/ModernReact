@@ -1,0 +1,1 @@
+{"v": 1, "source": "Mapzen/AWS Terrain Tiles (USGS 3DEP/NED), z13", "relief": {"x0": -78000, "z0": -66000, "cell": 40.0, "w": 3800, "h": 3700, "scale": -0.0625}, "elev": {"x0": -78000, "z0": -66000, "cell": 400.0, "w": 380, "h": 370, "scale": 0.1, "file": "elev.bin"}}
