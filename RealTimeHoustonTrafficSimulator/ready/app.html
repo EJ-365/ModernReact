@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="11.11.4">
+<meta name="application-version" content="11.12.0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Houston Traffic Simulator · 3D Live · Ejay Gabriel</title>
 <meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard scenarios. Created by Ejay Gabriel.">
@@ -1086,9 +1086,7 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 #tourRouteGrp #routeEta{background:#231f18;color:#f3dfc1;padding:10px 12px;border-radius:9px;line-height:1.55;border-left:3px solid #dda44c}
 #whereami,#ambBtn,#worldBtn,#locBtn,#tollBtn,#clockRow{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 #controlScroll>.grp{content-visibility:auto;contain-intrinsic-size:auto 210px}
-</style>  <script type="importmap">{"imports":{"/assets/app-main-Cz3H-V8j.js":"/assets/air-main-11114.js"}}</script><script type="module" crossorigin src="/assets/app-DQvdnDRI.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
-<style>
+</style><style>
 #followChip.hasAirDock,#airDock [hidden],#airDock[hidden],#airCompact[hidden]{display:none!important}
 #airDock,#airCompact{color:#faf6ef;background:#181b1e;border:1px solid #454245;border-radius:14px;font:12px/1.45 system-ui;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #airDock{margin:0 0 12px;overflow:hidden}
@@ -1118,6 +1116,8 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 @media(max-width:680px){body:not(.m-panel-open) #airCompact{display:block;top:calc(72px + env(safe-area-inset-top))}}
 html.hts-peek #airCompact{display:none!important}
 </style>
+  <script type="module" crossorigin src="/assets/app-DouecHmQ.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1131,7 +1131,7 @@ html.hts-peek #airCompact{display:none!important}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.11.4</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.12.0</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1535,7 +1535,7 @@ html.hts-peek #airCompact{display:none!important}
     <p id="celebStatus" role="status"></p>
     <canvas id="showSample" width="580" height="260" hidden aria-label="Holiday light preview"></canvas>
     <h3>Preview anytime</h3>
-    <button class="showPick" type="button" data-show="christmas"><span>Christmas<small>Tree of lights</small></span><b>Play</b></button>
+    <button class="showPick" type="button" data-show="christmas"><span>Christmas<small>Bulb strands and fireworks</small></span><b>Play</b></button>
     <button class="showPick" type="button" data-show="newyear"><span>New Year<small>10 second countdown</small></span><b>Play</b></button>
     <button class="showPick" type="button" data-show="fireworks" id="fwBtn"><span>Fireworks<small>75 second local show</small></span><b>Play</b></button>
     <label for="celebMsg">Your greeting</label>

@@ -1,23 +1,11 @@
+// Drone-light formations (New Year countdown); the sky Christmas tree was removed at the user's request.
 // Flight of light coordinates in local show space. Shared by the preview and 3D scene.
 const digits=['75557','26227','71747','71717','55711','74717','74757','71111','75757','75717'];
 export function formation(theme,caption){
  const pts=[],tau=Math.PI*2;
  function light(x,y,z,c){pts.push([x,y,z,c])}
- if(theme==='christmas'){
-  for(let i=0;i<720;i++){
-   const h=i/720,a=i*2.4,r=(1-h)*.37*(1-.18*((h*5)%1));
-   light(Math.cos(a)*r,h-.5,Math.sin(a)*r,i%11===0?0xff5146:i%7===0?0xffedb1:0x42da98);
-  }
-  for(let i=0;i<320;i++){
-   const h=i/320,a=h*tau*6,r=(1-h)*.385;
-   light(Math.sin(a)*r,h-.5,Math.cos(a)*r,0xffc65a);
-  }
-  for(let i=0;i<50;i++){
-   const a=Math.floor(i/5),t=i%5/5;
-   const f=(n,fn)=>fn(n*tau/10)*(n%2?.039:.091);
-   light(f(a,Math.sin)*(1-t)+f(a+1,Math.sin)*t,.56+f(a,Math.cos)*(1-t)+f(a+1,Math.cos)*t,0,0xffe391);
-  }
- }else{
+ if(theme==='christmas')return pts; /* sky tree removed: Christmas is bulb strands + fireworks */
+ {
   for(let i=0;i<260;i++){
    const a=i*tau/260;
    light(.98*Math.cos(a),.46*Math.sin(a),0,i%5?0x78ccff:0xffcb6b);

@@ -79,7 +79,9 @@ export function createCelebrations({ scene, camera, u = 1 }) {
     const mode=cfg.mode+ev.id;
     if(currentMode!==mode){currentMode=mode;started=now;pattern='';salvo=0;}
     showAge=(now-started)/1000;
-    const caption=ev.id==='christmas'?'tree':newYearText(houstonNow(),cfg.mode==='newyear'?showAge:null);
+    if(ev.id==='christmas'){if(formationMesh)formationMesh.visible=false;return}
+    if(formationMesh)formationMesh.visible=true;
+    const caption=newYearText(houstonNow(),cfg.mode==='newyear'?showAge:null);
     if(pattern!==caption){
       if(pattern&&pattern.length<=2&&caption.length===4){for(let i=0;i<5;i++)launch(1.4)}
       pattern=caption;
@@ -164,7 +166,7 @@ export function createCelebrations({ scene, camera, u = 1 }) {
   }
 
   function paint(e) {
-    const pal = e.pal.map((h) => new THREE.Color(h));
+    const pal = (e.id === 'christmas' ? [0xd81c10, 0x14a83a, 0xffb347, 0x1f4fe0, 0xfff1d0, 0xff6a14] : e.pal).map((h) => new THREE.Color(h));
     for (let i = 0; i < lightBase.length / 3; i++) { const c = pal[i % pal.length]; lightBase[3 * i] = c.r; lightBase[3 * i + 1] = c.g; lightBase[3 * i + 2] = c.b; }
   }
 
@@ -250,7 +252,7 @@ export function createCelebrations({ scene, camera, u = 1 }) {
       vel[j] * 0.08 + rnd(-2, 2) * u, vel[j + 1] * 0.08 + rnd(-2, 1) * u, vel[j + 2] * 0.08 + rnd(-2, 2) * u,
       l, c, 3, (rocket ? 20 : 22) * u, 2, 0.25, 0, Math.random() < 0.25 ? 1 : 0);
   }
-  const TYPES = [['peony', 26], ['chrys', 18], ['willow', 14], ['ring', 10], ['crackle', 12], ['strobe', 10], ['crossette', 6], ['palm', 4]];
+  const TYPES = [['peony', 26], ['chrys', 18], ['willow', 14], ['ring', 10], ['crackle', 12], ['strobe', 10], ['crossette', 6], ['palm', 4], ['kamuro', 8], ['horsetail', 6], ['dahlia', 7], ['brocade', 8], ['salute', 4], ['pistil', 9]];
   const TWT = TYPES.reduce((a, t) => a + t[1], 0);
   function pickType() { let r = Math.random() * TWT; for (const t of TYPES) if ((r -= t[1]) < 0) return t[0]; return 'peony'; }
   /* evenly spread directions (Fibonacci sphere): real shells break as a clean round sphere */
@@ -301,6 +303,30 @@ export function createCelebrations({ scene, camera, u = 1 }) {
         break;
       case 'crossette':
         sphere(16, (dx, dy, dz) => star(dx, dy, dz, 140 * S * jit(), rnd(0.8, 1), c1, 5, 42 * u, 1, 0.3, 26));
+        break;
+      case 'kamuro': /* Japanese 'boy's haircut': dense gold that hangs and fades slowly */
+        fc = GOLD;
+        sphere((170 * N) | 0, (dx, dy, dz) => star(dx, dy, dz, 98 * S * jit(), rnd(4.2, 5.2), GOLD, 2, 28 * u, 2.7, 0.9, 7));
+        break;
+      case 'horsetail': /* stars thrown up and out, then pour down like a waterfall */
+        fc = GOLD;
+        sphere((90 * N) | 0, (dx, dy, dz) => star(dx, Math.abs(dy) * 0.35 + 0.25, dz, 68 * S * jit(), rnd(3.2, 4), GOLD, 2, 30 * u, 1.7, 1.25, 14));
+        break;
+      case 'dahlia': /* fewer, fatter stars with long colour tails */
+        sphere((46 * N) | 0, (dx, dy, dz, k) => star(dx, dy, dz, 128 * S * jit(), rnd(1.9, 2.5), k & 1 ? c1 : c2, 2, 54 * u, 1.3, 0.4, 20));
+        break;
+      case 'brocade': /* glittering gold crown with a sparkle tail */
+        fc = GOLD;
+        sphere((130 * N) | 0, (dx, dy, dz) => star(dx, dy, dz, 112 * S * jit(), rnd(3, 3.8), GOLD, 2, 32 * u, 2, 0.7, 16, 1));
+        break;
+      case 'pistil': /* peony with a contrasting inner core */
+        sphere((140 * N) | 0, (dx, dy, dz) => star(dx, dy, dz, 122 * S * jit(), rnd(2, 2.6), c1, 2, 38 * u, 1.4, 0.4, 5));
+        sphere((55 * N) | 0, (dx, dy, dz) => star(dx, dy, dz, 46 * S * jit(), rnd(1.8, 2.3), c2.equals(c1) ? WHITE : c2, 2, 40 * u, 1.4, 0.4));
+        break;
+      case 'salute': /* report shell: white flash and a hard bang, almost no stars */
+        fc = WHITE; crackle = 0.5;
+        sphere(26, (dx, dy, dz) => star(dx, dy, dz, 60 * S * jit(), rnd(0.18, 0.3), WHITE, 2, 50 * u, 1, 0));
+        flash(x, y, z, WHITE, (big ? 340 : 280) * u, 0.75);
         break;
       default: /* palm: a few thick gold comets */
         fc = GOLD;
@@ -368,7 +394,7 @@ export function createCelebrations({ scene, camera, u = 1 }) {
     if ((twT -= dt) <= 0) {
       twT = 0.08; const t = performance.now() / 1000, a = lightCol.array;
       for (let i = 0; i < lightPhase.length; i++) {
-        const tw = alpha * (0.55 + 0.45 * Math.sin(t * 2.2 + lightPhase[i]) ** 2);
+        const tw = alpha * (ev.id === 'christmas' ? 0.78 + 0.22 * Math.sin(t * 0.9 + lightPhase[i]) ** 2 : 0.55 + 0.45 * Math.sin(t * 2.2 + lightPhase[i]) ** 2);
         a[3 * i] = lightBase[3 * i] * tw; a[3 * i + 1] = lightBase[3 * i + 1] * tw; a[3 * i + 2] = lightBase[3 * i + 2] * tw;
       }
       lightCol.needsUpdate = true;

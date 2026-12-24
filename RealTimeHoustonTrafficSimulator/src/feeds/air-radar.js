@@ -15,7 +15,7 @@ export async function fetchHoustonAir(id,signal){
   }
   const save=()=>{try{localStorage.setItem(key,JSON.stringify(rate))}catch{}};
   rate.count++;rate.at=Date.now();save();
-  const ctrl=new AbortController(),abort=()=>ctrl.abort(),timer=setTimeout(abort,5000);
+  const ctrl=new AbortController(),abort=()=>ctrl.abort(),timer=setTimeout(abort,9000);
   signal?.addEventListener('abort',abort,{once:true});
   try{
     const path=id?'callsign/'+id:'point/29.7604/-95.3698/75';

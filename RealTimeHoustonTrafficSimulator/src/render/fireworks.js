@@ -4,7 +4,8 @@ import {houstonNow} from '../fx/holiday-lights.js';
  *
  * One additive THREE.Points cloud (pooled particles, no per-frame allocation) drawn only while a show runs.
  * Shells rise on a gold spark trail, burst at 120-220 m into real shell types (peony, chrysanthemum with
- * trailing stars, gold willow, ring, crossette, glitter), stars follow gravity + air drag and cool from
+ * trailing stars, gold willow, ring, crossette, glitter, kamuro, horsetail, dahlia, brocade, pistil, salute),
+ * stars follow gravity + air drag and cool from
  * their metal-salt colour (strontium red, barium green, copper blue, sodium gold, magnesium white) to an
  * orange ember. Booms are delayed by the speed of sound from the camera.
  * Auto local show on July 4; any time from the panel button.
@@ -13,6 +14,9 @@ import * as THREE from 'three';
 
 const N = 12000;
 const COLORS = [[1, 0.16, 0.12], [0.2, 1, 0.3], [0.25, 0.45, 1], [1, 0.72, 0.25], [1, 0.95, 0.85], [0.8, 0.3, 1], [1, 0.45, 0.1], [0.3, 0.95, 1]];
+const SHELL_TYPES = [['peony', 26], ['chrysanthemum', 18], ['willow', 14], ['ring', 10], ['crossette', 6], ['glitter', 10],
+  ['kamuro', 8], ['horsetail', 6], ['dahlia', 7], ['brocade', 8], ['pistil', 9], ['salute', 4]];
+const SHELL_WEIGHT = SHELL_TYPES.reduce((sum, shell) => sum + shell[1], 0);
 /* real show sites: Discovery Green, Eleanor Tinsley Park (Freedom Over Texas), Kemah Boardwalk, Sugar Land Town Square, The Woodlands Waterway */
 const SITES = [['Downtown Houston', 29.7535, -95.3593], ['Eleanor Tinsley Park', 29.7616, -95.3818], ['Kemah Boardwalk', 29.5466, -95.0206],
   ['Sugar Land Town Square', 29.5965, -95.6225], ['The Woodlands Waterway', 30.1617, -95.4619]];
@@ -70,16 +74,50 @@ export function createFireworks({ scene, camera, geoToWorld, getTarget = null, s
   }
   const _v = new THREE.Vector3();
 
+  function pickShellType() {
+    let r = Math.random() * SHELL_WEIGHT;
+    for (let i = 0; i < SHELL_TYPES.length; i++) if ((r -= SHELL_TYPES[i][1]) < 0) return i;
+    return 0;
+  }
   function launch() {
     const ox = site.x + rnd(-60, 60) * k, oz = site.z + rnd(-60, 60) * k;
     const apex = rnd(120, 220), vy = Math.sqrt(2 * 9.8 * apex);
-    const type = Math.floor(Math.random() * 6), c = COLORS[Math.floor(Math.random() * COLORS.length)];
-    const c2 = Math.random() < 0.35 ? COLORS[Math.floor(Math.random() * COLORS.length)] : c;
-    spawn(ox, site.y, oz, rnd(-3, 3) * k, vy * k, rnd(-3, 3) * k, [1, 0.75, 0.35], 9, 2.2 * k, 2, 0.02, 9.8 * k, type + COLORS.indexOf(c) * 8 + COLORS.indexOf(c2) * 64);
+    const type = pickShellType(), c1 = Math.floor(Math.random() * COLORS.length);
+    const c2 = Math.random() < 0.35 ? Math.floor(Math.random() * COLORS.length) : c1;
+    spawn(ox, site.y, oz, rnd(-3, 3) * k, vy * k, rnd(-3, 3) * k, [1, 0.75, 0.35], 9, 2.2 * k, 2, 0.02, 9.8 * k, type + c1 * 16 + c2 * 128);
   }
   function burst(x, y, z, code) {
-    const type = code % 8, c = COLORS[Math.floor(code / 8) % 8], c2 = COLORS[Math.floor(code / 64) % 8];
+    const type = code % 16, c = COLORS[Math.floor(code / 16) % 8], c2 = COLORS[Math.floor(code / 128) % 8];
     spawn(x, y, z, 0, 0, 0, [1, 0.95, 0.85], 0.12, 60 * k, 5, 0, 0); /* flash */
+    if (type >= 6) {
+      const gold = COLORS[3], white = COLORS[4];
+      const star = (dx, dy, dz, speed, life, color, particleKind, drag, gravity, size) =>
+        spawn(x, y, z, dx * speed * k, dy * speed * k, dz * speed * k, color, life, size * k, particleKind, drag, gravity * k);
+      const sphere = (count, emit) => {
+        const rot = Math.random() * Math.PI * 2;
+        for (let i = 0; i < count; i++) {
+          const dy = 1 - (2 * (i + 0.5)) / count, r = Math.sqrt(1 - dy * dy), a = i * 2.399963 + rot;
+          emit(Math.cos(a) * r, dy, Math.sin(a) * r, i);
+        }
+      };
+      if (type === 6) {
+        sphere(170, (dx, dy, dz) => star(dx, dy, dz, rnd(90, 105), rnd(4.2, 5.2), gold, 3, 2.7, 0.9, 28));
+      } else if (type === 7) {
+        sphere(90, (dx, dy, dz) => star(dx, Math.abs(dy) * 0.35 + 0.25, dz, rnd(62, 74), rnd(3.2, 4), gold, 3, 1.7, 1.25, 30));
+      } else if (type === 8) {
+        sphere(46, (dx, dy, dz, i) => star(dx, dy, dz, rnd(120, 136), rnd(1.9, 2.5), i & 1 ? c : c2, 1, 1.3, 0.4, 54));
+      } else if (type === 9) {
+        sphere(130, (dx, dy, dz) => star(dx, dy, dz, rnd(105, 118), rnd(3, 3.8), gold, 4, 2, 0.7, 32));
+      } else if (type === 10) {
+        sphere(140, (dx, dy, dz) => star(dx, dy, dz, rnd(116, 128), rnd(2, 2.6), c, 1, 1.4, 0.4, 38));
+        sphere(55, (dx, dy, dz) => star(dx, dy, dz, rnd(42, 50), rnd(1.8, 2.3), c2, 0, 1.4, 0.4, 40));
+      } else if (type === 11) {
+        sphere(26, (dx, dy, dz) => star(dx, dy, dz, rnd(55, 65), rnd(0.18, 0.3), white, 0, 1, 0, 50));
+        spawn(x, y, z, 0, 0, 0, white, 0.2, 110 * k, 5, 0, 0);
+      }
+      boom(x, y, z, true, type === 11);
+      return;
+    }
     const n = type === 3 ? 90 : type === 2 ? 140 : 170, sp = rnd(70, 92) * k; /* real stars leave at ~80 m/s and drag stops them at a 60-75 m radius */
     const ax = Math.random() * Math.PI, az = Math.random() * Math.PI; /* ring tilt */
     for (let i = 0; i < n; i++) {

@@ -129,15 +129,26 @@ function watchFlight(id,status,box){
 }
 
 async function worldwidePosition(id,signal){
-  let reason='No coverage';
+  /* Use the site's proxy response before falling back to the direct AvioADSB lookup. */
+  let reason='Feed unavailable';
+  try{
+    const data=await liveAirFeed(id,signal,false,undefined,true);
+    if(positions(data,id).length)return data;
+    reason=data.ac?.length?'No fresh fix':'No match';
+  }catch(err){
+    if(/match|empty/i.test(err.message))reason='No match';
+    try{
+      const data=await liveAirFeed(id,signal,false,undefined,false,true);
+      if(positions(data,id).length)return data;
+      reason=data.ac?.length?'No fresh fix':'No match';
+    }catch(directErr){if(/match|empty/i.test(directErr.message))reason='No match'}
+  }
   try{
     const data=await fetchHoustonAir(id,signal);
     if(positions(data,id).length)return data;
     reason=data.ac.length?'No fresh fix':'No match';
-  }catch(err){
-    reason=/^AvioADSB 429|^Quota/.test(err.message)?'Feed limit reached':'Feed unavailable';
-  }
-  try{return await liveAirFeed(id,signal)}catch{throw Error(reason)}
+  }catch(err){if(/^AvioADSB 429|^Quota/.test(err.message)&&reason==='Feed unavailable')reason='Feed limit reached'}
+  throw Error(reason);
 }
 function flightFallback(box,id){
   const code=Object.keys(codes).find(k=>codes[k]===id.slice(0,3));

@@ -3738,6 +3738,16 @@ const houseClusters=HTS_IS_AUS?[
  [-820,760,320,120],[820,-900,500,160],[-2200,900,540,170],[1500,1500,600,180],
  [-1600,1800,540,160],[900,-2200,540,160],
 ]);
+if(!HTS_IS_AUS&&!HTS_HAS_PACK){
+  for(const [lat,lng] of [
+    [29.7174,-95.4018],[29.72208,-95.34696],[29.722,-95.3578],[29.7428,-95.4265],
+    [29.69228,-95.47026],[29.7923,-95.4026],[29.7365,-95.3795],[29.7378,-95.3935]
+  ]){
+    const site=geoToWorld(lat,lng);
+    EXCLUDES.push({x:site.x,z:site.z,r:120});
+    HTS_OSM_SKIP?.push({x:site.x,z:site.z,r:60});
+  }
+}
 (function(){
   if(WS!==1)return; /* metre mode: houses line real streets (houston-land.js) */
   let N=0;for(const c of houseClusters)N+=c[3];
@@ -6222,6 +6232,104 @@ if(HTS_IS_AUS)(function placeAusAttractions(){
   console.log('%cAustin attractions: one landmark building per site','color:#7fd6a0');
 })();
 /* ---------------- Pack-city attractions (non-Austin) ---------------- */
+const SCHOOL_BOX_GEO=new THREE.BoxGeometry(1,1,1);
+const SCHOOL_PLANE_GEO=new THREE.PlaneGeometry(1,1);
+const SCHOOL_TRACK_GEO=new THREE.RingGeometry(0.8,1,48);
+const SCHOOL_POLE_GEO=new THREE.CylinderGeometry(0.07,0.1,9,8);
+const SCHOOL_BRICK_COLORS=[0x9b4a35,0xa85a3f,0x8c3f2e,0xc4a27c,0xb8966e,0xd2c2a4];
+const SCHOOL_PART_COLORS={roof:0xd9d7d0,window:0x7699a8,glass:0x92bbc6,aluminum:0xb8c0c0,hvac:0x777f81,pad:0x697360,field:0x31754a,track:0x9f4337,parking:0x555b5d,flag:0xbf3434};
+const SCHOOL_MERGED_MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true});
+HTS_TERR?.patch(SCHOOL_MERGED_MAT,'inst');
+const SCHOOL_GEOMETRY_CACHE=new Map();
+function schoolRoadClear(x,z,yaw,scale,high){
+  if(!roadSamplePts.length)return true;
+  const boxes=high?[[15*scale,20*scale,80*scale,38*scale],[0,60*scale,65*scale,40*scale],[-85*scale,15*scale,30*scale,17.5*scale]]:[[15*scale,20*scale,80*scale,38*scale]];
+  const reach=Math.max(...boxes.map(([cx,cz,hw,hd])=>Math.hypot(Math.abs(cx)+hw,Math.abs(cz)+hd)))+35;
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  for(const p of roadSamplePts){
+    const dx=p[0]-x,dz=p[1]-z;
+    if(dx*dx+dz*dz>reach*reach)continue;
+    const lx=c*dx-s*dz,lz=s*dx+c*dz;
+    const roadRadius=Math.max(0,p[3]-26)+1.5;
+    for(const [cx,cz,hw,hd] of boxes){
+      const outsideX=Math.max(0,Math.abs(lx-cx)-hw),outsideZ=Math.max(0,Math.abs(lz-cz)-hd);
+      if(outsideX*outsideX+outsideZ*outsideZ<roadRadius*roadRadius)return false;
+    }
+  }
+  return true;
+}
+function schoolStreetAngle(x,z){
+  let best=Infinity,angle=0;
+  for(const road of roads){
+    if(!(road.def.arterial||road.def.surface))continue;
+    const s=road.s;
+    for(let i=0;i<=s.n;i+=3){
+      const dx=s.px[i]-x,dz=s.pz[i]-z,d=dx*dx+dz*dz;
+      if(d<best){best=d;angle=Math.atan2(-s.tz[i],s.tx[i]);}
+    }
+  }
+  return angle;
+}
+function schoolCampus(x,z,name=''){
+  const seed=Math.abs(Math.imul(Math.round(x),31)^Math.imul(Math.round(z),17));
+  const high=/High School/i.test(name),known=/Lamar/i.test(name)?3:/Heights/i.test(name)?1:/Bellaire/i.test(name)?4:-1;
+  const brickIndex=known<0?seed%SCHOOL_BRICK_COLORS.length:known,key=brickIndex+':'+(high?1:0);
+  const yaw=schoolStreetAngle(x,z);
+  let campusScale=1;
+  for(let i=0;i<=4;i++){const candidate=1-i*0.1;if(schoolRoadClear(x,z,yaw,candidate,high)){campusScale=candidate;break;}campusScale=0.6;}
+  let geometry=SCHOOL_GEOMETRY_CACHE.get(key);
+  if(!geometry){
+    const parts=[];
+    const add=(base,color,px,py,pz,sx,sy,sz,rx=0,ry=0,rz=0)=>{
+      const part=base.clone();
+      const pos=new THREE.Vector3(px,py,pz),rot=new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz));
+      part.applyMatrix4(new THREE.Matrix4().compose(pos,rot,new THREE.Vector3(sx,sy,sz)));
+      const c=new THREE.Color(color),positions=part.getAttribute('position'),colors=new Float32Array(positions.count*3);
+      for(let i=0;i<positions.count;i++){colors[i*3]=c.r;colors[i*3+1]=c.g;colors[i*3+2]=c.b;}
+      part.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));parts.push(part);
+    };
+    const brick=SCHOOL_BRICK_COLORS[brickIndex],C=SCHOOL_PART_COLORS;
+    const floors=high?3:2,storyH=4,wallH=floors*storyH;
+    const wings=[[-24,8,18,50],[24,8,18,50]];
+    const classroom=[[-5,0,110,18],...wings];
+    add(SCHOOL_PLANE_GEO,C.pad,15,0.025,20,160,76,1,-Math.PI/2);
+    if(high)add(SCHOOL_PLANE_GEO,C.pad,0,0.025,60,130,80,1,-Math.PI/2);
+    for(const [cx,cz,w,d] of classroom){
+      add(SCHOOL_BOX_GEO,brick,cx,wallH/2,cz,w,wallH,d);
+      add(SCHOOL_BOX_GEO,C.roof,cx,wallH+0.2,cz,w+0.8,0.4,d+0.8);
+      for(const dx of [-w*0.28,0,w*0.28])add(SCHOOL_BOX_GEO,C.hvac,cx+dx,wallH+1.1,cz,2.4,1.4,2);
+      for(let floor=0;floor<floors;floor++)for(const band of [0.9,2.7]){
+        const y=floor*storyH+band;
+        add(SCHOOL_BOX_GEO,C.window,cx,y,cz-d/2-0.07,w*0.94,1.1,0.14);
+        add(SCHOOL_BOX_GEO,C.window,cx,y,cz+d/2+0.07,w*0.94,1.1,0.14);
+        if(d>w){
+          add(SCHOOL_BOX_GEO,C.window,cx-w/2-0.07,y,cz,0.14,1.1,d*0.94);
+          add(SCHOOL_BOX_GEO,C.window,cx+w/2+0.07,y,cz,0.14,1.1,d*0.94);
+        }
+      }
+    }
+    add(SCHOOL_BOX_GEO,brick,68,6.5,7,45,13,38);
+    add(SCHOOL_BOX_GEO,C.roof,68,13.2,7,45.8,0.4,38.8);
+    for(const dx of [-12,12])add(SCHOOL_BOX_GEO,C.hvac,68+dx,14.3,7,3,1.4,2.4);
+    add(SCHOOL_BOX_GEO,C.glass,51,3,0,14,6,10);
+    add(SCHOOL_BOX_GEO,C.aluminum,51,6.25,0,18,0.5,14);
+    add(SCHOOL_POLE_GEO,C.aluminum,-65,4,-5,1,1,1);
+    add(SCHOOL_BOX_GEO,C.flag,-63.7,7.8,-5,2.6,1.3,0.08);
+    if(high){
+      add(SCHOOL_PLANE_GEO,C.field,0,0.06,68,100,50,1,-Math.PI/2);
+      add(SCHOOL_TRACK_GEO,C.track,0,0.11,68,60,1,35,-Math.PI/2);
+      add(SCHOOL_PLANE_GEO,C.parking,-85,0.07,15,60,35,1,-Math.PI/2);
+    }
+    geometry=mergePineParts(parts,false);
+    parts.forEach(part=>part.dispose());
+    SCHOOL_GEOMETRY_CACHE.set(key,geometry);
+  }
+  const campus=new THREE.Mesh(geometry,SCHOOL_MERGED_MAT);
+  campus.position.set(x,0,z);campus.rotation.y=yaw;campus.scale.setScalar(campusScale);
+  campus.userData.schoolCampus=true;campus.userData.brickIndex=brickIndex;campus.userData.highSchool=high;campus.userData.campusScale=campusScale;
+  gDetail.add(campus);
+  return campus;
+}
 if(HTS_HAS_PACK&&!HTS_IS_AUS)(function placePackAttractions(){
   const conc=new THREE.MeshLambertMaterial({color:0xb8b4ac});
   const steel=new THREE.MeshLambertMaterial({color:0x6a727a});
@@ -6253,7 +6361,7 @@ if(HTS_HAS_PACK&&!HTS_IS_AUS)(function placePackAttractions(){
   for(const A of (HTS_PACK.attractions||[])){
     const cx=A.x,cz=A.z;
     const kind=(A.kind||'museum').toLowerCase();
-    clear(cx,cz,kind==='park'?90:60);
+    clear(cx,cz,kind==='school'?120:kind==='park'?90:60);
     if(kind==='stadium'){
       pad(cx,cz,70,58);box(cx,cz,52,8,42,conc);box(cx,cz,48,14,38,steel,6);
       const field=new THREE.Mesh(new THREE.PlaneGeometry(36,24),turf);
@@ -6265,7 +6373,7 @@ if(HTS_HAS_PACK&&!HTS_IS_AUS)(function placePackAttractions(){
       bowl.position.set(cx,19,cz);bowl.frustumCulled=false;gDetail.add(bowl);
       mark(A,cx,16,cz,55,40,48,A.n+' · arena');
     }else if(kind==='school'){
-      pad(cx,cz,80,70);box(cx,cz,55,22,40,conc);box(cx+28,cz,18,36,18,steel);
+      schoolCampus(cx,cz,A.n);
       mark(A,cx,20,cz,70,50,60,A.n);
     }else if(kind==='tower'){
       /* Observation / needle towers (Reunion, Tower of the Americas) */
@@ -7207,6 +7315,11 @@ const VEH_COLORS=(function(){const mix=[[25,[0xf2f3f5,0xe8e8ea,0xfafafa,0xdedfe0
   const out=[];for(const [w,cs] of mix)for(let i=0;i<w*2;i++)out.push(cs[i%cs.length]);return out;})();
 const TRAILER_COLS=[0xe9eaec,0xdadde0,0xc4c8cc,0xd8d2c4];
 const TAXI_YELLOW=0xf5c542;
+/* Houston fleets: H-E-B red, UPS brown, FedEx/Amazon white-blue, Penske yellow, U-Haul, work-van white, METRO white-blue,
+   Harris County dump/utility orange, Texas DOT yellow; drawn on the same instanced models (colour only, zero extra cost) */
+const FLEET_COLS={semi:[0xc8102e,0xf4f4f2,0xf4f4f2,0x1d4f91,0x2b2b2b,0x6d1f1a],box:[0x4a2c19,0xf2f2ef,0xf3c400,0xe3561c,0x2a5ea8,0xf2f2ef],
+  van:[0xf3f3f1,0xf3f3f1,0x1f3b73,0x4a2c19,0xe8e8e6,0x23395d],pickup:[0xf2f2f0,0xe0e2e4,0xc8102e,0x1f2a44,0xd96a1d],bus:[0xe9eef2,0x1a5fb4,0xf5b800]};
+const FLEET_P={semi:0.75,box:0.8,van:0.7,pickup:0.18,bus:0.35};
 const SPORT_COLS=[0xc8141c,0xe8e8ea,0x111215,0xf2c200,0x1d4fb8,0xe86a10,0x2a8a4a,0xb9bec4];
 const FWY_CARS=['car','sport','suv','ev','hatch'].map((id)=>VEH_TYPES.find((t)=>t.id===id));
 function pickType(){let r=rand();for(const t of VEH_TYPES){if(r<t.p)return t;r-=t.p;}return VEH_TYPES[0];}
@@ -7350,7 +7463,7 @@ function makeVehicle(road,s,speedMph){
     aggr:0.85+rand()*0.32, /* individual driving style */
     _laneI:0,_lcCd:0,
     hl:pickHeadlight(t),drl:rand()<0.3, /* ~30% run daytime running lights */
-    col:t.id==='cyber'?0xb4b9bc:t.id==='raptor'?0x68727d:t.id==='bus'?0xeff1eb:t.id==='taxi'?TAXI_YELLOW:t.id==='sport'?SPORT_COLS[Math.floor(rand()*SPORT_COLS.length)]:VEH_COLORS[Math.floor(rand()*VEH_COLORS.length)]};
+    col:FLEET_COLS[t.id]&&rand()<FLEET_P[t.id]?FLEET_COLS[t.id][Math.floor(rand()*FLEET_COLS[t.id].length)]:t.id==='cyber'?0xb4b9bc:t.id==='raptor'?0x68727d:t.id==='bus'?0xeff1eb:t.id==='taxi'?TAXI_YELLOW:t.id==='sport'?SPORT_COLS[Math.floor(rand()*SPORT_COLS.length)]:VEH_COLORS[Math.floor(rand()*VEH_COLORS.length)]};
   if(t.id==='bus')v.metro='METRO local · simulated';
   if(t.id==='semi')v.tcol=TRAILER_COLS[Math.floor(rand()*TRAILER_COLS.length)];
   if(t.id==='bike'||t.id==='scooter'||t.id==='moto')v.aggr=1.05+rand()*0.25;
@@ -7393,7 +7506,7 @@ function mkCar2(h,c,li){
   if(/^(primary|secondary|tertiary)$/.test(h)&&rand()<(route ? .065 : .018))t=BUS_T; /* METRO local buses on arterials */
   const v={type:t,len:t.len*VS,aggr:t.id==='bike'?0.4+rand()*0.12:t.id==='scooter'?0.6+rand()*0.1:0.88+rand()*0.24,brake:false,v:0,
     hl:pickHeadlight(t),drl:rand()<0.3, /* ~30% run daytime running lights */
-    col:t.id==='cyber'?0xb4b9bc:t.id==='raptor'?0x68727d:t.id==='bus'?0xeff1eb:t.id==='taxi'?TAXI_YELLOW:t.id==='sport'?SPORT_COLS[Math.floor(rand()*SPORT_COLS.length)]:VEH_COLORS[Math.floor(rand()*VEH_COLORS.length)]};
+    col:FLEET_COLS[t.id]&&rand()<FLEET_P[t.id]?FLEET_COLS[t.id][Math.floor(rand()*FLEET_COLS[t.id].length)]:t.id==='cyber'?0xb4b9bc:t.id==='raptor'?0x68727d:t.id==='bus'?0xeff1eb:t.id==='taxi'?TAXI_YELLOW:t.id==='sport'?SPORT_COLS[Math.floor(rand()*SPORT_COLS.length)]:VEH_COLORS[Math.floor(rand()*VEH_COLORS.length)]};
   if(schoolActive&&li===0&&eligibleRoad(h)&&!c.link&&c.L>32&&t.id!=='bus'&&rand()<(slow ? .028 : .014)){
     v.type=BUS_T;v.len=BUS_T.len*VS;v.school=true;v.col=0xffb30c;v.aggr=.83;v.drl=true;
     v.metro='School bus · simulated';
@@ -11066,8 +11179,19 @@ for(const d of DISTRICTS){
 const FACILITIES=HTS_HAS_PACK?{}:{fac_rice:[-342,683],fac_uh:[390.9,635.2],fac_tsu:[183.1,630.5],fac_lamar:[-842,327],
   fac_bellairehs:[-1102,892],fac_lakewood:[-545,455],fac_cocathedral:[55,240],
   fac_isgh:[-682,401],fac_bethisrael:[-914,1129]};
-for(const k in FACILITIES)
-  CAM_VIEWS[k]={theta:-0.7,phi:1.02,radius:300,target:FACILITIES[k]};
+if(!HTS_HAS_PACK){
+  for(const [k,lat,lng] of [['fac_lamar',29.7428,-95.4265],['fac_bellairehs',29.69228,-95.47026],['fac_heights',29.7923,-95.4026]]){
+    const w=geoToWorld(lat,lng);FACILITIES[k]=[w.x,w.z];
+  }
+}
+for(const k in FACILITIES){
+  const school=['fac_lamar','fac_bellairehs','fac_heights'].includes(k);
+  CAM_VIEWS[k]={theta:-0.7,phi:1.02,radius:school?700:300,target:FACILITIES[k]};
+  if(k==='fac_heights'){
+    const sel=document.getElementById('locSelect');
+    if(sel&&!sel.querySelector('option[value="fac_heights"]'))sel.add(new Option('Heights High School',k));
+  }
+}
 for(const a of AIRPORTS)
   CAM_VIEWS[a.id]={theta:-0.7,phi:1.02,radius:a.intl?860:500,target:[a.x,a.z]};
 /* fly-to shortcuts for major attractions (geo-accurate) */
@@ -11119,7 +11243,8 @@ if(HTS_HAS_PACK&&HTS_PACK&&HTS_PACK.jumpGroups){(function applyPackJumpSelect(){
 })();}
 
 /* ---------------- facility buildings (schools / worship) ---------------- */
-function facilityBuilding(kind,x,z){
+function facilityBuilding(kind,x,z,name=''){
+  if(kind==='school')return schoolCampus(x,z,name);
   const baseCol=kind==='school'?0x1d2b3a:kind==='mosque'?0x163227:kind==='church'?0x2a2520:0x22272f;
   const roofCol=kind==='school'?0x2f5a80:kind==='mosque'?0x2c5c3f:kind==='church'?0x6b5130:0x39414b;
   const base=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:baseCol}));
@@ -11142,12 +11267,6 @@ function facilityBuilding(kind,x,z){
     const steeple=new THREE.Mesh(new THREE.CylinderGeometry(1.2,3.2,20,6),new THREE.MeshLambertMaterial({color:0xb9b0a3}));
     steeple.position.set(x+w*0.22,h+12,z-d*0.18);
     gDetail.add(steeple);
-  }else if(kind==='school'){
-    const gym=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0x283241}));
-    gym.scale.set(w*0.52,h*0.85,d*0.65);
-    gym.position.set(x-w*0.38,h*0.42,z+d*0.22);
-    gym.rotation.y=base.rotation.y;
-    gDetail.add(gym);
   }
   return base;
 }
@@ -11175,6 +11294,7 @@ const FACILITY_POIS=HTS_IS_AUS?(function(){
     {n:'Texas Southern University',k:'school',lat:29.7220,lng:-95.3578,addr:'3100 Cleburne St'},
     {n:'Lamar High School',k:'school',lat:29.7428,lng:-95.4265,addr:'3325 Westheimer Rd'},
     {n:'Bellaire High School',k:'school',lat:29.69228,lng:-95.47026,addr:'5100 Maple St'},
+    {n:'Heights High School',k:'school',lat:29.7923,lng:-95.4026,addr:'413 E 13th St'},
     {n:'Houston Community College — Central',k:'school',lat:29.7365,lng:-95.3795,addr:'1300 Holman St'},
     {n:'University of St. Thomas',k:'school',lat:29.7378,lng:-95.3935,addr:'3800 Montrose Blvd'},
     {n:'Lakewood Church',k:'worship',lat:29.7270,lng:-95.4345,addr:'3700 Southwest Fwy'},
@@ -11202,9 +11322,9 @@ for(const p of FACILITY_POIS){
   const kind=(p.n.includes('Islamic')?'mosque':(p.n.includes('Church')||p.n.includes('Cathedral')||p.n.includes('Congregation')||p.n.includes('Episcopal')?'church':'school'));
   /* real OSM campus/church footprints already stand here — no placeholder massing, keep the info card */
   if(!inOsmCover(p.x,p.z)){
-    const b=facilityBuilding(kind,p.x,p.z);
+    const b=facilityBuilding(kind,p.x,p.z,p.n);
     b.userData.info={n:p.n,d:p.addr};
-    EXCLUDES.push({x:p.x,z:p.z,r:55});
+    EXCLUDES.push({x:p.x,z:p.z,r:kind==='school'?120:55});
     if(!window.PICK_TOWERS)window.PICK_TOWERS=[];
     PICK_TOWERS.push(b);
   }
