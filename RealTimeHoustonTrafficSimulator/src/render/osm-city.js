@@ -199,6 +199,7 @@ export async function loadOsmCity(o) {
   const cool=new THREE.Color('#c6d1d6'),limestone=new THREE.Color('#eadac4');
   const buckets = new Map();
   const picks = [];
+  const centroids = [];
   /* footprint grid of every built building (AABB) — tour helicopters / props must never land inside one */
   const OCC = 128, occ = new Map();
   const lmByName = new Map();
@@ -225,6 +226,14 @@ export async function loadOsmCity(o) {
     return pts.length >= 3 ? pts : null;
   }
   function area(pts) { let s = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += a.x * b.y - b.x * a.y; } return s / 2; }
+  function polygonCentroid(pts) {
+    let crossSum=0,cx=0,cz=0;
+    for(let i=0;i<pts.length;i++){
+      const a=pts[i],b=pts[(i+1)%pts.length],cross=a.x*b.y-b.x*a.y;
+      crossSum+=cross;cx+=(a.x+b.x)*cross;cz+=(a.y+b.y)*cross;
+    }
+    return Math.abs(crossSum)>1e-6?{x:cx/(3*crossSum),z:cz/(3*crossSum)}:{x:0,z:0};
+  }
 
   function walls(B, pts, outwardSign, y0, y1, rgb, uOff, trim=null, style=null, top=null) {
     let acc = uOff;
@@ -309,6 +318,7 @@ export async function loadOsmCity(o) {
     const name = tc?'TC Energy Center':osmName || (williams?'Williams Tower':'');
     const outer = williams?williamsPlan(o.geoToWorld(29.737265,-95.46133),hM,hs):ringWorld(ringArr);
     if (!outer) { rej.ring++; continue; }
+    const footprintCenter=polygonCentroid(outer);
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const p of outer) { if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x; if (p.y < minZ) minZ = p.y; if (p.y > maxZ) maxZ = p.y; }
     const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, rad = Math.hypot(maxX - minX, maxZ - minZ) / 2;
@@ -400,6 +410,7 @@ export async function loadOsmCity(o) {
       }
     }
     built++;
+    centroids.push(footprintCenter);
     const pk = { minX, maxX, minZ, maxZ, y0, y1, hM, name: name || '', cx, cz, info: null };
     if (name) { const L = lmByName.get(norm(name)); if (L) pk.info = { n: L.n, d: L.d }; }
     for (const L of geoLm) {
@@ -502,5 +513,5 @@ export async function loadOsmCity(o) {
     return top;
   }
   const facadeMats = [mats.glass, mats.stone, mats.low];if(mats.granite)facadeMats.push(mats.granite);
-  return { picks, group, count: built, rejected: rej, chunks, update, pick, occupied, topAt, facadeMats, roofMat: mats.roof, attribution: pack.attribution };
+  return { picks, centroids, group, count: built, rejected: rej, chunks, update, pick, occupied, topAt, facadeMats, roofMat: mats.roof, attribution: pack.attribution };
 }

@@ -34,9 +34,9 @@ const MPH = 0.44704, KT = 0.514444, FT = 0.3048, G = 9.81;
 const _isWin = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
 const LANDMARKS = [
   ['Downtown Houston', 29.7604, -95.3698], ['Galleria / Uptown', 29.739, -95.463], ['Texas Medical Center', 29.707, -95.398],
-  ['NRG Stadium', 29.6847, -95.4107], ['Hermann Park', 29.7135, -95.3905], ['Rice University', 29.7174, -95.4018],
-  ['University of Houston', 29.72208, -95.34696], ['Texas Southern University', 29.7220, -95.3578],
-  ['Lamar High School', 29.7428, -95.4265], ['Bellaire High School', 29.69228, -95.47026],
+  ['NRG Stadium', 29.6847, -95.4107], ['Hermann Park', 29.7135, -95.3905], ['Rice University', 29.71679, -95.40478],
+  ['University of Houston', 29.72079, -95.34406], ['Texas Southern University', 29.72091, -95.35963],
+  ['Lamar High School', 29.74094, -95.42631], ['Bellaire High School', 29.69210, -95.46986],
   ['Museum District', 29.724, -95.39], ['Daikin Park (Minute Maid)', 29.7573, -95.3555], ['Toyota Center', 29.7508, -95.3621],
   ['Buffalo Bayou Park', 29.762, -95.386], ['Memorial Park', 29.765, -95.441], ['Space Center Houston', 29.5519, -95.0981],
   ['NASA Johnson Space Center', 29.5593, -95.0899], ['San Jacinto Monument', 29.7499, -95.0807],
