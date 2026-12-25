@@ -42,7 +42,7 @@ export function nextWalk(roads,path,p,turn){
   }
   return best;
 }
-export function createWalk({gps=null,cycling=false,scene,camera,cam,camGoal,S,mode,dest,getRoads,getTraffic,music,stop,dests}){
+export function createWalk({gps=null,source:sourceName='',cycling=false,scene,camera,cam,camGoal,S,mode,dest,getRoads,getTraffic,music,stop,dests}){
   const prefs={pantsStyle:'jeans',pantsColor:'#253448',shoeStyle:'runner',shoeColor:'#d5d9df',audioStyle:'studio',audioColor:'#407f86',pack:'#33556d',bagStyle:'day',bikeStyle:'road',rim:'#b0bcca',rack:false,frame:'#de6632',helmet:true,shell:'#284153',person:'0',style:'curls',hat:false,phones:false,bag:true,pace:'1.42'};
   try{const old=JSON.parse(localStorage.htsWalker);if(people[old.person])Object.assign(prefs,old);else prefs.pace=old.pace||prefs.pace}catch{}
   const defaults=()=>{const [, ,skin,hair,style,fabric]=people[prefs.person];Object.assign(prefs,{skin,hair,style,fabric})};
@@ -51,7 +51,7 @@ export function createWalk({gps=null,cycling=false,scene,camera,cam,camGoal,S,mo
   let pedal=cycling?bicycle(model,prefs):null;
   const pace=()=>Number(prefs.pace)*(cycling?3.2:1);
   const near=camera.near,origin=gps||cam.target.clone();
-  const source=gps?'GPS':'Map center';
+  const source=sourceName||(gps?'GPS':'Map center');
   Object.assign(S,{kind:'walk',mode,phase:'Finding a sidewalk',obj:model.root,view:'walkEye',dest,route:null,odo:0,v:0,keys:{},hd:0});
   S.p.set(origin.x,0,origin.z);scene.add(S.obj);
   const hud=document.createElement('section');hud.id='walkHud';

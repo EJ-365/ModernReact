@@ -556,6 +556,7 @@ export function createRoutePlanner({
 
   return {
     plan, clear, driveIt, toggleAlt, goToAddress,
+    suggest, geocode,
     get path() { return state.useAlt && state.altPath ? state.altPath : state.path; },
     get eta() { return state.useAlt && state.altEta ? state.altEta : state.eta; },
   };

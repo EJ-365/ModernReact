@@ -6,7 +6,7 @@
 export const HOME_LOT = Object.freeze({
   lat: 29.640889,
   lng: -95.671661,
-  label: '16623 Red Gully Dr, Sugar Land, TX 77498',
+  label: 'Home', /* the street address is never shipped to the page */
 });
 
 const METERS_PER_MILE = 1609.344;

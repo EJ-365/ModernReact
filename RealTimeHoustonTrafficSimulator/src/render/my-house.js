@@ -100,6 +100,7 @@ export function createMyHouse({ parent, x, z, yaw = 0, y = 0.25 }) {
   token.position.set(1.4,3.8,5.4);token.visible=false;g.add(token);
   return {
     start(){token.visible=true},
+    hide(){token.visible=false},
     claim(cam,canvas,e){
       if(!token.visible||!g.visible)return false;
       const rect=canvas.getBoundingClientRect(),p=token.getWorldPosition(new THREE.Vector3()).project(cam);

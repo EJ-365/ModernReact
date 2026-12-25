@@ -717,7 +717,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
     if(alt>1750){if(parking)parking.visible=false;return}
     if(parking)parking.visible=true;
     const ready=!!window.HTS_OSM_CITY;
-    if(loaded===tiles.size&&parkingReady===ready&&Math.abs(px-mx)<160&&Math.abs(pz-mz)<160)return;
+    if(loaded===tiles.size&&parkingReady===ready&&Math.abs(px-mx)<90&&Math.abs(pz-mz)<90)return;
     loaded=tiles.size;px=mx;pz=mz;parkingReady=ready;
     const range=eco?460:800,limit=eco?220:640,near=[];
     for(const tile of tiles.values())for(const lot of tile.base?.lots||[]){
@@ -736,7 +736,7 @@ const LOD_NEAR = 2200; /* beyond this (camera distance) a detail tile drops to i
       if(cars.length>=limit)break;
     }
     if(parking){root.remove(parking);disposeGroup(parking)}
-    parking=parkedCars(cars);if(parking)root.add(parking);
+    parking=parkedCars(cars,mx,mz,eco?150:230);if(parking)root.add(parking);
   }
   const disposeGroup = (g) => g.traverse((o) => { if (o.isInstancedMesh){ o.dispose();if(o.userData.parked)o.material.dispose(); } else if (o.geometry && !Object.values(geos).includes(o.geometry)) o.geometry.dispose(); });
 

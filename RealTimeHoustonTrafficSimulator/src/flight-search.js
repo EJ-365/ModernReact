@@ -66,8 +66,23 @@ export function positions(data,id,now=Date.now()){
   const delay=Number.isFinite(data.now)?Math.max(0,(now-(data.now<1e11?data.now*1000:data.now))/1000):0;
   return data.ac.filter(a=>key(a.flight)===id&&Number.isFinite(a.lat)&&Math.abs(a.lat)<=90&&Number.isFinite(a.lon)&&Math.abs(a.lon)<=180&&Number.isFinite(a.seen_pos??a.seen)&&(a.seen_pos??a.seen)+delay<120);
 }
+const compass=d=>['N','NE','E','SE','S','SW','W','NW'][Math.round(((d%360)+360)%360/45)%8];
+/* Origin and destination: free open route databases keyed by callsign. They hold the usual city pair, not today's filed plan. */
+export async function flightRoute(id){
+  const get=async(url)=>{
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);
+    try{const r=await fetch(url,{signal:c.signal,credentials:'omit'});return r.ok?await r.json():null}catch{return null}finally{clearTimeout(t)}
+  };
+  const end=a=>a&&Number.isFinite(a.latitude)&&Number.isFinite(a.longitude)?{code:a.iata_code||a.icao_code||'',city:a.municipality||a.name||'',lat:a.latitude,lon:a.longitude}:null;
+  const fr=(await get('https://api.adsbdb.com/v0/callsign/'+id))?.response?.flightroute;
+  const from=end(fr?.origin),to=end(fr?.destination);
+  if(from&&to)return {airline:fr.airline?.name||'',from,to};
+  const alt=(await get('https://hexdb.io/api/v1/route/icao/'+id))?.route?.split('-');
+  if(alt?.length>=2)return {airline:'',from:{code:alt[0],city:''},to:{code:alt[alt.length-1],city:''}};
+  return null;
+}
 function watchFlight(id,status,box){
-  let active=true,timer,request,hex;
+  let active=true,timer,request,hex,route;
   const button=document.createElement('button');
   button.type='button';button.className='btn';button.textContent='Stop tracking';
   function cancel(){active=false;clearTimeout(timer);request?.abort()}
@@ -98,13 +113,33 @@ function watchFlight(id,status,box){
       const at=new Date(stamp-(plane.seen_pos??plane.seen)*1000).toISOString().slice(11,19);
       show([id,plane.r,plane.t].filter(Boolean).join(' · '));
       const details=document.createElement('small');
-      details.textContent=[alt==='ground'?'On ground':Number.isFinite(alt)?alt.toLocaleString()+' ft':'',Number.isFinite(gs)?Math.round(gs)+' kt':'',at+' UTC'].filter(Boolean).join(' · ');
+      const hdg=Number.isFinite(plane.track)?plane.track:plane.true_heading;
+      details.textContent=[alt==='ground'?'On ground':Number.isFinite(alt)?alt.toLocaleString()+' ft':'',Number.isFinite(gs)?Math.round(gs)+' kt':'',Number.isFinite(hdg)?'Heading '+Math.round(hdg)+'° '+compass(hdg):'',at+' UTC'].filter(Boolean).join(' · ');
+      const trip=document.createElement('small');trip.textContent='Looking up route…';
+      route??=flightRoute(id);
       const map=document.createElement('canvas');map.width=600;map.height=300;
       map.setAttribute('aria-label','World position of '+id);
       const link=document.createElement('a');link.href='https://www.openstreetmap.org/?mlat='+lat+'&mlon='+lon+'#map=8/'+lat+'/'+lon;
       link.target='_blank';link.rel='noopener noreferrer';link.textContent=lat.toFixed(3)+', '+lon.toFixed(3)+' ↗';
       const source=document.createElement('small');source.textContent=data.source+' · Updates every 20 seconds';
-      box.prepend(map,details,link,source);
+      box.prepend(map,trip,details,link,source);
+      let ends=null;
+      const drawRoute=()=>{
+        if(!ends||!map.isConnected)return;
+        const ctx=map.getContext('2d'),x=v=>(180+v)*600/360,y=v=>(90-v)*300/180;
+        ctx.setLineDash([6,5]);ctx.strokeStyle='#ffb249';ctx.lineWidth=2;
+        for(const e of ends){
+          if(!e||Math.abs(e.lon-lon)>180)continue;
+          ctx.beginPath();ctx.moveTo(x(e.lon),y(e.lat));ctx.lineTo(x(lon),y(lat));ctx.stroke();
+          ctx.fillStyle='#fff';ctx.fillRect(x(e.lon)-3,y(e.lat)-3,6,6);
+        }
+        ctx.setLineDash([]);
+      };
+      route.then(r=>{
+        if(!r){trip.textContent='Origin and destination not published for this flight.';return}
+        trip.textContent=[r.airline,r.from.code+' '+r.from.city+' → '+r.to.code+' '+r.to.city,'usual route for this flight number'].filter(Boolean).join(' · ');
+        ends=[r.from,r.to];drawRoute();
+      });
       import('./world/borders.json').then(({default:lines})=>{
         if(!map.isConnected)return;
         const ctx=map.getContext('2d'),x=v=>(180+v)*600/360,y=v=>(90-v)*300/180;
@@ -117,7 +152,9 @@ function watchFlight(id,status,box){
           }
           ctx.stroke();
         }
+        drawRoute();
         ctx.beginPath();ctx.arc(x(lon),y(lat),9,0,Math.PI*2);ctx.fillStyle='#ffb249';ctx.fill();ctx.strokeStyle='white';ctx.stroke();
+        if(Number.isFinite(hdg)){const h=hdg*Math.PI/180;ctx.beginPath();ctx.moveTo(x(lon),y(lat));ctx.lineTo(x(lon)+Math.sin(h)*22,y(lat)-Math.cos(h)*22);ctx.lineWidth=3;ctx.stroke()}
       }).catch(()=>map.remove());
     }catch(error){
       if(!active)return;
@@ -156,6 +193,6 @@ function flightFallback(box,id){
   const link=document.createElement('a');
   link.href='https://www.flightradar24.com/'+(number===id?'data/flights/'+id.toLowerCase():'data/flights/'+number.toLowerCase());
   link.target='_blank';link.rel='noopener noreferrer';
-  link.textContent='Check '+number+' on Flightradar24 ↗';
+  link.textContent='Backup: '+number+' on Flightradar24 ↗';
   box.prepend(link);
 }
