@@ -5,6 +5,25 @@
  */
 
 const TRACKS = [
+  /* Added Dec 25, 2026 per Ejay: 18 more songs, 2 each electronic/pop/hiphop/afrobeat/gospel/rock/soul/country/latin, not from Spotify, duplicates checked vs 1569, YouTube IDs oEmbed verified. I Recommend already present, not duplicated */
+  { g: 'electronic', id: 'fzQ6gRAEoy0', title: 'Shelter', a: 'Porter Robinson, Madeon' },
+  { g: 'electronic', id: 'Vsy1URDYK88', title: 'Language', a: 'Porter Robinson' },
+  { g: 'pop', id: 'KEG7b851Ric', title: 'Taste', a: 'Sabrina Carpenter' },
+  { g: 'pop', id: 'ZjBZ8MUnB0E', title: 'Training Season', a: 'Dua Lipa' },
+  { g: 'hiphop', id: 'U8F5G5wR1mk', title: 'tv off', a: 'Kendrick Lamar' },
+  { g: 'hiphop', id: 'N9bKBAA22Go', title: 'Like That', a: 'Future, Metro Boomin, Kendrick Lamar' },
+  { g: 'afrobeat', id: 'rJWdfDPZ9Ck', title: 'People', a: 'Libianca' },
+  { g: 'afrobeat', id: 'KHwYM7xff3Q', title: 'Won Da Mo', a: 'Mavins, Rema, Boy Spyce' },
+  { g: 'gospel', id: 'QS04WbSnxok', title: 'Trust In God', a: 'Elevation Worship' },
+  { g: 'gospel', id: 'LawxIZE9ePE', title: 'Same God', a: 'Elevation Worship' },
+  { g: 'rock', id: 'b8-tXG8KrWs', title: 'Reptilia', a: 'The Strokes' },
+  { g: 'rock', id: 'ma9I9VBKPiw', title: 'Fluorescent Adolescent', a: 'Arctic Monkeys' },
+  { g: 'soul', id: 'V2G8ESoDXm8', title: 'Saturn', a: 'SZA' },
+  { g: 'soul', id: '2p3zZoraK9g', title: 'Good Days', a: 'SZA' },
+  { g: 'country', id: '-q-IjQE8nTY', title: 'White Horse', a: 'Chris Stapleton' },
+  { g: 'country', id: 'ur1cb_OztPQ', title: 'The Painter', a: 'Cody Johnson' },
+  { g: 'latin', id: 'MgsdDfdGdHc', title: 'Si Antes Te Hubiera Conocido', a: 'KAROL G' },
+  { g: 'latin', id: 'TiM_TFpT_DE', title: 'La Bachata', a: 'Manuel Turizo' },
   /* Added Dec 25, 2026 per Ejay: 187 Spotify Liked Songs (electronic 50, pop 30, hiphop 30, afrobeat 30, gospel 20, rock 15, soul 10, country 1, latin 1), duplicates skipped, YouTube IDs oEmbed verified */
   { g: 'electronic', id: '991EdnMaG0w', title: 'Runaway (U & I)', a: 'Galantis' },
   { g: 'electronic', id: 'ogWZ2y0z5_w', title: 'Bittersweet Symphony', a: 'GAMPER & DADONI, Emily Roberts' },
