@@ -9964,7 +9964,7 @@ function updateUserMarker(){
         const poi=hit.userData.poi;
         poi.x=hp.x;poi.z=hp.z;
         if(import.meta.env.MODE!=='web'){poi.lat=HOME_LOT.lat;poi.lng=HOME_LOT.lng;}
-        poi.addr=import.meta.env.MODE==='web'?'GPS':HOME_LOT.label+' · your GPS';
+        poi.addr='GPS'; /* never print the owner's street address */
       }
       if(!userHome.userData.ex){userHome.userData.ex={x:hp.x,z:hp.z,r:42};EXCLUDES.push(userHome.userData.ex);}
     }else if(hit){
@@ -9993,12 +9993,15 @@ function applyGeoPosition(pos,forceWx){
   if(Math.abs(lat)>90||Math.abs(lng)>180||fixAt<(userGeo?.at||0)||Date.now()-fixAt>60000)return false;
   userGeo={lat,lng,acc:Number.isFinite(acc)?acc:null,at:fixAt};
   const loc=$('locBtn');
-  if(loc)loc.title='My location · '+(userGeo.acc!=null?'±'+Math.ceil(userGeo.acc)+' m':'accuracy unavailable')+' · '+new Date(fixAt).toLocaleTimeString();
+  if(loc)loc.title=(geoApprox()?'Approximate location (network estimate, not GPS) · ':'My location · ')+(userGeo.acc!=null?'±'+Math.ceil(userGeo.acc)+' m':'accuracy unavailable')+' · '+new Date(fixAt).toLocaleTimeString();
   updateUserMarker();
   hideGeoToast();
   if(forceWx||improved||(!localWx&&!gpsRevision))fetchLocalWeather(lat,lng,!!forceWx||!localWx);
   return true;
 }
+/* a fix wider than ~100 m is a Wi-Fi / cell / IP estimate, not GPS: the UI must say so instead of showing it as exact */
+function geoApprox(){return !!userGeo&&(userGeo.acc==null||userGeo.acc>100);}
+function geoAccuracyNote(){return 'Approximate location, ±'+(userGeo.acc>=1000?(userGeo.acc/1000).toFixed(1)+' km':Math.ceil(userGeo.acc)+' m')+'. This device gave a network estimate, not GPS. Turn on precise location, or set your pin manually.';}
 function requestGeo(cb,fresh=false){
   /* a precise fix from the last 15 seconds answers instantly; the watch keeps refining it in the background */
   if(!fresh&&userGeo&&userGeo.acc!=null&&userGeo.acc<=80&&Date.now()-userGeo.at<15000){
@@ -10015,9 +10018,16 @@ function requestGeo(cb,fresh=false){
         geoWatchId=navigator.geolocation.watchPosition(
           p2=>applyGeoPosition(p2,false),
           ()=>{},
-          {enableHighAccuracy:true,maximumAge:8000,timeout:20000});
+          {enableHighAccuracy:true,maximumAge:0,timeout:20000});
       }
-      cb?.(!accepted&&(!userGeo||Date.now()-userGeo.at>60000)?'No fresh fix. Retry GPS or set your pin manually.':null);
+      if(!accepted&&(!userGeo||Date.now()-userGeo.at>60000))return cb?.('No fresh fix. Retry GPS or set your pin manually.');
+      /* the first answer is often a coarse network estimate: give the GPS watch up to 6 s to tighten it before the camera flies there */
+      const t0=Date.now();
+      (function settle(){
+        if(geoApprox()&&Date.now()-t0<6000)return setTimeout(settle,400);
+        cb?.(null);
+        if(geoApprox())pinPanel.show(geoAccuracyNote());
+      })();
     },
     e=>cb?.(e.code===1?'Location blocked. Allow Location in site settings, then retry.':e.code===3?'Location timed out. Retry or set a home pin.':'Location unavailable. Retry or set a home pin.'),
     opts);
@@ -15495,17 +15505,48 @@ const signs=createHoustonSigns({parent:scene});
         const sl=createHoustonStreetlights({parent:scene,net:hr.net,baseY:0.25,kv:UNITS_PER_MILE/1609.344});window.HTS_SL=sl;
         window.HTS_LIGHTS2=sl;
         hr.onTile((ev,id,ways)=>{if(ev==='add')sl.addWays(ways,id);else sl.removeTile(id);});
-        /* owner's home, 16623 Red Gully Dr (OSM/Microsoft footprint) — custom model, generated houses kept off it */
+        /* owner's home (OSM/Microsoft footprint) — custom model, generated houses kept off it */
         if(import.meta.env.MODE!=='web'){const hp=window.HTS_HOUSE_POS;
          import('./render/my-house.js').then((m)=>{window.HTS_MYHOUSE=m.createMyHouse({parent:scene,x:hp.x,z:hp.z,yaw:0});
-         const hunt=document.createElement('button');hunt.className='btn';hunt.id='hunt';hunt.textContent='Treasure hunt · Sugar Land';
-         $('huntSlot').append(hunt);
+         /* The treasure is a hidden discovery, not a public button: nothing is added to the page until the developer
+            unlocks it (five quick taps on the title or version tag, then a private code checked by hash, this session only). */
+         const hunt=document.createElement('button');hunt.className='btn';hunt.id='hunt';hunt.textContent='Treasure hunt';
+         const lock=document.createElement('button');lock.className='btn';lock.type='button';lock.textContent='Hide';lock.title='Hide the treasure hunt again';lock.style.marginLeft='6px';
+         const DEV_KEY='hts-dev-hunt',DEV_HASH='c3d6c04ce222624bcccb5b686396531cf9afb9b81639a325432d9c7bd2233ab4';
+         const showHunt=on=>{if(on)$('huntSlot').append(hunt,lock);else{hunt.remove();lock.remove();HTS_MYHOUSE.hide();hunt.textContent='Treasure hunt';}};
+         lock.onclick=()=>{try{sessionStorage.removeItem(DEV_KEY)}catch(e){}showHunt(false);};
+         try{if(sessionStorage.getItem(DEV_KEY)==='1')showHunt(true)}catch(e){}
+         let taps=[],codeBox=null;
+         const askCode=()=>{
+           if(codeBox){codeBox.remove();codeBox=null;return;}
+           codeBox=document.createElement('input');codeBox.type='password';codeBox.inputMode='numeric';codeBox.autocomplete='off';codeBox.maxLength=12;codeBox.setAttribute('aria-label','Code');
+           codeBox.style.cssText='position:fixed;left:14px;top:14px;z-index:99999;width:96px;padding:6px 8px;border-radius:8px;border:1px solid #567;background:#0d141c;color:#fff;font:14px system-ui';
+           const close=()=>{codeBox?.remove();codeBox=null;};
+           codeBox.addEventListener('keydown',async ev=>{
+             ev.stopPropagation();
+             if(ev.key==='Escape')return close();
+             if(ev.key!=='Enter')return;
+             const v=codeBox.value;close();
+             try{
+               const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hts-hunt:'+v));
+               if([...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('')!==DEV_HASH)return;
+               try{sessionStorage.setItem(DEV_KEY,'1')}catch(e){}
+               showHunt(true);hunt.scrollIntoView({block:'nearest'});
+             }catch(e){}
+           });
+           codeBox.addEventListener('blur',()=>setTimeout(close,150));
+           document.body.append(codeBox);codeBox.focus();
+         };
+         for(const el of [document.querySelector('#sign h1'),$('vtag')])el?.addEventListener('click',()=>{
+           const now=performance.now();taps=taps.filter(t=>now-t<2500);taps.push(now);
+           if(taps.length>=5){taps=[];askCode();}
+         });
          hunt.onclick=()=>{
            stopFollow();window.HTS_TOUR?.stop?.();camGoal.target.set(hp.x,2,hp.z);camGoal.radius=32;camGoal.phi=1.14;camGoal.theta=.16;
            HTS_MYHOUSE.start();hunt.textContent='Find the gold star above the porch';
          };
          canvas.addEventListener('click',ev=>{
-           if(HTS_MYHOUSE.claim(camera,canvas,ev)){
+           if(hunt.isConnected&&HTS_MYHOUSE.claim(camera,canvas,ev)){
              hunt.textContent='Treasure found! · Play again';
              ev.stopImmediatePropagation();
            }

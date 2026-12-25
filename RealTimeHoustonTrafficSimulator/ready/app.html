@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="11.12.0">
+<meta name="application-version" content="11.13.0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Houston Traffic Simulator · 3D Live · Ejay Gabriel</title>
 <meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard scenarios. Created by Ejay Gabriel.">
@@ -1116,7 +1116,7 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 @media(max-width:680px){body:not(.m-panel-open) #airCompact{display:block;top:calc(72px + env(safe-area-inset-top))}}
 html.hts-peek #airCompact{display:none!important}
 </style>
-  <script type="module" crossorigin src="/assets/app-CpvnTuAF.js"></script>
+  <script type="module" crossorigin src="/assets/app-CPmcAXSI.js"></script>
   <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
 </head>
 <body>
@@ -1131,7 +1131,7 @@ html.hts-peek #airCompact{display:none!important}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.12.0</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.13.0</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1416,7 +1416,19 @@ html.hts-peek #airCompact{display:none!important}
   <div class="grp" id="tourRideGrp">
     <label>Tour Houston</label>
     <div class="btnrow" id="tourVeh"><button type="button" class="btn on" data-veh="car">By car</button><button type="button" class="btn" data-veh="plane">By plane</button><button type="button" class="btn" data-veh="walk">On foot</button><button class="btn" type="button" data-veh="bike">Bicycle</button></div>
-    <p id="walkHint" hidden>Allow location to start nearby. Tours follow sidewalks and simulated roadsides. Without GPS, routes begin at map center.</p>
+    <p id="walkHint" hidden>Tours follow sidewalks and simulated roadsides. Choose any start below: an address, a point on the map, or My location.</p>
+    <div id="tourStartRow" style="margin-top:6px">
+      <label class="mini" for="tourStartQ" style="letter-spacing:.08em">Start from</label>
+      <input id="tourStartQ" type="search" autocomplete="off" placeholder="Address or place, e.g. Downtown Houston" aria-label="Trip start address or place" style="width:100%;box-sizing:border-box">
+      <div id="tourStartList" role="listbox" aria-label="Start suggestions" style="margin-top:4px;display:flex;flex-direction:column;gap:4px"></div>
+      <div class="btnrow" style="margin-top:4px"><button type="button" class="btn on" id="tourStartMe" title="Use this device's GPS">My location</button><button type="button" class="btn" id="tourStartCam" title="Start where the map is centred now">Map centre</button><button type="button" class="btn" id="tourStartPick" title="Then click a point on the map">Pick on map</button></div>
+      <div class="sublabel" id="tourStartNote" style="margin-top:4px">Start: my location (GPS)</div>
+      <label class="mini" for="tourDestQ" style="margin-top:6px;letter-spacing:.08em">Go to</label>
+      <input id="tourDestQ" type="search" autocomplete="off" placeholder="Address or place, e.g. Spring, TX" aria-label="Trip destination address or place" style="width:100%;box-sizing:border-box">
+      <div id="tourDestList" role="listbox" aria-label="Destination suggestions" style="margin-top:4px;display:flex;flex-direction:column;gap:4px"></div>
+      <div class="btnrow" style="margin-top:4px"><button type="button" class="btn" id="tourDestPick" title="Then click a point on the map">Pick destination on map</button></div>
+      <div class="sublabel" id="tourDestNote" style="margin-top:4px">Or choose a landmark below.</div>
+    </div>
     <select id="tourDest" style="margin-top:6px"><option value="">Loading places…</option></select>
     <div id="tourDriveRow" style="margin-top:6px">
       <label class="mini" for="tourDrive" style="letter-spacing:.08em">Drive to another city</label>

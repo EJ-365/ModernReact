@@ -652,9 +652,114 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     attachPlaceSearch(sel, { placeholder: 'Search tour places…', ariaLabel: 'Search tour destinations' });
   }
   function findDest(id) { return dests.find((d) => d.id === id) || null; }
+  /* ---------- start anywhere: address/place search, a point picked on the map, map centre or GPS ---------- */
+  const trip = { start: { mode: 'gps' }, dest: null, picking: null };
+  const tripEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const inMap = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z) && Math.hypot(p.x, p.z) < 90000;
+  function tripSync() {
+    const st = trip.start, sn = $('tourStartNote'), dn = $('tourDestNote');
+    if (sn) sn.textContent = 'Start: ' + (st.mode === 'gps' ? 'my location (GPS)' : st.mode === 'cam' ? 'map centre (where the map is looking when you press Start)' : st.n);
+    if (dn) dn.textContent = trip.dest ? 'Going to: ' + trip.dest.n : 'Or choose a landmark below.';
+    for (const [id, m] of [['tourStartMe', 'gps'], ['tourStartCam', 'cam'], ['tourStartPick', 'pick']]) { const b = $(id); if (b) b.classList.toggle('on', trip.picking === 'start' ? m === 'pick' : st.mode === m || (m === 'pick' && st.picked)); }
+    const dp = $('tourDestPick'); if (dp) dp.classList.toggle('on', trip.picking === 'dest');
+  }
+  /* a trip that is already running is rebuilt when its start, destination or travel mode changes */
+  function tripRebuild() {
+    const kind = (document.querySelector('#tourVeh .btn.on') || {}).getAttribute?.('data-veh') || S.kind || 'car';
+    if (kind === 'plane' || S.mode !== 'tour' || S._starting) return;
+    const dest = trip.dest || S.dest; if (!dest) return;
+    stop(); S.kind = kind;
+    setTimeout(() => beginTour(dest), 0);
+  }
+  function setTripStart(st) { trip.start = st; trip.picking = null; tripSync(); tripRebuild(); }
+  function setTripDest(d) {
+    trip.dest = d ? { id: 'trip', n: d.n, x: d.x, z: d.z, addr: !!d.addr, g: 'Your pick' } : null; trip.picking = null;
+    if (d) { const sel = $('tourDest'); if (sel) sel.value = ''; }
+    tripSync(); if (d) tripRebuild();
+  }
+  /* the chosen start as a world point: null = no usable start (the caller says why) */
+  async function tripOrigin() {
+    const st = trip.start;
+    if (st.mode === 'point') return { x: st.x, z: st.z, n: st.n };
+    if (st.mode === 'cam') return { x: cam.target.x, z: cam.target.z, n: 'map centre' };
+    const g = await locate().catch(() => null), w = g && geoToWorld(g.lat, g.lng);
+    return inMap(w) ? { x: w.x, z: w.z, n: g.acc > 100 ? 'your approximate location (±' + Math.ceil(g.acc) + ' m, not GPS)' : 'your location', gps: true } : { x: cam.target.x, z: cam.target.z, n: g ? 'map centre (your GPS is outside the Houston map)' : 'map centre (location unavailable)', fallback: true };
+  }
+  function tripSearch(inp, list, onPick) {
+    if (!inp || !list) return;
+    let rev = 0, tmr = 0, ctl = null;
+    const paint = (rows, q) => {
+      list.replaceChildren();
+      for (const r of rows.slice(0, 6)) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.setAttribute('role', 'option');
+        b.style.cssText = 'text-align:left;white-space:normal;line-height:1.25;padding:6px 8px';
+        b.textContent = (r.house ? '\u{1F3E0} ' : r.street ? '\u{1F6E3}\uFE0F ' : '\u{1F4CD} ') + r.n;
+        b.addEventListener('click', async () => {
+          rev++; list.replaceChildren(); inp.value = r.n;
+          let hit = r;
+          /* a typed house number on a street-only suggestion: ask the geocoder for the exact house */
+          if (/^\d/.test(q) && !r.house) { try { const L = await window.HTS_ROUTE.geocode(q); if (L && L.length) hit = L[0]; } catch (e) { /* keep the street point */ } }
+          if (!inMap(hit)) { list.innerHTML = '<div class="sublabel">That place is outside the Houston map.</div>'; return; }
+          inp.value = hit.n; onPick({ n: hit.n, x: hit.x, z: hit.z, addr: !!hit.house });
+        });
+        list.appendChild(b);
+      }
+    };
+    const run = async (final) => {
+      const q = inp.value.trim(), my = ++rev; clearTimeout(tmr); ctl?.abort();
+      if (q.length < 3) { list.replaceChildren(); return; }
+      const R = window.HTS_ROUTE; if (!R) { list.innerHTML = '<div class="sublabel">Search is still loading…</div>'; return; }
+      ctl = new AbortController();
+      let rows = [];
+      try { rows = await R.suggest(q, ctl.signal); } catch (e) { if (e && e.name === 'AbortError') return; }
+      if (my !== rev) return;
+      /* a town name ("Conroe") must offer the town itself, not only streets that carry its name */
+      if (rows && rows.length && !/[\d,]/.test(q) && rows.every((r) => r.street)) {
+        try { const town = await R.geocode(q + ', TX'); if (my !== rev) return; rows = [...(town || []).filter((r) => !r.street), ...rows]; } catch (e) { /* keep the streets */ }
+      }
+      if (final && !rows.length) { try { rows = await R.geocode(q); } catch (e) { rows = []; } if (my !== rev) return; }
+      rows = (rows || []).filter(inMap);
+      if (rows.length) paint(rows, q);
+      else list.innerHTML = '<div class="sublabel">' + (final ? 'No Houston-area match. Add the city or ZIP.' : 'No suggestions yet. Keep typing or press Enter.') + '</div>';
+    };
+    inp.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => run(false), 180); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(true); } else if (e.key === 'Escape') { rev++; list.replaceChildren(); } });
+  }
+  tripSearch($('tourStartQ'), $('tourStartList'), (r) => setTripStart({ mode: 'point', x: r.x, z: r.z, n: r.n }));
+  tripSearch($('tourDestQ'), $('tourDestList'), (r) => setTripDest(r));
+  { const me = $('tourStartMe'), cm = $('tourStartCam'), pk = $('tourStartPick'), dp = $('tourDestPick'), sq = $('tourStartQ'), ds = $('tourDest');
+    if (me) me.addEventListener('click', () => { if (sq) sq.value = ''; setTripStart({ mode: 'gps' }); });
+    if (cm) cm.addEventListener('click', () => { if (sq) sq.value = ''; setTripStart({ mode: 'cam' }); });
+    const arm = (what) => { trip.picking = trip.picking === what ? null : what; tripSync(); if (trip.picking) note('Click a point on the map to set the ' + (what === 'start' ? 'start' : 'destination') + '. Esc cancels.'); };
+    if (pk) pk.addEventListener('click', () => arm('start'));
+    if (dp) dp.addEventListener('click', () => arm('dest'));
+    if (ds) ds.addEventListener('change', () => { if (ds.value) { trip.dest = null; const q = $('tourDestQ'); if (q) q.value = ''; tripSync(); const d = findDest(ds.value); if (d && S.mode === 'tour' && S.kind !== 'plane') { stop(); setTimeout(() => beginTour(d), 0); } } });
+    /* one click on the map (not a drag) while "Pick on map" is armed: camera ray onto the ground plane */
+    const cv = document.querySelector('canvas'); let down = null;
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+    if (cv) {
+      cv.addEventListener('pointerdown', (e) => { down = trip.picking ? { x: e.clientX, y: e.clientY } : null; }, true);
+      cv.addEventListener('pointerup', (e) => {
+        if (!trip.picking || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) { down = null; return; }
+        down = null;
+        const r = cv.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+        ray.setFromCamera(ndc, camera);
+        if (!ray.ray.intersectPlane(ground, hit) || !inMap(hit)) { note('That point is outside the Houston map. Pick again.'); return; }
+        e.stopPropagation();
+        const what = trip.picking, pt = { x: hit.x, z: hit.z, n: 'picked map point' };
+        if (what === 'start') { const q = $('tourStartQ'); if (q) q.value = ''; setTripStart({ mode: 'point', picked: true, ...pt }); } else { const q = $('tourDestQ'); if (q) q.value = ''; setTripDest(pt); }
+        note((what === 'start' ? 'Start' : 'Destination') + ' set from the map.');
+      }, true);
+    }
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && trip.picking) { trip.picking = null; tripSync(); } });
+  }
   const vehBtns = document.querySelectorAll('#tourVeh .btn');
   vehBtns.forEach((b) => b.addEventListener('click', () => {
     locationRequest++;const cycling=b.dataset.veh==='bike',walking=cycling||b.dataset.veh==='walk';
+    /* switching travel mode mid-trip rebuilds the same trip (same start and destination) for the new mode */
+    const onNow=(document.querySelector('#tourVeh .btn.on')||{}).dataset?.veh;
+    const wasTrip=S.mode==='tour'&&onNow!=='plane'&&b.dataset.veh!=='plane'&&b.dataset.veh!==onNow?(trip.dest||S.dest):null;
+    if(wasTrip)stop();
     if(walker || (walking && S.mode))stop();
     $('walkHint').hidden=!walking;
     $('tourGo').textContent=cycling?'Start ride':walking?'Start walk':'Start tour';
@@ -662,6 +767,8 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     const ar = $('tourAptRow'); if (ar) ar.style.display = S.kind === 'plane' ? '' : 'none';
     const dr = $('tourDriveRow'); if (dr) dr.style.display = S.kind === 'car' ? '' : 'none';
     const fb = $('tourFree'); if (fb) fb.textContent = cycling?'Free ride':walking?'Free walk':S.kind === 'car' ? 'Free drive' : 'Free flight';
+    const sr = $('tourStartRow'); if (sr) sr.style.display = S.kind === 'plane' ? 'none' : '';
+    if (wasTrip && S.kind !== 'plane') setTimeout(() => beginTour(wasTrip), 0);
   }));
   function flightModel(){return S.planeStyle==='jet'?S.jetModel:S.planeStyle;}
   function planLevel(){if(S.wx?.km)S.wx.alt=routeLevel(S.wx.km,flightModel(),S.wx.east);}
@@ -701,6 +808,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     const wp = (S.kind==='walk'||S.kind==='bike')?null:carNow ? window.HTS_DRIVE_PENDING : window.HTS_WORLD_PENDING;
     if (carNow && ($('tourDrive') || {}).value && !(wp && wp.dest)) { note('Loading the highway route…'); return; }
     if (wp && wp.dest) { beginTour(wp.dest, wp.opts); return; } /* another city: the same tour, all the way there on the flat map */
+    if (trip.dest) { beginTour(trip.dest); return; }
     const v = $('tourDest') && $('tourDest').value;
     if (v === '' || v == null) { note('Pick a place first — or tap Surprise me.'); return; }
     const dest = findDest(v);
@@ -1819,9 +1927,9 @@ function icRealLeft(x, z, t) {
     return new Promise((res) => {
       const t = setTimeout(() => res(null), 12500);
       navigator.geolocation.getCurrentPosition(
-        (p) => { clearTimeout(t); res({ lat: p.coords.latitude, lng: p.coords.longitude }); },
+        (p) => { clearTimeout(t); res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); },
         () => { clearTimeout(t); res(null); },
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 },
       );
     });
   }
@@ -1845,13 +1953,12 @@ function icRealLeft(x, z, t) {
       if(S.mode)stop();
       stopFollow?.();
       const token=locationRequest;
-      note('Finding your location…');
-      const g=await locate().catch(()=>null);
+      note(trip.start.mode==='gps'?'Finding your location…':'Starting…');
+      const from=opts.origin&&Number.isFinite(opts.origin.x)?opts.origin:await tripOrigin();
       if(token!==locationRequest||S.mode)return;
-      const point=g&&geoToWorld(g.lat,g.lng);
-      const gps=point&&Math.hypot(point.x,point.z)<90000?point:null;
-      note(gps?'Starting near your location':'Location unavailable. Using map center.');
-      walker=createWalk({gps,cycling:kind==='bike',scene,camera,cam,camGoal,S,mode,dest,getRoads,getTraffic,music,stop,dests});
+      const gps=new THREE.Vector3(from.x,0,from.z);
+      note(from.fallback?'Location unavailable or outside the map. Starting at map centre.':'Starting at '+from.n);
+      walker=createWalk({gps,source:from.gps?'GPS':from.n,cycling:kind==='bike',scene,camera,cam,camGoal,S,mode,dest,getRoads,getTraffic,music,stop,dests});
       return;
     }
     S._starting = true;
@@ -1872,19 +1979,20 @@ function icRealLeft(x, z, t) {
         await begin(kind, mode, dest, { x: opts.origin.x, z: opts.origin.z }, opts);
         return;
       }
-      const g = await locate();
-      if(localStart&&!S.mode)return;
-      let origin = null, fromUser = false;
-      if (g) {
-        const w = geoToWorld(g.lat, g.lng);
-        if (Math.hypot(w.x, w.z) < 90000) { origin = w; fromUser = true; }
+      /* cars use the chosen start (address, map point, map centre or GPS); aircraft keep their own airport logic */
+      let origin = null;
+      if (kind === 'car') {
+        const from = await tripOrigin();
+        if(localStart&&!S.mode)return;
+        if (from.fallback) note('Location unavailable or outside the map. Starting at map centre.');
+        origin = { x: from.x, z: from.z }; S.fromTxt = from.n;
+      } else {
+        const g = await locate();
+        const w = g && geoToWorld(g.lat, g.lng);
+        if (inMap(w)) origin = w;
+        S.fromTxt = origin ? 'your location' : (g ? 'map centre (outside Houston metro GPS)' : 'map centre');
+        if (!origin) origin = { x: cam.target.x, z: cam.target.z };
       }
-      /* Map centre is the reliable default — GPS is a bonus when inside the metro. */
-      if (!origin) {
-        if(kind==='car')note('Location unavailable or outside the map. Starting at map centre.');
-        origin = { x: cam.target.x, z: cam.target.z };
-      }
-      S.fromTxt = fromUser ? 'your location' : (g ? 'map centre (outside Houston metro GPS)' : 'map centre');
       await begin(kind, mode, dest, origin, opts);
     } catch(error){
       if(!localStart)throw error;
@@ -1984,6 +2092,11 @@ function icRealLeft(x, z, t) {
               S.route=streetTour(T.carriageways,origin,dest,drives,blocked,pass===2);
               if(!S.route)note('Connecting neighborhood streets to '+dest.n+'…');
             }
+          }
+          /* long trips (Downtown to Spring, The Woodlands to Conroe) outrun the streamed neighbourhood streets: use the metro road network */
+          if(!S.route){
+            const far=findRoute(T,cx,cz,dest.x,dest.z,{local:true})||findRoute(T,cx,cz,dest.x,dest.z);
+            if(far&&far.length>1)S.route=pullOut(S.useLaneOffsets?far:followLane(far),origin);
           }
           if(!S.route){
             stop();note('No connected street found near this trip. Pick another start or destination.');return;
@@ -3378,5 +3491,5 @@ function icRealLeft(x, z, t) {
     }
     return 0;
   }
-  return { start, stop, update, setView, mediaControl:music.mediaControl, crash: startCrash, land: startLanding, planeEtaSec, get active() { return !!S.mode; }, state: S, get ground() { return ground; } };
+  return { start, stop, update, setView, music, get trip() { return trip; }, mediaControl:music.mediaControl, crash: startCrash, land: startLanding, planeEtaSec, get active() { return !!S.mode; }, state: S, get ground() { return ground; } };
 }

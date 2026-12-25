@@ -1728,12 +1728,9 @@ export function createTourMusic() {
     });
   }
 
+  const inGenre = (i) => !activeGenres.size || (ALL[i] && activeGenres.has(ALL[i].g));
   function rebuildOrderFromGenres() {
-    if (!activeGenres.size) {
-      order = ALL.map((_, i) => i);
-    } else {
-      order = ALL.map((t, i) => (activeGenres.has(t.g) ? i : -1)).filter((i) => i >= 0);
-    }
+    order = ALL.map((_, i) => i).filter(inGenre);
     if (!order.length) order = ALL.map((_, i) => i);
     shuffle(order);
     shuffleCursor = 0;
@@ -1877,7 +1874,7 @@ export function createTourMusic() {
       + '<div class="host"><div id="tourYtMount"></div></div>'
       + '<div class="row"><span class="ttl" id="tourYtTitle">Music off</span></div>'
       + '</div>'
-      + '<div class="row gen" style="display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px" title="Tap genres to filter — pick more than one">' + GENRES.map(([k, n]) => '<button type="button" data-yt-genre="' + k + '" aria-pressed="' + (k === 'all' ? 'true' : 'false') + '" style="font-size:11px;padding:3px 7px;border-radius:10px;border:1px solid #34404c;background:' + (k === 'all' ? '#1f6f43' : '#1b232c') + ';color:#dbe6f0">' + n + '</button>').join('') + '</div>'
+      + '<div class="row gen" style="display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px" title="Tap a genre — Next, Previous and autoplay stay in it. All mixes everything">' + GENRES.map(([k, n]) => '<button type="button" data-yt-genre="' + k + '" aria-pressed="' + (k === 'all' ? 'true' : 'false') + '" style="font-size:11px;padding:3px 7px;border-radius:10px;border:1px solid #34404c;background:' + (k === 'all' ? '#1f6f43' : '#1b232c') + ';color:#dbe6f0">' + n + '</button>').join('') + '</div>'
       + '<div class="foot" id="tourYtFoot">All · ' + ALL.length + ' songs</div>'
       + '<div class="ytResize" data-yt-resize="1" title="Drag to resize"></div>';
     document.body.appendChild(wrap);
@@ -2006,6 +2003,8 @@ export function createTourMusic() {
     });
     bindSearch();
     bindDrag();
+    /* the chosen genre survives a reload instead of silently going back to All */
+    try { const g0 = localStorage.getItem(GENRE_KEY); if (g0 && g0 !== 'all') applyGenre(g0, false); } catch (e) { /* ignore */ }
     syncGenreButtons();
     syncAutoBtn();
     syncFoot();
@@ -2369,7 +2368,7 @@ export function createTourMusic() {
   let shuffleCursor = 0;
   function playNext() {
     if (!ALL.length) return;
-    if (hpos >= 0 && hpos < history.length - 1) { hpos++; playAt(history[hpos], { fromHistory: true }); return; }
+    while (hpos >= 0 && hpos < history.length - 1) { hpos++; if (inGenre(history[hpos])) { playAt(history[hpos], { fromHistory: true }); return; } }
     if (shuffleCursor >= order.length) {
       shuffle(order);
       shuffleCursor = 0;
@@ -2383,7 +2382,7 @@ export function createTourMusic() {
   }
 
   function playPrev() {
-    if (hpos > 0) { hpos--; playAt(history[hpos], { fromHistory: true }); return; }
+    for (let h = hpos - 1; h >= 0; h--) if (inGenre(history[h])) { hpos = h; playAt(history[h], { fromHistory: true }); return; }
     if (idx >= 0) loadVideo(ALL[idx].id);
   }
 
@@ -2563,37 +2562,33 @@ export function createTourMusic() {
     emit();
   }
 
-  /** Toggle a genre chip (multi-select). "All" clears the filter. */
-  function toggleGenre(g) {
-    ensureUi();
-    if (g === 'all' || !g) {
-      activeGenres.clear();
-      genre = 'all';
-    } else if (GENRES.some(([k]) => k === g)) {
-      if (activeGenres.has(g)) activeGenres.delete(g);
-      else activeGenres.add(g);
-      genre = activeGenres.size === 1 ? [...activeGenres][0] : (activeGenres.size ? 'mixed' : 'all');
-    }
-    history.length = hpos + 1;
+  const GENRE_KEY = 'hts-tour-genre';
+  /* a genre change starts a fresh queue: Prev/Next must never walk back into songs from the genre you left */
+  function applyGenre(g, play) {
+    activeGenres.clear();
+    if (g && g !== 'all' && GENRES.some(([k]) => k === g)) activeGenres.add(g);
+    genre = activeGenres.size ? [...activeGenres][0] : 'all';
+    try { localStorage.setItem(GENRE_KEY, genre); } catch (e) { /* ignore */ }
+    history.length = 0;
+    hpos = -1;
     rebuildOrderFromGenres();
     syncGenreButtons();
     syncFoot();
-    if (!on) setOn(true);
+    if (!play) return;
+    if (!on) { track = null; setOn(true); }
     else playNext();
+  }
+
+  /** Pick a genre chip: one genre at a time, so Next / Previous / autoplay stay inside it. "All" (or tapping the lit chip again) mixes everything. */
+  function toggleGenre(g) {
+    ensureUi();
+    applyGenre(g && activeGenres.has(g) ? 'all' : g, true);
   }
 
   /* API: select one genre (or all) — used by older callers */
   function setGenre(g) {
     ensureUi();
-    activeGenres.clear();
-    if (g && g !== 'all' && GENRES.some(([k]) => k === g)) activeGenres.add(g);
-    genre = activeGenres.size ? [...activeGenres][0] : 'all';
-    history.length = hpos + 1;
-    rebuildOrderFromGenres();
-    syncGenreButtons();
-    syncFoot();
-    if (!on) setOn(true);
-    else playNext();
+    applyGenre(g, true);
   }
 
   function subscribe(fn) {
@@ -2624,6 +2619,7 @@ export function createTourMusic() {
     get on() { return on; },
     get title() { return track ? track.title : ''; },
     get genre() { return genre; },
+    get trackGenre() { return track ? track.g : ''; },
     get genres() { return GENRES.map(([k, n]) => ({ id: k, name: n })); },
     get trackCount() { return ALL.length; },
     get driverMode() { return driverMode; },

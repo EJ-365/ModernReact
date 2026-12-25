@@ -72,7 +72,7 @@ export function createCelebrations({ scene, camera, u = 1 }) {
   let nextP = 0, launchT = 0, twT = 0, ev = null, alpha = 0;
   const tmpC = new THREE.Color();
 
-  let formationMesh,pattern='',started=0,currentMode='',salvo=0,showAge=0;
+  let patAt=0,formationMesh,pattern='',started=0,currentMode='',salvo=0,showAge=0;
   const showDir=new THREE.Vector3();
   function updateFormation(){
     const now=performance.now();
@@ -84,7 +84,7 @@ export function createCelebrations({ scene, camera, u = 1 }) {
     const caption=newYearText(houstonNow(),cfg.mode==='newyear'?showAge:null);
     if(pattern!==caption){
       if(pattern&&pattern.length<=2&&caption.length===4){for(let i=0;i<5;i++)launch(1.4)}
-      pattern=caption;
+      pattern=caption;patAt=now;
       const data=formation(ev.id,caption),p=[],c=[];
       for(const [x,y,z,h] of data){p.push(x,y,z);tmpC.setHex(h);c.push(tmpC.r,tmpC.g,tmpC.b)}
       const geom=new THREE.BufferGeometry();
@@ -100,7 +100,8 @@ export function createCelebrations({ scene, camera, u = 1 }) {
     showDir.normalize();
     formationMesh.position.copy(showDir).multiplyScalar(1600*u);
     formationMesh.position.y=535*u;
-    formationMesh.scale.setScalar((ev.id==='christmas'?510:430)*u);
+    /* each new number lands with a short pulse, like a clock tick */
+    formationMesh.scale.setScalar((ev.id==='christmas'?510:430)*u*(1+.09*Math.exp(-(now-patAt)/140)));
     formationMesh.rotation.y=Math.atan2(-showDir.x,-showDir.z)+(ev.id==='christmas'?showAge*.18:0);
     formationMesh.material.opacity=alpha*(.8+.12*Math.sin(showAge*1.9));
   }

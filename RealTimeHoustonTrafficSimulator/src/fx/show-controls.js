@@ -90,7 +90,7 @@ export function attachShows(root,cfg,change){
    }else if(pick==='fireworks'){
      drawFireworkPreview(x,t);
    }else{
-     for(const [a,b,c,color] of points){x.fillStyle=color;x.fillRect(289+a*168,118-b*168,3,3)}
+     for(const [a,b,c,color] of points){x.fillStyle=color;x.fillRect(289+a*150,112-b*150,3,3)}
      for(let j=0;j<4;j++){
        const age=(t+j*.84)%3.36,rad=(1-Math.exp(-age*2.6))*55;
        x.globalAlpha=Math.max(0,1-age/2.5);x.fillStyle=colors[j%3];
