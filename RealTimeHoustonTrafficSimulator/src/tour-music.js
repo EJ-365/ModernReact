@@ -1510,6 +1510,7 @@ function loadPos() {
       x: Number.isFinite(+j.x) ? +j.x : null,
       y: Number.isFinite(+j.y) ? +j.y : null,
       min: !!j.min,
+      w: Number.isFinite(+j.w) ? +j.w : null,
       autoNext: j.autoNext !== false,
       /* driver-mode free place (drag/resize away from the dash media bay) */
       dashFree: !!j.dashFree,
@@ -1679,6 +1680,8 @@ export function createTourMusic() {
   function applyPos() {
     if (!wrap || driverMode) return;
     injectSearchBar();
+    if (pos.w) wrap.style.setProperty('--ytw', Math.round(Math.max(260, Math.min(pos.w, innerWidth - 16))) + 'px');
+    else wrap.style.removeProperty('--ytw');
     if (pos.x == null || pos.y == null) {
       wrap.classList.remove('placed');
       wrap.style.left = ''; wrap.style.top = ''; wrap.style.right = ''; wrap.style.bottom = '';
@@ -1807,7 +1810,7 @@ export function createTourMusic() {
     }
     const css = document.createElement('style');
     css.id = 'htsYtSearchCss';
-    css.textContent = '#tourYt{position:fixed;left:14px;bottom:14px;z-index:41;display:none;flex-direction:column;gap:6px;width:min(340px,70vw);background:rgba(14,12,10,.92);border:1px solid rgba(232,168,56,.3);border-radius:12px;padding:8px;box-shadow:0 10px 28px rgba(0,0,0,.45);font:11px/1.3 Overpass,system-ui,sans-serif;color:#f3ebe0;touch-action:none}'
+    css.textContent = '#tourYt{position:fixed;left:14px;bottom:14px;z-index:41;display:none;flex-direction:column;gap:6px;width:var(--ytw,min(340px,70vw));background:rgba(14,12,10,.92);border:1px solid rgba(232,168,56,.3);border-radius:12px;padding:8px;box-shadow:0 10px 28px rgba(0,0,0,.45);font:11px/1.3 Overpass,system-ui,sans-serif;color:#f3ebe0;touch-action:none}'
       + '#tourYt.on{display:flex}#tourYt.placed{left:0;bottom:auto;right:auto}'
       /* Driver: fixed overlay docked in the passenger media bay (#dMediaSlot). Never reparent — moving the YT iframe restarts audio. */
       + '#tourYt.dashEmbed{position:fixed!important;z-index:42!important;display:flex!important;max-width:none!important;'
@@ -1821,7 +1824,7 @@ export function createTourMusic() {
       + '#tourYt .ytResize{display:none;position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;z-index:3;'
       + 'background:linear-gradient(135deg,transparent 55%,rgba(232,168,56,.55) 55%,rgba(232,168,56,.55) 70%,transparent 70%),'
       + 'linear-gradient(135deg,transparent 70%,rgba(232,168,56,.85) 70%);border-radius:0 0 8px 0}'
-      + '#tourYt [data-yt-dock]{display:none}'
+      + '#tourYt [data-yt-dock]{display:none}#tourYt:not(.dashEmbed):not(.min) .ytResize{display:block;touch-action:none}'
       + '#tourYt .hd{display:flex;align-items:center;gap:6px;cursor:grab;user-select:none;padding:2px 0 4px;border-bottom:1px solid rgba(255,236,210,.08);margin-bottom:2px}'
       + '#tourYt .hd:active{cursor:grabbing}#tourYt .hd .drag{color:#8a7e70;font-size:11px}'
       + '#tourYt .hd .acts{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}'
@@ -1876,7 +1879,7 @@ export function createTourMusic() {
       + '</div>'
       + '<div class="row gen" style="display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px" title="Tap a genre — Next, Previous and autoplay stay in it. All mixes everything">' + GENRES.map(([k, n]) => '<button type="button" data-yt-genre="' + k + '" aria-pressed="' + (k === 'all' ? 'true' : 'false') + '" style="font-size:11px;padding:3px 7px;border-radius:10px;border:1px solid #34404c;background:' + (k === 'all' ? '#1f6f43' : '#1b232c') + ';color:#dbe6f0">' + n + '</button>').join('') + '</div>'
       + '<div class="foot" id="tourYtFoot">All · ' + ALL.length + ' songs</div>'
-      + '<div class="ytResize" data-yt-resize="1" title="Drag to resize"></div>';
+      + '<div class="ytResize" data-yt-resize="1" title="Drag to resize · double-click to reset"></div>';
     document.body.appendChild(wrap);
     mount = wrap.querySelector('#tourYtMount');
     label = wrap.querySelector('#tourYtTitle');
@@ -2141,6 +2144,14 @@ export function createTourMusic() {
         e.preventDefault();
         return;
       }
+      /* normal player: corner handle sets the width; the 16:9 video and the buttons follow it */
+      if (rz) {
+        if (!wrap.classList.contains('placed')) { pos.x = r.left; pos.y = r.top; applyPos(); }
+        resize = { x0: e.clientX, w0: r.width, id: e.pointerId, free: true };
+        try { wrap.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        e.preventDefault();
+        return;
+      }
       const handle = e.target.closest('[data-yt-drag]');
       if (!handle) return;
       if (!driverMode && !wrap.classList.contains('placed')) {
@@ -2152,6 +2163,14 @@ export function createTourMusic() {
       e.preventDefault();
     });
     wrap.addEventListener('pointermove', (e) => {
+      if (resize && resize.free && e.pointerId === resize.id) {
+        const w = Math.round(Math.max(260, Math.min(760, innerWidth - 16, resize.w0 + e.clientX - resize.x0)));
+        pos.w = w;
+        wrap.style.setProperty('--ytw', w + 'px');
+        const c = clampPos(pos.x, pos.y);
+        pos.x = c.x; pos.y = c.y; wrap.style.left = c.x + 'px'; wrap.style.top = c.y + 'px';
+        return;
+      }
       if (resize && e.pointerId === resize.id) {
         const vw = window.innerWidth, vh = window.innerHeight;
         const w = Math.max(180, Math.min(vw - 16, resize.w0 + (e.clientX - resize.x0)));
@@ -2196,6 +2215,10 @@ export function createTourMusic() {
     };
     wrap.addEventListener('pointerup', end);
     wrap.addEventListener('pointercancel', end);
+    wrap.querySelector('[data-yt-resize]')?.addEventListener('dblclick', () => {
+      if (driverMode) return;
+      pos.w = null; savePos(pos); applyPos();
+    });
   }
 
   function syncTitles() {
