@@ -1437,6 +1437,8 @@ const TRACKS = [
   { g: 'electronic', id: 'DTMo_wEwMnw', title: 'Shots (Broiler Remix)', a: 'Imagine Dragons ft. Broiler' },
   { g: 'electronic', id: 'foE1mO2yM04', title: 'I Took a Pill in Ibiza (Seeb Remix)', a: 'Mike Posner' },
   { g: 'electronic', id: '0qHGEgFucQU', title: 'Rich Love', a: 'OneRepublic, Seeb' },
+  /* Ejay request Dec 26, 2026 */
+  { g: 'electronic', id: 'xkGly9_GoDc', title: 'Memories', a: 'The Midnight' },
 ];
 /* videos YouTube refused to embed on this device (error 100/101/150) are remembered and dropped from the list */
 const YT_BAD_KEY = 'hts-yt-bad';
