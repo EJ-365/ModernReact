@@ -203,12 +203,16 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
    * Call once per frame before rendering.
    * @param {number} fogFar — anything past this is invisible
    */
-  function update(fogFar) {
+  function update(fogFar,emergency=false) {
     const now = performance.now();
     if (now - lastScan >= scanEveryMs) { lastScan = now; scan(now); }
     if (!regs.size) return;
     const cp = camera.getWorldPosition(cameraPos);
-    const H = (typeof innerHeight !== "undefined" && innerHeight) || 800;
+    const screenHeight=(typeof innerHeight !== "undefined" && innerHeight) || 800;
+    // CPU fallback uses the effective render resolution and a larger minimum
+    // projected size for distant instances. Recompute on any preset change.
+    const H=emergency ? Math.max(80,screenHeight*.17) : screenHeight;
+    if(emergency)fogFar=Math.min(fogFar,Math.max(850,Math.abs(cp.y)*2.5));
     const pxK = H / (Math.tan((camera.fov || 55) * Math.PI / 360) * pixelThreshold); /* keep if projected size ≥ ~1.1 px */
     const moveTol = Math.max(6, Math.abs(cp.y) * 0.02);
     const camMoved = cp.distanceTo(lastCam) > moveTol || Math.abs(fogFar - lastFog) > lastFog * 0.08 || H !== lastH;

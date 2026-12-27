@@ -16,3 +16,16 @@ test('drone zoom eases, stays in range and bounds terrain probes',()=>{
  drone.reset();
  assert.ok(step()<8);
 });
+
+import {BoxGeometry,InstancedMesh,Matrix4,MeshBasicMaterial,Scene} from 'three';
+import {createInstanceCuller} from '../src/render/instance-cull.js';
+test('adaptive detail preserves nearby objects and restores distant ones',()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera(55,1,.15,50000);
+ const boxes=new InstancedMesh(new BoxGeometry(8,8,8),new MeshBasicMaterial(),160);
+ for(let i=0;i<160;i++)boxes.setMatrixAt(i,new Matrix4().makeTranslation(0,0,-10*(1+i)));
+ scene.add(boxes);
+ const culler=createInstanceCuller({scene,camera,scanEveryMs:0,settleMs:0,budgetMs:100});
+ culler.update(5000);culler.update(5000,true);
+ assert.ok(boxes.count>0&&boxes.count<160);
+ culler.update(5000,false);assert.equal(boxes.count,160);
+});
