@@ -3584,7 +3584,7 @@ function registerLandmarkHit(x,y,z,sx,sy,sz,info,poi){
     const s=Math.min(Math.max(d.r*0.9,160),380);
     registerLandmarkHit(d.x,20,d.z,s,40,s,
       {n:d.n,d:AREA_NAME+' suburb / district — hover for a fun fact'},
-      {n:d.n,x:d.x,z:d.z,addr:METRO_NAME+' · '+d.n});
+      {n:d.n,x:d.x,z:d.z,addr:METRO_NAME+' · '+d.n}).userData.areaHit=true;
   }
 })();
 /* --- downtown landmarks --- */
@@ -4170,7 +4170,7 @@ function addNavLights(g,span,tailZ,tipZ=0,tipY=0,landZ=null){
     const sp=new THREE.Sprite(m);sp.scale.set(sz,sz,1);sp.position.set(x,y,z);g.add(sp);out.push([m,kind]);};
   mk(0xff2a20,span,tipY,tipZ,'nav',3.2);mk(0x30ff60,-span,tipY,tipZ,'nav',3.2);mk(0xffffff,0,1,tailZ,'nav',2.4);
   mk(0xffffff,span,tipY,tipZ-0.5,'st',5.5);mk(0xffffff,-span,tipY,tipZ-0.5,'st',5.5);
-  mk(0xfff4dc,0,-1.5,landZ==null?span*0.8:landZ,'land',7);
+  mk(0xfff4dc,0,span<7?-.32:-1.5,landZ==null?span*0.8:landZ,'land',Math.min(7,span*.62));
   return out;
 }
 /* airliner families, scaled from the 737-800 base model by real length / span / fuselage diameter ratios */
@@ -4818,7 +4818,7 @@ function makeMilitary(kind,col,acc){
   g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
   return g;
 }
-function makeProp(col,acc){
+function makeProp(col,acc,tourDetail=false){
   /* Cessna 172-class: tapered fuselage, high wing, framed cabin windows, seats, fixed gear */
   const g=new THREE.Group();
   /* chosen colour paints the whole airframe; white cheat-line stripe for contrast */
@@ -4861,6 +4861,21 @@ function makeProp(col,acc){
   add(new THREE.BoxGeometry(3.4,0.1,1.0),body,0,0.25,-4.3);                          /* stabiliser */
   add(new THREE.BoxGeometry(0.1,1.5,1.1),trim,0,0.95,-4.35,-0.25);                   /* fin */
   const prop=add(new THREE.CircleGeometry(0.95,16),new THREE.MeshBasicMaterial({color:0x8a8e94,transparent:true,opacity:0.25,side:THREE.DoubleSide}),0,-0.05,4.75);
+  if(tourDetail){
+    // Hinged ailerons, wheel hubs, cowling intakes and a rotating two-blade prop.
+    for(const side of [-1,1]){
+      add(new THREE.BoxGeometry(2.68,.035,.025),frame,side*3.95,1.082,.85);
+      add(new THREE.BoxGeometry(.021,.035,.32),frame,side*2.61,1.082,.705);
+      add(new THREE.CylinderGeometry(.14,.14,.2,12),trim,side*1.35,-1.25,1,0,0,Math.PI/2);
+      add(new THREE.BoxGeometry(.22,.12,.05),dark,side*.235,-.04,4.505);
+      const blade=new THREE.Mesh(new THREE.BoxGeometry(.094,.78,.034),frame);
+      blade.position.set(0,side*.51,.025);prop.add(blade);
+      const tip=new THREE.Mesh(new THREE.BoxGeometry(.094,.09,.035),trim);
+      tip.position.set(0,side*.895,.026);prop.add(tip);
+    }
+    add(new THREE.CylinderGeometry(.04,.052,.78,8),frame,0,-.82,3.6);
+    add(new THREE.CylinderGeometry(.012,.028,.46,6),frame,0,.94,-.28,-.27);
+  }
   g.userData={strobe:{opacity:0},beacon:{opacity:0},acClass:'prop',nav:addNavLights(g,5.6,-4.6,1.3,1.08,2.7),prop,gearDrop:1.53};
   return g;
 }
@@ -7113,7 +7128,7 @@ if(HTS_PACK&&HTS_PACK.pois&&HTS_PACK.pois.length){
   }
 }
 const poiSprites=[];
-for(const p of POIS){
+if(HTS_CITY_ID!=='houston')for(const p of POIS){
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:poiBadge(p.k),transparent:true,depthWrite:false,opacity:0}));
   sp.center.set(0.5,0);sp.scale.set(26,34.1,1);sp.position.set(p.x,1.5,p.z);
   sp.userData.poi=p;scene.add(sp);poiSprites.push(sp);
@@ -7219,7 +7234,7 @@ if(aquariumRides){
    - Citywide Houston ~3.3k people / sq mi — auto-oriented, sparse sidewalks
    - Outdoor street life peaks at lunch & evening venues; nights are thin
    Visible characters ≈ outdoor foot traffic, not total population. */
-window.updateCrowds=(function(){
+window.updateCrowds=HTS_CITY_ID==='houston'?null:(function(){
   /* dens = relative outdoor foot-traffic weight (1 = quiet park path) */
   const dtAus=HTS_IS_AUS?geoToWorld(30.2672,-97.7431):null;
   const PED_HUBS=HTS_IS_AUS?[
@@ -9694,9 +9709,14 @@ function tryPickVehicle(e){
   }
   const site=window.HTS_LANDMARKS?.pick(_ray.ray);
   if(site){openPoiCard({n:site.info.n,addr:site.info.d||'Houston landmark',x:site.x,z:site.z},e.clientX,e.clientY);return;}
+  let districtPick;
   /* landmark towers -> history card */
   if(window.PICK_TOWERS){
-    const tHits=_ray.intersectObjects(PICK_TOWERS,false);
+    const tHits=_ray.intersectObjects(PICK_TOWERS,false).filter(h=>h.object.visible);
+    if(tHits[0]?.object.userData.areaHit){
+      districtPick=tHits[0].object.userData.poi;
+      while(tHits[0]?.object.userData.areaHit)tHits.shift();
+    }
     if(tHits.length&&tHits[0].object.userData.info&&tHits[0].object.visible){
       const tw=tHits[0].object;
       if(tw.userData.userHome){
@@ -9716,9 +9736,9 @@ function tryPickVehicle(e){
   }
   if(window.HTS_OSM_CITY&&(gDetail.visible||HTS_IS_HOU)){
     const ph=HTS_OSM_CITY.pick(_ray.ray);
-    if(ph&&(ph.b.info||ph.b.name)){
+    if(ph){
       const b=ph.b;
-      openPoiCard({n:b.info?b.info.n:b.name,x:b.cx,z:b.cz,addr:(b.info&&b.info.d?b.info.d+' · ':'')+Math.round(b.hM)+' m tall'},e.clientX,e.clientY);
+      openPoiCard({n:b.info?.n||b.name||'Building',x:b.cx,z:b.cz,addr:(b.info&&b.info.d?b.info.d+' · ':'')+Math.round(b.hM)+' m tall'},e.clientX,e.clientY);
       return;
     }
   }
@@ -9728,6 +9748,7 @@ function tryPickVehicle(e){
     openPoiCard(poiHits[0].object.userData.poi,e.clientX,e.clientY);
     return;
   }
+  if(districtPick){openPoiCard(districtPick,e.clientX,e.clientY);return;}
   /* Empty map click — dismiss sticky place card */
   closePoiCard();
   if(!bodies.visible)return;
@@ -10952,9 +10973,11 @@ const tipEl=document.getElementById('tip');
 let hovT=0,tipSticky=false,_hovX=0,_hovY=0,_waHoverAt=0;
 let _tipX=0,_tipY=0,_tipGoalX=0,_tipGoalY=0,_tipVis=false;
 const HOV_MS=_isWin?72:48;
+let tipWidth=0,tipHeight=0;
 function tipFollow(x,y){
-  _tipGoalX=Math.min(innerWidth-340,x+16);
-  _tipGoalY=y+14;
+  const w=tipWidth||Math.min(320,innerWidth-20),h=tipHeight||96;
+  _tipGoalX=Math.max(8,Math.min(innerWidth-w-8,x+w+20>innerWidth?x-w-14:x+14));
+  _tipGoalY=Math.max(8,Math.min(innerHeight-h-8,y+h+20>innerHeight?y-h-12:y+14));
   if(!_tipVis){_tipX=_tipGoalX;_tipY=_tipGoalY;}
 }
 function tipTick(){
@@ -10966,7 +10989,8 @@ function tipTick(){
 }
 tipEl.addEventListener('mouseenter',()=>{tipSticky=true;});
 tipEl.addEventListener('mouseleave',()=>{tipSticky=false;tipEl.style.display='none';_tipVis=false;});
-canvas.addEventListener('pointerleave',()=>{
+canvas.addEventListener('pointerleave',e=>{
+  if(e.relatedTarget&&tipEl.contains(e.relatedTarget))return;
   if(!tipSticky){tipEl.style.display='none';_tipVis=false;window._hoverPlanePos=null;}
 });
 let hoverTimer;
@@ -11037,8 +11061,13 @@ function inspectAt(e,settled){
       placeHint={n:site.info.n,road:null,kind:'landmark',at:now};
     }
   }
+  let districtHover;
   if(!html&&!fastHover&&window.PICK_TOWERS){
-    const th=_ray.intersectObjects(PICK_TOWERS,false);
+    const th=_ray.intersectObjects(PICK_TOWERS,false).filter(h=>h.object.visible);
+    if(th[0]?.object.userData.areaHit){
+      districtHover=th[0].object.userData.info;
+      while(th[0]?.object.userData.areaHit)th.shift();
+    }
     if(th.length&&th[0].object.userData.info){
       const inf=th[0].object.userData.info;
       const hit=th[0].object;
@@ -11050,7 +11079,7 @@ function inspectAt(e,settled){
     }
   }
   /* OSM building pick is expensive — only when zoomed in and pointer is calm */
-  if(!html&&!fastHover&&window.HTS_OSM_CITY&&(gDetail.visible||HTS_IS_HOU)&&cam.radius<Math.max(4200,2800*WS)){
+  if(!html&&settled&&window.HTS_OSM_CITY&&(gDetail.visible||HTS_IS_HOU)&&cam.radius<Math.max(4200,2800*WS)){
     const ph=HTS_OSM_CITY.pick(_ray.ray);
     if(ph){
       const b=ph.b,inf=b.info,nm=inf?inf.n:(b.name||'Building');
@@ -11076,6 +11105,7 @@ function inspectAt(e,settled){
       placeHint={n:p.n,road:road?('near '+road):null,kind:'poi',at:now};
     }
   }
+  if(!html&&settled&&districtHover)html='<div class="tn">'+escHtml(districtHover.n)+'</div><div class="ts">'+escHtml(districtHover.d)+'</div>';
   /* Ground hover: update whereami even when no tip card (pan/look around) */
   if(!placeHint){
     const gHits=_ray.intersectObject(ground,false);
@@ -11091,10 +11121,12 @@ function inspectAt(e,settled){
     if(now-_waHoverAt>90){_waHoverAt=now;updateWhereAmI();}
   }
   if(html){
-    if(tipEl.innerHTML!==html)tipEl.innerHTML=html;
+    const resized=!_tipVis||tipEl.innerHTML!==html;
+    if(resized)tipEl.innerHTML=html;
     tipEl.style.display='block';
-    _tipVis=true;
+    if(resized){tipWidth=tipEl.offsetWidth;tipHeight=tipEl.offsetHeight;_tipVis=false;}
     tipFollow(e.clientX,e.clientY);
+    _tipVis=true;
     tipTick();
   }else{
     tipEl.style.display='none';
@@ -13949,23 +13981,25 @@ function envUpdate(dt,h){
   skyUni.glowI.value=clamp(keyNum(SUN_INT,h),0,1.2)*.48*(1-cl)*(1-rainF)+.29*twilight(el,cl,rainF);
   const lunarTime=Date.now()+(liveMode?0:(window.simOffsetSec||0)*1000);
   const data=moonDisc.userData;
-  if(!data.position||Math.abs(lunarTime-data.time)>10000){
+  if(!data.position||Math.abs(lunarTime-data.time)>5000||Math.abs(data.x-cam.target.x)+Math.abs(data.z-cam.target.z)>5000){
+    data.x=cam.target.x;data.z=cam.target.z;
+    const observer=worldToGeo(data.x,data.z);
     data.time=lunarTime;
-    data.position=moonAt(lunarTime);
+    data.position=moonAt(lunarTime,observer.lat,observer.lng);
     if(Math.abs(data.phase-data.position.phase)>.0008)data.draw(data.position.phase);
   }
   const moon=data.position;
-  moonDisc.visible=moon.y>0;
-  moonDisc.position.set(moon.x*15000,moon.y*15000,moon.z*15000).add(camera.position).sub(skyRoot.position);
+  moonDisc.visible=moon.y>0&&moon.fraction>.002;
+  moonDisc.material.rotation=moon.rotation;
   const ms=moon.size*15000/.62;
   moonDisc.scale.set(ms,ms,1);
-  moonDisc.material.opacity=clamp(moon.y*55,0,1)*(1-wxBlend.cloud*.94)*lerp(.36,1,nightF);
+  moonDisc.material.opacity=clamp(moon.y*130,0,1)*(1-cl*.98)*lerp(.38,1,nightF);
   /* Google-Maps night: soft moonlight + warm CBD bounce so towers keep volume */
   nightAmb.intensity=nightF*(WS!==1?0.22:0.2)*(1-wxBlend.rain*0.3);
   cityFill.intensity=nightF*(WS!==1?0.09:0.22)+(1-nightF)*(.12+.16*cl);
   stars.material.opacity=nightF*(1-wxBlend.cloud)*0.85;
   /* keep the star dome centred on the camera — zoomed far out it used to show as a giant dotted dome over the map */
-  skyRoot.worldToLocal(stars.position.copy(camera.position));
+
   /* Skyscrapers: slate glass + warm window glow (not black blocks / not neon grid) */
   for(const m of towerMats){
     if(!m.userData._dayCol)m.userData._dayCol=m.color.clone();
@@ -14067,7 +14101,8 @@ function envUpdate(dt,h){
 
     }
   }
-  skyUni.haze.value.lerp(_cityGlow,nightF*0.13*(1-wxBlend.cloud*0.35));
+  skyUni.haze.value.lerp(_cityGlow,nightF*.055*(1-wxBlend.cloud*.35));
+  skyUni.haze.value.lerp(skyUni.bot.value,nightF*.48);
   scene.fog.color.copy(skyUni.haze.value);
   for(const road of roads)if(road.signMats)road.signMats.emissiveIntensity=nightF*0.55;
   const lowSun2=twilight(el,cl,rainF);
@@ -15154,7 +15189,7 @@ function frame(now){
      for(const sp of poiSprites)sp.material.opacity=o;}
     pinPanel.tick();
     if(userWorld&&userPin.visible)userPin.scale.setScalar(window.HTS_TOUR?.active?0.55:clamp(cam.radius*.038,.65,36));
-    updateCrowds(dt,cam.radius,simH);
+    window.updateCrowds?.(dt,cam.radius,simH);
     updateRail(dt);
     metroLayer?.update(simH,window.simDayOffset,nightF,camera.position,liveMode);
     for(let i=0;i<patrolBadges.length;i++){
@@ -15222,6 +15257,12 @@ function frame(now){
   /* on a tour (and every intercity trip) the sky follows the camera, else it's left behind as a pale band on the horizon */
   if(typeof skyRoot!=='undefined')skyRoot.position.set(_tourOn?camera.position.x:cam.target.x,0,_tourOn?camera.position.z:cam.target.z);
 
+  // Place celestial objects after the tour and sky parent have moved.
+  if(moonDisc.visible&&moonDisc.userData.position){
+    const m=moonDisc.userData.position;
+    moonDisc.position.set(m.x,m.y,m.z).multiplyScalar(15000).add(camera.position).sub(skyRoot.position);
+  }
+  stars.position.copy(camera.position).sub(skyRoot.position);
   /* map-mode: gentle crossfade — keep 3D city tiny + clouds, avoid white flash */
   const airborne=!!(_tourOn&&HTS_TOUR.state?.kind==='plane');
   // Keep the opaque street map out of satellite and aircraft views.
@@ -15456,7 +15497,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
       }).catch(()=>{});
       window.HTS_TOUR=createTour({scene,camera,cam,camGoal,geoToWorld,$,
         getTraffic:()=>window.HTS_TRAFFIC2,getRoads:()=>window.HTS_ROADS2,
-        airports:()=>AIRPORTS.map((a)=>({code:a.code,x:a.x,z:a.z})),makePlane:makeProp,makeJet:(c,a,t,tl)=>tourJet(c,a,t,tl),makeHeli:makeTourHeli,makeMil:makeMilitary,
+        airports:()=>AIRPORTS.map((a)=>({code:a.code,x:a.x,z:a.z})),makePlane:(col,acc)=>makeProp(col,acc,true),makeJet:(c,a,t,tl)=>tourJet(c,a,t,tl),makeHeli:makeTourHeli,makeMil:makeMilitary,
         stopFollow:()=>stopFollow(),isFollowing:()=>!!(followPlane||follow),getUserGeo:()=>userGeo,nearRoad:(x,z,r)=>nearRoadFast(x,z,r)});
       window.HTS_ROUTE=createRoutePlanner({local:localSearch(geoToWorld),scene,cam,camGoal,geoToWorld,$,
         getTraffic:()=>window.HTS_TRAFFIC2,getRoads:()=>window.HTS_ROADS2,getUserGeo:()=>userGeo,nearRoad:(x,z,r)=>nearRoadFast(x,z,r),

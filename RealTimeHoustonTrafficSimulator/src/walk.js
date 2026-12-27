@@ -1,3 +1,4 @@
+import {bikeLight} from './bike-light.js';
 import {rideDisplay} from './ride-display.js';
 import {bicycle} from './cycle.js';
 import {guideLine} from './foot-guide.js';
@@ -59,7 +60,8 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
   hud.innerHTML=`<header title="Drag to move · Double-click to reset"><i aria-hidden="true"></i><b>${cycling?'BICYCLE':'ON FOOT'}</b><span></span><button data-k="reset" title="Reset menu position" aria-label="Reset menu position">↺</button><button data-k="hide" title="Toggle walking menu (H)">Hide</button><button data-k="exit" aria-label="End ${cycling?'ride':'walk'}" >End</button></header>
     <strong>Finding a sidewalk…</strong><p></p><section class="journey" hidden><progress max="1" value="0"></progress><div class="metrics"><label>Trip<b></b></label><label>Left<b></b></label><label>Time left<b></b></label><label>ETA · CT<b></b></label></div><output id="walkGps"></output></section>
     <div class="angles" role="group" aria-label="Walking camera"><button data-k="0">First person</button><button data-k="1">Follow</button><button data-k="2">Front</button><button data-k="3">Free look</button><button data-k="4" title="Drone follow (5)">Drone</button></div>
-    <div class="flight" hidden><label for="walkFlight">Drone follow</label><select id="walkFlight"><option value="cinema">Cinematic</option><option value="trail">Steady</option><option value="orbit">Orbit</option></select><button data-k="in" aria-label="Zoom in">+</button><button data-k="out" aria-label="Zoom out">−</button></div>
+    ${cycling?'<label>Bike lights <select id="bikeLights"><option value="auto">Auto · dusk</option><option value="on">On</option><option value="off">Off</option></select></label>':''}
+    <div class="flight" hidden><label for="walkFlight">Drone follow</label><select id="walkFlight"><option value="cinema">Cinematic</option><option value="trail">Steady</option><option value="orbit">Orbit</option><option value="overhead">Overhead</option></select><button data-k="in" aria-label="Zoom in">+</button><button data-k="out" aria-label="Zoom out">−</button></div>
     <div><button data-k="left" title="Next left (A)">↰ Left</button><button data-k="go"></button><button data-k="reverse" title="Turn around (S)">↶</button><button data-k="right" title="Next right (D)">Right ↱</button></div>
     <details><summary>${cycling?'Rider':'Walker'} &amp; pace</summary>
     <div class="cast"><label>${cycling?'Rider':'Walker'}<select name="person">${people.map(([name,f],i)=>'<option value="'+i+'">'+name+' · '+(f?'Woman':'Man')+'</option>').join('')}</select></label>
@@ -115,7 +117,11 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
   }
   const started=performance.now();
   let route=null,leg=0,arrived=false,shortfall=0;
-  const bars=cycling?rideDisplay():null;
+  const bars=cycling?rideDisplay():null,lights=cycling?bikeLight(scene):null,lighting=q('#bikeLights');
+  if(lighting){
+    try{const mode=localStorage.htsBikeLights;if(['on','off','auto'].includes(mode))lighting.value=mode}catch{}
+    lighting.onchange=()=>{try{localStorage.htsBikeLights=lighting.value}catch{}lighting.blur()};
+  }
   let stride=0,effort=0,path,retry=0,turn=0,auto=mode==='tour',view=0,yaw=0,refresh=0;
   const target=new T.Vector3();
   const canvas=document.getElementById('scene'),events=new AbortController();
@@ -230,6 +236,7 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
     dt=document.hidden?0:Math.min(.25,Math.max(0,dt||.05));refresh-=dt;
     const p=S.p,traffic=getTraffic(),roads=traffic?.carriageways||[];
     cam.target.copy(p);camGoal.target.copy(p);cam.radius=camGoal.radius=6;
+    if(planning||failure||!path){lights?.update(null);bars?.update(false)}
     if(planning||failure){
       S.obj.visible=false;
       if(failure){q('strong').textContent=failure;q('p').textContent='End this trip and try another destination.'}
@@ -259,7 +266,8 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
         if(ahead>-.5&&ahead<gap+1&&lateral<3+(car.v||0)*1.8&&dx*car._fx+dz*car._fz<2)wait=true;
       }
     }
-    S.v=auto&&!wait?pace():0;
+    const desired=auto&&!wait?pace():0;
+    S.v=cycling&&desired?S.v+Math.max(-3*dt,Math.min(1.65*dt,desired-S.v)):desired;
     S.phase=arrived?(shortfall>35?'Route end':'Arrived'):wait?'Waiting for traffic':auto?(cycling?'Cycling':'Walking'):'Paused';
     const step=Math.min(gap,S.v*dt);
     if(gap>0)p.lerp(target,step/gap);
@@ -284,7 +292,8 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
     stride=(stride+step/(1.24*model.height))%1;
     const t=stride*2*Math.PI;
     effort+=(Math.min(1,S.v)-effort)*(1-Math.exp(-dt*14));
-    bars?.update(view===0&&Math.abs(offset)<.95,S.v,t,offset);
+    lights?.update(p,yaw,lighting?.value,window._nightF||0);
+    bars?.update(view===0&&Math.abs(offset)<.95,dt>0?step/dt:0,t,offset);
     if(pedal)pedal(S.odo,window._nightF||0);else model.animate(t,effort,elapsed,window._nightF??window._htsNightF??0);
     if(!fingers.size&&auto&&view!==3){offset=Math.atan2(Math.sin(offset),Math.cos(offset))*Math.exp(-dt*1.65);tilt*=Math.exp(-dt*1.65);}
     if(view===4){
@@ -327,5 +336,5 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
       q('p').textContent=elapsed<12?source:turn?'Next available '+(turn===1?'left':'right'):nearest?nearest+' · '+Math.round(range)+' m away':'Exploring Houston';
     }
   }
-  return {key,update,dispose(){bars?.remove();worker?.terminate();events.abort();hud.remove();camera.near=near;camera.updateProjectionMatrix();S.keys={};S.view='chase';}};
+  return {key,update,dispose(){lights?.dispose();bars?.remove();worker?.terminate();events.abort();hud.remove();camera.near=near;camera.updateProjectionMatrix();S.keys={};S.view='chase';}};
 }

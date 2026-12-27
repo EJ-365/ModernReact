@@ -50,18 +50,19 @@ export function createPoiIcons({ dom, getCamera, getView, onPick, maxV = 48, y =
     const { x: cx, z: cz, r } = getView();
     const W = dom.clientWidth, H = dom.clientHeight, boxes = [];
     shown = [];
-    if (on && r > 35) for (const p of P) {
+    if (on && r > 140 && cam.position.y>24) for (const p of P) {
       if((p.c==="food"||p.c==="transit")&&r>3200)continue;
       if (r > 11000 && !(p.w >= 2 || (p.w && /^(theme|zoo|aquarium|sight|monument)$/.test(p.c)))) continue; /* zoomed out: headline attractions only */
       if (r > 70000) break;
       if (Math.hypot(p.x - cx, p.z - cz) > Math.max(2500, r * 1.9)) continue;
       v.set(p.x, y, p.z).project(cam);
       if (v.z < -1 || v.z > 1 || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.02) continue;
-      const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H, lab = r < 16000 || boxes.length < 14;
+      const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H, lab = boxes.length < (W<700?3:7);
       const w = 26 + (lab ? p.n.length * 6.3 : 0), b = [sx - 13, sy - 13, sx - 13 + w, sy + 13];
+      if (sy<75 || sy>H-60 || sx<18 || sx+w>W-8)continue;
       if (boxes.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
       boxes.push(b); shown.push([p, lab]);
-      if (shown.length >= maxV) break;
+      if (shown.length >= Math.min(maxV,W<700?5:12)) break;
     }
     shown.forEach(([p, lab], i) => {
       const e = pool(i), [ic, col, cl] = POI_CAT[p.c] || POI_CAT.sight;

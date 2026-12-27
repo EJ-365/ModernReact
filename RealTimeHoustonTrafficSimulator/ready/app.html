@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="11.14.5">
+<meta name="application-version" content="11.14.6">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Houston Traffic Simulator · 3D Live · Ejay Gabriel</title>
 <meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard scenarios. Created by Ejay Gabriel.">
@@ -545,7 +545,7 @@
   #gtNo{background:#161b21;border:1px solid #2c333c;color:#8a939c}
 
   /* ---------- hover tooltip ---------- */
-  #tip{position:fixed;z-index:20;display:none;pointer-events:auto;background:#0b0f14f2;
+  #tip{max-height:calc(100dvh - 18px);overflow:auto;box-sizing:border-box;position:fixed;z-index:20;display:none;pointer-events:auto;background:#0b0f14f2;
     transition:opacity .12s ease;will-change:left,top;
     border:1px solid #333b45;border-radius:10px;padding:9px 12px;max-width:min(92vw,320px);
     box-shadow:0 10px 30px rgba(0,0,0,.55)}
@@ -1128,8 +1128,7 @@ html.hts-peek #airCompact{display:none!important}
 #controlScroll input[type=search]::placeholder{color:#c6b9a8}
 #controlScroll :focus-visible{outline:2px solid #f5bd74;outline-offset:2px}
 body.m-tab-go #controlScroll>#studyGroup{display:block}
-</style>  <script type="module" crossorigin src="/assets/app-CpTlsAb0.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
+</style>  <script type="module" crossorigin src="/assets/app-DNtQxVFx.js"></script>
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1143,7 +1142,7 @@ body.m-tab-go #controlScroll>#studyGroup{display:block}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.14.5</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.14.6</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>

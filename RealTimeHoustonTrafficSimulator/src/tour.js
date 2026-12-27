@@ -1014,7 +1014,8 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
         + '<text x="250" y="294" fill="#7a8a9a" font-size="10" text-anchor="middle">ECO · ' + t.badge + '</text></g>'
         + '</g>' + '<g transform="translate(-207.2,17.4) scale(.72)">'
         + '<rect x="652" y="174" width="208" height="134" rx="18" fill="' + t.face + '" stroke="' + t.ring + '" stroke-width="3"/>'
-        + '<path id="dSpdArc" d="' + arcP(760, 250, 58, 0, 1) + '" fill="none" stroke="#1a222c" stroke-width="7" stroke-linecap="round"/>'
+        + '<path d="' + arcP(760, 250, 58, 0, 1) + '" fill="none" stroke="#1a222c" stroke-width="7"/>'
+        + '<path id="dSpdArc" pathLength="160" stroke-dasharray="0 160"  d="' + arcP(760, 250, 58, 0, 1) + '" fill="none" stroke="#1a222c" stroke-width="7" stroke-linecap="round"/>'
         + '<text x="760" y="206" fill="' + t.acc + '" font-size="11" font-weight="700" text-anchor="middle" letter-spacing="2">DRIVE</text>'
         + '<text id="dSpd" x="760" y="266" fill="#fff" font-size="50" font-weight="800" text-anchor="middle" font-family="Overpass Mono,monospace">0</text>'
         + '<text x="760" y="292" fill="#8a96a3" font-size="11" text-anchor="middle">MPH</text>' + '</g>';
@@ -1371,13 +1372,21 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       const mph = Math.abs(S.v) / MPH;
       const nd = (id, val) => { const n = q(id); if (!n) return; const c = n._c || (n._c = n.getAttribute('data-c').split(',').map(Number)); const an = (135 + Math.min(1, Math.max(0, val / c[3])) * 270) * Math.PI / 180; n.setAttribute('x2', (c[0] + Math.cos(an) * c[2]).toFixed(1)); n.setAttribute('y2', (c[1] + Math.sin(an) * c[2]).toFixed(1)); };
       nd('dNeedle', mph);
-      const ds = q('dSpd'); if (ds) ds.textContent = Math.round(mph);
+      const ds=q('dSpd'),arc=q('dSpdArc'),reading=String(Math.round(mph));
+      const over=S.limit>0&&mph>S.limit+1;
+      if(ds && ds.textContent!==reading)ds.textContent=reading;
+      if(ds)ds.style.fill=over?'#ffb673':'';
+      if(arc&&arc.dataset.reading!==reading+over){
+        arc.dataset.reading=reading+over;
+        arc.setAttribute('stroke-dasharray',Math.min(160,Math.round(mph))+' 160');
+        arc.setAttribute('stroke',over?'#ffb673':'#70dfca');
+      }
       const gear = mph < 1 ? 1 : Math.min(6, 1 + Math.floor(mph / 16)), rpm = mph < 1 ? 0.75 : Math.min(7.5, 1.2 + (mph - (gear - 1) * 16) / 16 * 3.2 + gear * 0.1);
       nd('dRpm', rpm);
       const rb = q('dRpmBar'); if (rb) { rb.setAttribute('width', (Math.min(8, rpm) / 8 * 160).toFixed(1)); rb.setAttribute('fill', rpm > 6.5 ? '#e03a2f' : (CAR_THEMES[S.carStyle] || CAR_THEMES.sedan).rp); }
       const rt = q('dRpmTxt'); if (rt) rt.textContent = rpm.toFixed(1);
-      const dg = q('dGear'); if (dg) dg.textContent = S.v < -0.2 ? 'R' : mph < 0.5 ? 'P' : 'D' + gear;
-      const dt = q('dTrip'); if (dt) dt.textContent = (S.odo / 1609.344).toFixed(1) + ' mi';
+      const dg = q('dGear'); if (dg) dg.textContent = S.v < -0.2 ? 'R' : mph < 0.5 ? (S.phase==='arrived'?'P':'D') : 'D' + gear;
+      const dt = q('dTrip'); if (dt) {const trip=(S.odo/1609.344).toFixed(S.odo<1609?2:1)+' mi';if(dt.textContent!==trip)dt.textContent=trip;}
       const dl = q('dLim'); if (dl) dl.textContent = S.limit ? S.limit : '—';
       const remMi = S.remain != null ? S.remain / 1609.344 : null;
       const dRem = q('dRem'); if (dRem) dRem.textContent = remMi != null && S.phase !== 'arrived' ? remMi.toFixed(1) + ' mi' : '— mi';
@@ -3171,7 +3180,7 @@ function icRealLeft(x, z, t) {
       S.obj.position.copy(S.p); S.obj.position.y += groundClear(); S.obj.rotation.set(-S.pitch, S.hd, S.roll, 'YXZ');
       animGear(gearWanted(), dt);
       const prop = S.obj.userData && S.obj.userData.prop;
-      if (prop) { if (S.planeStyle === 'heli') prop.rotation.x += dt * 40; else prop.rotation.z += S.v * dt * 2.4; }
+      if (prop) { if (S.planeStyle === 'heli') prop.rotation.x += dt * 40; else prop.rotation.z += dt*(S.planeStyle==='prop'?Math.min(42,10+Math.abs(S.v)*.7):S.v*2.4); }
       const rotor = S.obj.userData && S.obj.userData.rotor;
       if (rotor) rotor.rotation.y += dt * 32;
       const rotor2 = S.obj.userData && S.obj.userData.rotor2;

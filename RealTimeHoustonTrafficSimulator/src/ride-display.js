@@ -16,15 +16,15 @@ export function rideDisplay(){
  '<path d="M85 98 L101 46 Q105 22 128 26 L172 30 Q188 31 189 48 L196 73 Q194 86 176 77 L154 111Z" fill="url(#glove)" stroke="#111821" stroke-width="3"/>'+
  '<path d="M119 34 L114 55 M139 34 L134 56 M158 36 L155 56 M177 39 L175 53" stroke="#10151b" stroke-width="4"/>'+
  '<path d="M98 86 L152 100" stroke="#dc9d53" stroke-width="5"/><path d="M241 52 L239 81" stroke="#10171d" stroke-width="9"/></g>').join('')+
- '<rect x="385" y="86" width="30" height="100" fill="#14181e"/><rect x="363" y="56" width="74" height="88" rx="14" fill="#10141a" stroke="#434c55" stroke-width="4"/><g text-anchor="middle" fill="#b9f6e8" font-family="system-ui"><text x="400" y="105" font-weight="bold" font-size="34">0</text><text x="400" y="125" font-size="12" letter-spacing="2">MPH</text></g></svg>';
+ '<rect x="385" y="86" width="30" height="100" fill="#14181e"/><rect x="363" y="56" width="74" height="88" rx="14" fill="#10141a" stroke="#434c55" stroke-width="4"/><g text-anchor="middle" fill="#b9f6e8" font-family="system-ui"><rect x="377" y="66" width="46" height="4" rx="2" fill="#344750"/><rect id="rideMeter" x="377" y="66" width="0" height="4" rx="2" fill="#6ef0c3"/><text x="400" y="105" font-weight="bold" font-size="25">0</text><text x="400" y="125" font-size="12" letter-spacing="2">MPH</text></g></svg>';
  document.body.append(el);
- const speed=el.querySelector('text'),still=matchMedia('(prefers-reduced-motion: reduce)');
+ const meter=el.querySelector('#rideMeter'),speed=el.querySelector('text'),still=matchMedia('(prefers-reduced-motion: reduce)');
  let prev;
  return {remove:()=>el.remove(),update(show,v,t,look){
   if(el.hidden===show)el.hidden=!show;
   if(!show)return;
-  const mph=Math.round(Math.abs(v)*2.23694);
-  if(mph!==prev){speed.textContent=mph;prev=mph}
+  const mph=Math.round(Math.abs(v)*22.3694)/10;
+  if(mph!==prev){speed.textContent=mph.toFixed(1);meter.setAttribute("width",Math.min(46,mph*1.84));prev=mph}
   const sway=still.matches?0:Math.min(1,mph/10);
   el.style.transform='translateX('+(-50-look*44)+'%) translateY('+(sway*Math.cos(2*t)*1.7)+'px) rotate('+(sway*Math.sin(t)*.85)+'deg)';
   el.style.filter='brightness('+(1-(window._nightF||0)*.37-(window._rideRain||0)*.12).toFixed(2)+')';

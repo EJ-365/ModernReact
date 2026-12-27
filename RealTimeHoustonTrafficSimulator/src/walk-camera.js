@@ -16,7 +16,7 @@ export function walkDrone(blocked){
      const turn=heading+Math.PI+swing-angle;
      angle+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-.58,.58)*(1-Math.exp(-dt*2.35));
      scale*=Math.pow(Math.min(target,(camera.far||300000)/18)/scale,1-Math.exp(-dt*5));
-     const x=Math.sin(angle),z=Math.cos(angle),distance=(6+6*wide)*scale;
+     const x=Math.sin(angle),z=Math.cos(angle),distance=(mode==="overhead"?.45:6+6*wide)*scale;
      probe-=dt;
      if(probe<=0){
        probe=.14;clear=Infinity;
@@ -24,11 +24,11 @@ export function walkDrone(blocked){
          if(scale<4&&blocked(p.x+x*i,p.z+z*i)){clear=Math.max(.8,i-1);break}
        }
      }
-     const ease=1-Math.exp(-dt*1.35);
+     const ease=1-Math.exp(-dt*2.6);
      reach+= (Math.min(clear,distance)-reach)*(clear<reach?1-Math.exp(-dt*12):ease);
-     height+=((3.25+4.3*wide)*scale-height)*ease;
+     height+=(Math.max(1.2,(mode==="overhead"?14:3.25+4.3*wide)*scale)-height)*ease;
      camera.position.set(p.x+x*reach,p.y+height,p.z+z*reach);
-     const lead=Math.min(.85,reach*.09);
+     const lead=mode==="overhead"?0:Math.min(2.25,reach*.14);
      camera.lookAt(p.x+Math.sin(heading)*lead,p.y+1,p.z+Math.cos(heading)*lead);
    }
  };

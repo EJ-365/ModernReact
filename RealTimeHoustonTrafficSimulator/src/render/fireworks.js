@@ -55,10 +55,15 @@ export function createFireworks({ scene, camera, geoToWorld, getTarget = null, s
     return i;
   }
   /* ---- sound: one shared noise buffer, filtered per boom ---- */
-  let ac = null, noise = null, checkAt=0, used=0;
+  let master=null,ac = null, noise = null, checkAt=0, used=0;
   function audio() {
     if (window.HTS_FW_SOUND === false) return null;
     if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+    if(!master){
+      master=ac.createDynamicsCompressor();
+      master.threshold.value=-12;master.knee.value=8;master.ratio.value=8;
+      master.attack.value=.003;master.release.value=.28;master.connect(ac.destination);
+    }
     if (!noise) { noise = ac.createBuffer(1, ac.sampleRate * 1.5, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     return ac.state === 'running' ? ac : null;
   }
@@ -66,11 +71,18 @@ export function createFireworks({ scene, camera, geoToWorld, getTarget = null, s
     const a = audio(); if (!a) return;
     const dist = camera.position.distanceTo(_v.set(x, y, z)) / k;
     if (dist > 9000) return;
-    const t0 = a.currentTime + Math.min(4, dist / 343), vol = Math.min(0.55, 260 / (dist + 180)) * (big ? 1 : 0.7);
+    const t0 = a.currentTime + Math.min(4, dist / 343), vol = Math.min(.82, 490 / (dist + 210)) * (big ? 1 : 0.7);
     const src = a.createBufferSource(); src.buffer = noise;
     const f = a.createBiquadFilter(); f.type = crackle ? 'highpass' : 'lowpass'; f.frequency.value = crackle ? 2600 : 260 + 2400 / (1 + dist / 300);
     const g = a.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + (crackle ? 0.9 : 1.4));
-    src.connect(f).connect(g).connect(a.destination); src.start(t0); src.stop(t0 + 1.5);
+    if(!crackle){
+      const bass=a.createOscillator(),env=a.createGain();
+      bass.frequency.setValueAtTime(big?112:148,t0);bass.frequency.exponentialRampToValueAtTime(big?39:54,t0+.24);
+      env.gain.setValueAtTime(.0001,t0);env.gain.linearRampToValueAtTime(vol*.55,t0+.014);
+      env.gain.exponentialRampToValueAtTime(.0001,t0+.82);
+      bass.connect(env).connect(master);bass.start(t0);bass.stop(t0+.86);
+    }
+    src.connect(f).connect(g).connect(master); src.start(t0); src.stop(t0 + 1.5);
   }
   const _v = new THREE.Vector3();
 
@@ -204,7 +216,7 @@ export function createFireworks({ scene, camera, geoToWorld, getTarget = null, s
   }
 
   function mute(off){
-    if(off&&ac){ac.close().catch(()=>{});ac=noise=null;}
+    if(off&&ac){ac.close().catch(()=>{});ac=noise=master=null;}
   }
   function stop(){
     mute(true);pts.visible=false;site=null;checkAt=0;
