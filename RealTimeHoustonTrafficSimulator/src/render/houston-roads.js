@@ -403,8 +403,16 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     return { map, get, piers: [] };
   }
 
-  function flush(set, group, tileNet) {
-    for (const b of set.map.values()) {
+  async function flush(set, group, tileNet) {
+    // Release staging arrays as each GPU buffer is built. Yield between
+    // groups so the entire freeway network does not occupy one browser task.
+    let deadline=performance.now()+8;
+    for (const [key,b] of set.map) {
+      set.map.delete(key);
+      if(performance.now()>deadline){
+        await new Promise(resolve=>setTimeout(resolve,0));
+        deadline=performance.now()+8;
+      }
       if (!b.i.length) continue;
       const mesh = new THREE.Mesh(b.geometry(), mats[b.mat]);
       mesh.receiveShadow = b.mat === 'surface' || b.mat === 'deck';
@@ -518,10 +526,10 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
       if (performance.now() - t0 > budget) {
         const w0 = performance.now(); await new Promise((res) => setTimeout(res, 0)); t0 = performance.now();
         /* slow device (long frames between slices): build more per slice so loading isn't stretched over minutes */
-        budget = Math.max(slice, Math.min(90, (t0 - w0) * 0.6));
+        budget = Math.max(slice, Math.min(eco?16:32, (t0 - w0) * 0.6));
       }
     }
-    flush(set, group, tileNet);
+    await flush(set, group, tileNet);
   }
 
   const majorGroup = new THREE.Group(); root.add(majorGroup);
@@ -542,6 +550,18 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
   /** Curbs are only needed nearby. Lane paint is part of the road material. */
   function lod(camX, camZ, camDist) {
 
+    // Keep all routing geometry. Only draw regional road chunks that can
+    // contribute at street height, expanding coverage as the camera climbs.
+    if(eco){
+      const reach=Math.max(5000*k,camDist*4);
+      for(const mesh of majorGroup.children){
+        if(mesh.userData.paint||mesh.isInstancedMesh)continue;
+        const bs=mesh.geometry.boundingSphere;
+        const dx=bs.center.x-camX,dz=bs.center.z-camZ;
+        const r=reach+bs.radius+(mesh.visible?250*k:0);
+        mesh.visible=dx*dx+dz*dz<r*r;
+      }
+    }
     const lim = (camDist < 2800 * k ? 1600 : 0) * k;
     for (const m of paint) {
       const bs = m.geometry.boundingSphere;

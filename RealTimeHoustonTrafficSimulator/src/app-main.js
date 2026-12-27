@@ -1104,12 +1104,10 @@ const canvas=document.getElementById('scene');
 /* Windows: skip MSAA + DPR 1.0 — biggest free FPS win on this city mesh. */
 const _isWin=/Windows/i.test(navigator.userAgent||'');
 /* after a GPU reset the next visits run in a lighter mode (no MSAA, 1x pixels) so the GPU isn't pushed over again */
-const ecoMode=new URLSearchParams(location.search).has('eco') || (navigator.deviceMemory||8)<=4 || (navigator.hardwareConcurrency||8)<=4;
-let softwareGPU=(()=>{try{
- const gl=canvas.htsContext, ext=gl?.getExtension('WEBGL_debug_renderer_info');
- return !!ext && /swiftshader|llvmpipe|software|basic render|lavapipe|virgl|softpipe/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
-}catch{return false}})();
-const _lowGpu=softwareGPU||ecoMode||(()=>{try{const t=+localStorage.getItem('hts-lowgpu')||0;return Date.now()-t<3*864e5;}catch(_e){return false;}})();
+const graphicsParams=new URLSearchParams(location.search);
+const windowsLite=_isWin&&graphicsParams.get('full')!=='1';
+const ecoMode=windowsLite||graphicsParams.has('eco') || (navigator.deviceMemory||8)<=4 || (navigator.hardwareConcurrency||8)<=4;
+const _lowGpu=ecoMode||(()=>{try{const t=+localStorage.getItem('hts-lowgpu')||0;return Date.now()-t<3*864e5;}catch(_e){return false;}})();
 function htsMakeRenderer(){
   /* reversed-Z depth (where the GPU supports it): the 1 m - 300 km view range no longer z-fights far-off land, roofs and lanes into blinking glitter */
   const base={canvas,stencil:false,depth:true,alpha:false,preserveDrawingBuffer:false};
@@ -1141,14 +1139,14 @@ const maxEdge=Math.min(renderer.capabilities.maxTextureSize,gpu.getParameter(gpu
 const clarityKey=_lowGpu?'quality.lite':'quality.standard';
 try{
   const saved=localStorage.getItem(clarityKey);
-  if(!HTS_PEEK&&['native','sharp','uhd','auto'].includes(saved))clarity.value=saved;
+  if(!HTS_PEEK&&!graphicsParams.has('eco')&&['native','sharp','uhd','auto'].includes(saved))clarity.value=saved;
 }catch{}
 function displaySize(){
   document.getElementById('pixelSize').textContent=canvas.width+' × '+canvas.height+' · '+(clarity.value==='auto'?'Adaptive':'Fixed resolution');
 }
 let recovering=false,restoredLite=false;
 function applyClarity(){
-  const ratio=HTS_PEEK?1:softwareGPU&&clarity.value==="auto"?.52:displayRatio(clarity.value,innerWidth,innerHeight,devicePixelRatio,maxEdge,_lowGpu||restoredLite);
+  const ratio=HTS_PEEK?1:displayRatio(clarity.value,innerWidth,innerHeight,devicePixelRatio,maxEdge,_lowGpu||restoredLite);
   window._drBase=ratio;window._drLow=window._drHi=0;
   renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
   canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';
@@ -1529,10 +1527,10 @@ window.HTS_FIREWORKS=HTS_FW;
 if(HTS_TERR){HTS_TERR.ready.then((i)=>i&&console.log('%cHouston terrain: '+i.source,'color:#9fd28a'));
   setInterval(()=>HTS_TERR.update(cam.target.x,cam.target.z,Math.max(cam.radius,camera.position.y*1.5,Math.hypot(cam.target.x,cam.target.z)>95000?20000:0)),HTS_PEEK?900:260);}
 /* Cinematic: soft shadows + env — skip in homepage peek (iframe FPS) */
-const htsCinematic=HTS_PEEK||softwareGPU?null:createCinematic({renderer,scene,camera,sun,ground,isAus:HTS_IS_AUS,lowGpu:_lowGpu});
+const htsCinematic=HTS_PEEK||(_lowGpu&&!graphicsParams.has('fx'))||graphicsParams.get('fx')==='off'?null:createCinematic({renderer,scene,camera,sun,ground,isAus:HTS_IS_AUS,lowGpu:_lowGpu});
 window.HTS_CINEMATIC=htsCinematic;
 /* instance culler: skip trees/houses/tanks/airport lights that are past the fog or under a pixel (biggest FPS win). ?cull=0 turns it off */
-const htsCull=/[?&]cull=0\b/.test(location.search)?null:createInstanceCuller({scene,camera,...(softwareGPU?{settleMs:350,scanEveryMs:500}: {})});
+const htsCull=/[?&]cull=0\b/.test(location.search)?null:createInstanceCuller({scene,camera});
 window.HTS_CULL=htsCull;
 
 /* ---------------- water & greenery (distinct nature palettes) ---------------- */
@@ -1628,20 +1626,6 @@ const matPlaza =new THREE.MeshLambertMaterial({color:HTS_IS_AUS?0x5a9848:0x3a683
 for(const m of [matForest,matPark,matLawn,matScrub,matPlaza])m.userData.baseColor=m.color.clone();
 for(const m of [matForest,matPark,matLawn,matScrub,matPlaza])photos?.patch(m);
 if(HTS_TERR){for(const m of [matForest,matPark,matLawn,matScrub,matPlaza])HTS_TERR.patch(m,'clip');for(const m of [matWater,matBayou,matLake])HTS_TERR.patch(m,'flat');}
-const rippleTime={value:0};
-function rippleMaterial(mat){
- if(softwareGPU||!mat||mat.isMeshLambertMaterial)return;
- const prior=mat.onBeforeCompile,cache=mat.customProgramCacheKey();
- mat.customProgramCacheKey=()=>cache+'-ripple1';
- mat.onBeforeCompile=function(s,r){
-   prior.call(this,s,r);
-   s.uniforms.rippleTime=rippleTime;
-   s.vertexShader='varying vec2 htsWave;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nhtsWave=position.xz;');
-   s.fragmentShader='varying vec2 htsWave;\nuniform float rippleTime;\n'+s.fragmentShader.replace('#include <normal_fragment_begin>',
-    '#include <normal_fragment_begin>\nnormal=normalize(normal+mat3(viewMatrix)*vec3(sin(dot(htsWave,vec2(.71,.36))+rippleTime),0.,cos(dot(htsWave,vec2(-.45,1.1))-rippleTime*.74))*.055*(1.-smoothstep(120.,750.,length(vViewPosition))));');
- };
-}
-for(const m of new Set([matWater,matBayou,matLake,matBay]))rippleMaterial(m);
 function blobShape(r,irr,n){
   const sh=new THREE.Shape();
   for(let i=0;i<=n;i++){const a=i/n*TAU;
@@ -15055,79 +15039,11 @@ function updateFlights(dt){
 let last=performance.now(),hudT=0;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)last=performance.now();});
 let firstPaint=false,nextStreetUpdate=0;
-// CPU rasterizers have no hardware vertex pipeline. Avoid drawing micro-detail
-// before static batches settle. Never change scene visibility, picking or source geometry.
-let uiUntil=0,tourInputUntil=0;
-function limitRasterWork(){
-  const draw=renderer.renderBufferDirect.bind(renderer),sphere=new THREE.Sphere();
-  renderer.renderBufferDirect=function(cam3,world,g,m,o,group){
-    if(cam3===camera && clarity.value==='auto' && o.frustumCulled && !o.isSkinnedMesh){
-      const bounds=o.isInstancedMesh?o.boundingSphere:g.boundingSphere;
-      if(bounds){
-        sphere.copy(bounds).applyMatrix4(o.matrixWorld);
-        const d=sphere.center.distanceTo(cam3.position);
-        if(d>sphere.radius+Math.max(950,Math.abs(cam3.position.y)*2.8)||sphere.radius*innerHeight<d*2.5)return;
-      }
-    }
-    return draw(cam3,world,g,m,o,group)
-  };
-}
-if(softwareGPU)limitRasterWork();
-let slowFrames=0;
-function adaptRenderer(ms){
-  if(softwareGPU||clarity.value!=='auto'||document.hidden)return;
-  slowFrames=ms>320?slowFrames+1:0;
-  if(slowFrames<3)return;
-  softwareGPU=true;
-  limitRasterWork();
-  renderer.shadowMap.enabled=false;
-  applyClarity();
-  console.info('[HTS] Sustained slow frames · adaptive city detail');
-  const notice=document.createElement('div');
-  notice.className='sublabel';
-  notice.textContent='Slow graphics detected. Auto can hold the scene while you use menus. Tap the map to resume.';
-  $('pixelSize')?.after(notice);
-}
-// Isolate the DOM while using a menu on devices where one frame takes
-// longer than a click. Resume immediately on map input or a tour launch.
-const interactionPane='#panel,#top,.mFab,#mapTools,[role="dialog"]';
-for(const event of ['pointerover','pointerdown','wheel','keydown','touchmove','focusin']){
- window.addEventListener(event,e=>{
-   if(e.target===canvas){uiUntil=tourInputUntil=0;return}
-   if(e.target?.closest?.('#tourHud,#walkHud')){
-     tourInputUntil=performance.now()+420;
-     return;
-   }
-   if(e.target?.closest?.(interactionPane)){
-     uiUntil=performance.now()+8500;
-   }
- },{capture:true,passive:true});
-}
-document.addEventListener('click',e=>{
- if(e.target?.closest?.('#tourGo,#tourFree,#routeDrive,#mMapFab,#locBtn'))uiUntil=0;
-},true);
-document.addEventListener('change',e=>{
- if(e.target?.matches?.('select,input[type=range],input[type=checkbox]'))uiUntil=0;
-},true);
-console.info('[HTS] render path',softwareGPU?'CPU rasterizer':_lowGpu?'light':'standard',clarity.value);
-let pendingFrame=null, frameEnd=0;
 function frame(now){
   requestAnimationFrame(frame);window._htsLastFrame=performance.now();if(recovering||document.hidden){last=now;return;} /* counts globe/city frames too: the watchdog reloaded every city visit */
   /* Peek / background tab: skip sim work — keeps homepage + laptop cool */
-  if(firstPaint && softwareGPU && clarity.value==='auto' && (window.HTS_TOUR?.active ? now<tourInputUntil : now<uiUntil)){
-    last=now;
-    return;
-  }
   if(renderer.getContext().isContextLost())return;
-  const gpu=renderer.getContext();
-  if(pendingFrame){
-    if(gpu.clientWaitSync(pendingFrame,0,0)===gpu.TIMEOUT_EXPIRED && performance.now()-frameEnd<10000)return;
-    gpu.deleteSync(pendingFrame);pendingFrame=null;
-  }
-  if(firstPaint && softwareGPU&&clarity.value==='auto'&&now-frameEnd<(_fpsAvg<6?440:18))return;
-  const frameInterval=(now-(window._lastLiteFrame||now))/1000;
-  if(_lowGpu&&now-(window._lastLiteFrame||0)<31)return;
-  if(firstPaint)adaptRenderer(frameInterval*1000);
+  if(_lowGpu&&!windowsLite&&now-(window._lastLiteFrame||0)<31)return;
   window._lastLiteFrame=now;
   if(window.HTS_WORLD_ACTIVE){try{integratedWorld.frame(now);}catch(e){console.warn('[world]',e);integratedWorld.close();}return;}
   if(window.HTS_IC&&HTS_IC.active()){ /* other cities on the flat map: far ground + embedded city scenes */
@@ -15192,13 +15108,13 @@ function frame(now){
   /* Day/night + sun/moon follow simH (same as early builds) so 5/30 min/s is a real time-lapse */
   /* far from Houston on the flat map (intercity trips): sun follows the local solar time under the camera */
   const _icOff=(window.HTS_IC&&HTS_IC.active())?((cam.target.x-60)/(59.9*UNITS_PER_MILE))/15:0;
-  const nightF=envUpdate(dt,((simH+_icOff)%24+24)%24);rippleTime.value=now*.001;window._rideRain=wxBlend.rain||0;window._nightF=nightF; window.HTS_STADIUMS?.setNight(nightF); photos?.update(nightF);window.HTS_LAND2?.blocks?.light(nightF);finishCity?.update(nightF,wxBlend.rain||0);
+  const nightF=envUpdate(dt,((simH+_icOff)%24+24)%24);window._rideRain=wxBlend.rain||0;window._nightF=nightF; window.HTS_STADIUMS?.setNight(nightF); photos?.update(nightF);window.HTS_LAND2?.blocks?.light(nightF);finishCity?.update(nightF,wxBlend.rain||0);
   try{if(!window.HTS_CELEB){window.HTS_CELEB=createCelebrations({scene,camera,u:UNITS_PER_MILE/1609.344});HTS_CELEB.bindUI();}HTS_CELEB.update(dt,nightF);}catch(e){if(!window._celebErr){window._celebErr=1;console.warn('[HTS] celebrations',e);}}
   {
     const tTarget=inOSM||window.HTS_TOUR?.active?0:clamp((cam.radius-4200*WS)/(3200*WS),0,1);
     mapT+=(tTarget-mapT)*0.07;
-    _fpsN++;_fpsDt+=Math.min(.5,frameInterval||dt);
-    if(_fpsN>=12){_fpsAvg=_fpsN/_fpsDt;_fpsN=0;_fpsDt=0;
+    _fpsN++;_fpsDt+=dt;
+    if(_fpsN>=36){_fpsAvg=36/_fpsDt;_fpsN=0;_fpsDt=0;
       /* dynamic resolution: render fewer pixels while frames are slow, restore when there is headroom */
       if(clarity.value==="auto"){
       const pr=renderer.getPixelRatio(),lo=Math.min(window._drBase,Math.max(_lowGpu ? .62 : .75,window._drBase*(_lowGpu ? .62 : .75)));
@@ -15344,7 +15260,7 @@ function frame(now){
   }
   /* Wheels/extras/pools cull early — big Windows win */
   const partsHideR=WS===1?3000:(_isWin?2200:3200);
-  const closeDetail=(clarity.value!=='auto'||_fpsAvg>32)&&cam.radius<800;
+  const closeDetail=clarity.value!=='auto'&&cam.radius<800;
   const showParts=vShow&&(closeDetail||!(_fpsAvg<(_isWin?48:38)||cam.radius>partsHideR));
   /* headlights/tails are one cheap instanced draw each — never drop them at night; daytime DRLs only when zoomed in */
   const showCarLights=vShow&&(nightF>0.18||cam.radius<(_isWin?2200:3200));
@@ -15417,25 +15333,17 @@ function frame(now){
   if(!window.HTS_WORLD_ACTIVE)updateRose(document.getElementById('rose')); /* after tours move the camera */
   if(HTS_FW){try{HTS_FW.update(dt,nightF);}catch(e){if(!window._fwErr){window._fwErr=1;console.warn('[HTS] fireworks',e);}}}
   /* Always paint the frame first — HUD/API errors must never blank the canvas */
-  if(htsCull){try{htsCull.update(scene.fog?scene.fog.far:42000*WS,softwareGPU&&clarity.value==='auto');}catch(e){if(!window._cullErr){window._cullErr=1;console.warn('[HTS] cull',e);}}}
-  if(!(softwareGPU&&clarity.value==='auto')&&window.HTS_CINEMATIC&&HTS_CINEMATIC.update){
+  if(htsCull){try{htsCull.update(scene.fog?scene.fog.far:42000*WS,graphicsParams.has('eco'));}catch(e){if(!window._cullErr){window._cullErr=1;console.warn('[HTS] cull',e);}}}
+  if(window.HTS_CINEMATIC&&HTS_CINEMATIC.update){
     try{
       HTS_CINEMATIC.update(camGoal||cam,nightF,_fpsAvg,wxBlend);
     }catch(e){}
   }
-  if(!(softwareGPU&&clarity.value==='auto')&&window.HTS_CINEMATIC&&HTS_CINEMATIC.render){
+  if(window.HTS_CINEMATIC&&HTS_CINEMATIC.render){
     try{HTS_CINEMATIC.render();}
     catch(e){renderer.render(scene,camera);}
   }else{
     renderer.render(scene,camera);
-  }
-  if(!firstPaint || (location.search.includes('perf=1')&&now-(window._htsPerfAt||0)>15000)){
-    window._htsPerfAt=now;
-    console.info('[HTS] draw calls, triangles, frame ms',renderer.info.render.calls,renderer.info.render.triangles,Math.round(frameInterval*1000));
-  }
-  if(gpu.fenceSync && (softwareGPU||_lowGpu||_fpsAvg<32||!firstPaint)){
-    pendingFrame=gpu.fenceSync(gpu.SYNC_GPU_COMMANDS_COMPLETE,0);
-    frameEnd=performance.now();
   }
   if(!firstPaint){
     firstPaint=true;
@@ -15507,7 +15415,7 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
       radius:HTS_PEEK||_lowGpu?5400:(_isWin?7800:9400),
       detailRadius:HTS_PEEK||_lowGpu?2800:(_isWin?4300:5100),
     });
-    window.HTS_LAND2=land;rippleMaterial(land.materials.water);
+    window.HTS_LAND2=land;
     let loadingBlocks=false;
     setInterval(()=>!loadingBlocks&&!document.hidden&&!window.HTS_WORLD_ACTIVE&&(loadingBlocks=true)&&land.blocks.update(cam.target.x,cam.target.z,Math.max(cam.radius,camera.position.y)).finally(()=>{loadingBlocks=false}).catch(e=>console.warn('Houston blocks',e)),HTS_PEEK?600:180);
      photos?.patch(land.materials.land);
@@ -15597,7 +15505,7 @@ const signs=createHoustonSigns({parent:scene});
   gRoads3D.visible=false;gRoads3D.userData.v2Hidden=true;
   hr.ready.then((st)=>{
     console.log('%cHouston roads v2: '+st.ways+' ways, '+Math.round(st.tris/1000)+'k tris ('+Math.round(performance.now()-t0)+' ms)','color:#7fd6a0');
-    setInterval(()=>hr.update(cam.target.x,cam.target.z,cam.radius),HTS_PEEK?1100:700);
+    setInterval(()=>hr.update(cam.target.x,cam.target.z,Math.max(cam.radius,camera.position.y)),HTS_PEEK?1100:700);
     if(WS!==1&&!/[?&]traffic1\b/.test(location.search)){
       if(!HTS_PEEK){
         const sl=createHoustonStreetlights({parent:scene,net:hr.net,baseY:0.25,kv:UNITS_PER_MILE/1609.344});window.HTS_SL=sl;
