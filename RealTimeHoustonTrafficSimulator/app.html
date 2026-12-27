@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="11.13.0">
+<meta name="application-version" content="11.14.0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Houston Traffic Simulator · 3D Live · Ejay Gabriel</title>
 <meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard scenarios. Created by Ejay Gabriel.">
@@ -1023,10 +1023,10 @@ body.hts-world #geoToast,body.hts-world #worldWrap{display:none!important}
  #sign #clockRow{margin-top:0}
  #panel #flights{max-height:52vh}
 }
-body.m-tab-go #controlScroll>.grp:not(:is(#tourLocGrp,#addrGrp,#tourRouteGrp,#tourRideGrp,#houFacts)),
+body.m-tab-go #controlScroll>.grp:not(:is(#tourLocGrp,#addrGrp,#tourRouteGrp,#tourRideGrp,#studyGroup,#houFacts)),
 body.m-tab-live #controlScroll>.grp:not(:is(#tourFlightGrp,#tourBoardGrp)),
-body.m-tab-more #controlScroll>:is(#tourLocGrp,#addrGrp,#tourRouteGrp,#tourRideGrp,#houFacts,#tourFlightGrp,#tourBoardGrp){display:none!important}
-body.m-tab-more #panel :is(#seasonGrp,#houDriveGrp),body.m-tab-go #panel :is(#tourRideGrp,#houFacts){display:block}
+body.m-tab-more #controlScroll>:is(#tourLocGrp,#addrGrp,#tourRouteGrp,#tourRideGrp,#studyGroup,#houFacts,#tourFlightGrp,#tourBoardGrp){display:none!important}
+body.m-tab-more #panel :is(#seasonGrp,#houDriveGrp),body.m-tab-go #panel :is(#tourRideGrp,#studyGroup,#houFacts){display:block}
 #flights .routeNote{font-size:12px;color:#b8cbdb;margin:6px 0 12px}#flights .fcard{background:linear-gradient(130deg,#192631,#10161e);border:1px solid #334350;border-radius:16px;padding:14px;content-visibility:auto;contain-intrinsic-size:auto 215px}
 #flights .fcard.selected{border-color:#edb464;box-shadow:none}
 #flights .fcard .city{color:#e1eaf0;font-size:13px;white-space:normal;line-height:1.35}
@@ -1116,7 +1116,16 @@ body.m-tab-celebrate #panel #celebGrp{display:block!important}
 @media(max-width:680px){body:not(.m-panel-open) #airCompact{display:block;top:calc(72px + env(safe-area-inset-top))}}
 html.hts-peek #airCompact{display:none!important}
 </style>
-</head>
+<style>
+.fold summary{font-size:14px;line-height:24px;color:#f4d4ab;cursor:pointer;font-weight:650;padding:6px 0}
+.fold[open]>summary{margin-bottom:8px}
+#controlScroll #tourVeh{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#controlScroll #tourVeh button{white-space:nowrap;min-height:38px}
+#controlScroll :is(input,select,audio){max-width:100%;min-width:0;box-sizing:border-box}
+#controlScroll{overscroll-behavior:contain;overflow-wrap:anywhere}
+#controlScroll .btnrow{flex-wrap:wrap}
+body.m-tab-go #controlScroll>#studyGroup{display:block}
+</style></head>
 <body>
 <canvas id="scene"></canvas>
 <div id="vignette"></div>
@@ -1129,7 +1138,7 @@ html.hts-peek #airCompact{display:none!important}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.13.0</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.14.0</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1240,8 +1249,7 @@ html.hts-peek #airCompact{display:none!important}
     <button type="button" data-tab="more" role="tab">Settings</button>
   </div>
 <div class="railScroll" id="controlScroll" tabindex="0" role="region" aria-label="Simulator controls">
-  <div class="grp" id="tourLocGrp">
-    <label>Fly to district</label>
+  <details class="grp fold" id="tourLocGrp" open><summary>Districts & landmarks</summary><p class="sublabel">Place pins can mark a center point. Check the entrance and your device’s accuracy before starting.</p>
     <input type="search" id="locSearch" placeholder="Search districts and places…" autocomplete="off" aria-label="Search districts" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(224,122,46,.28);background:#1a1410;color:#f3ebe0;font:inherit">
     <select id="locSelect">
       <option value="city" selected>Full metro view</option>
@@ -1372,31 +1380,16 @@ html.hts-peek #airCompact{display:none!important}
       </optgroup>
       <option value="freeway">Freeway level — I-10 @ 610</option>
     </select>
-  </div>
-  <div class="grp" id="addrGrp">
-    <div id="photoControls" style="margin-bottom:14px">
-      <label style="display:flex;align-items:center;gap:8px"><input id="photoToggle" type="checkbox" checked style="width:auto;accent-color:#efad46"> Aerial photography</label>
-      <label for="clarity" style="margin-top:13px">Render quality</label>
-      <select id="clarity" style="width:100%;padding:9px;background:#171512;color:#fff;border:1px solid #695136;border-radius:7px">
-        <option value="native">Native · steady</option>
-        <option value="sharp">High · sharper edges</option>
-        <option value="uhd">4K · high GPU load</option>
-        <option value="auto">Auto · prioritize speed</option>
-      </select>
-      <div id="pixelSize" class="sublabel" aria-live="polite"></div>
-      <div id="huntSlot"></div>
-      <div class="sublabel" id="photoStatus">Loading USGS imagery…</div>
-    </div>
-    <label>Drive to an address <span class="mini" style="opacity:.7">experimental</span></label>
+  </details>
+  <details class="grp fold" id="addrGrp"><summary>Address search</summary>
     <div class="sublabel">Type a real house or business address in the Houston area, pick it, and get directions you can drive.</div>
     <form id="addrForm" style="display:flex;gap:6px;margin-top:6px" autocomplete="off">
       <input id="addrQ" type="search" placeholder="e.g. 1600 Smith St, Houston" aria-label="Address to drive to" style="flex:1;min-width:0">
       <button type="submit" class="btn on" id="addrFind">Find</button>
     </form>
     <div id="addrList" role="listbox" aria-label="Address results" style="margin-top:6px;display:flex;flex-direction:column;gap:4px"></div>
-  </div>
-  <div class="grp" id="tourRouteGrp">
-    <label>Route planner</label>
+  </details>
+  <details class="grp fold" id="tourRouteGrp"><summary>Route planner</summary>
     <div class="sublabel">Compare drive times and choose a route. Estimates combine available traffic reports with simulated speeds.</div>
     <label class="mini" for="routeFrom" style="margin-top:4px;letter-spacing:.08em">From</label>
     <select id="routeFrom"><option value="me">My location (GPS)</option><option value="cam">Map centre</option></select>
@@ -1410,7 +1403,7 @@ html.hts-peek #airCompact{display:none!important}
       <button type="button" class="btn" id="routeDrive" disabled>Drive it</button>
     </div>
     <div class="sublabel" id="routeEta" style="margin-top:8px">Pick From / To, then Plan route.</div>
-  </div>
+  </details>
   <div class="grp" id="tourRideGrp">
     <label>Tour Houston</label>
     <div class="btnrow" id="tourVeh"><button type="button" class="btn on" data-veh="car">By car</button><button type="button" class="btn" data-veh="plane">By plane</button><button type="button" class="btn" data-veh="walk">On foot</button><button class="btn" type="button" data-veh="bike">Bicycle</button></div>
@@ -1456,8 +1449,10 @@ html.hts-peek #airCompact{display:none!important}
     <div class="btnrow" style="margin-top:6px"><button type="button" class="btn" id="crashGo">Start crash sim</button><button type="button" class="btn" id="crashWrong" aria-pressed="false" title="Fly it the way the crew in the real accident did">Response: textbook</button></div>
     <div class="sublabel" id="tourNote" style="margin-top:6px">Car: real OSM roads to your pick. Plane: choose your aircraft first — airliners (Boeing 737/747/777/787, Airbus A320/A350/A380), Cessna, C-130 and F-16 take off from an airport runway long enough for them; the helicopter lifts straight up from your location. Pick a genre in the tour Music panel (Pop, Hip-hop/R&amp;B, Rock, Electronic, Latin, Afrobeat, Gospel, Classics). Keys 1–5 camera · H hide panel · Esc exit.</div>
   </div>
-  <div class="grp" id="houFacts">
-    <label>Houston fun facts</label>
+  <div class="grp" id="studyGroup"><details class="fold"><summary>Lo-fi · Study</summary>
+<p class="sublabel">Bayou After Dark · Original instrumental</p>
+<audio controls preload="none" loop src="/study.mp3" style="width:100%;height:38px" aria-label="Bayou After Dark"></audio></details></div>
+<details class="grp fold" id="houFacts"><summary>Houston facts</summary>
     <div class="sublabel" style="line-height:1.5">
       &bull; <b>Area:</b> about 671 sq mi (1,740 km&sup2;) in total, roughly 640 sq mi of it land &mdash; you could fit New York, Boston, Washington DC, San Francisco, Seattle and Minneapolis inside it.<br>
       &bull; <b>Population:</b> 2,304,580 at the 2020 Census (4th-largest US city); metro area about 7.1 million (2020), over 7.5 million today.<br>
@@ -1468,9 +1463,22 @@ html.hts-peek #airCompact{display:none!important}
       &bull; <b>NASA Johnson Space Center</b> is home of Mission Control &mdash; &ldquo;Houston, Tranquility Base here&rdquo; (1969) made the city&rsquo;s name famous worldwide.<br>
       &bull; <b>Harris County</b> is the 3rd most populous county in the US, and more than 145 languages are spoken in the city.
     </div>
-  </div>
+  </details>
   <div class="grp" id="tourTimeGrp">
-    <label>Time of day</label>
+        <div id="photoControls" style="margin-bottom:14px">
+      <label style="display:flex;align-items:center;gap:8px"><input id="photoToggle" type="checkbox" checked style="width:auto;accent-color:#efad46"> Aerial photography</label>
+      <label for="clarity" style="margin-top:13px">Render quality</label>
+      <select id="clarity" style="width:100%;padding:9px;background:#171512;color:#fff;border:1px solid #695136;border-radius:7px">
+        <option value="native">Native · steady</option>
+        <option value="sharp">High · sharper edges</option>
+        <option value="uhd">4K · high GPU load</option>
+        <option value="auto" selected>Auto · prioritize speed</option>
+      </select>
+      <div id="pixelSize" class="sublabel" aria-live="polite"></div>
+      <div id="huntSlot"></div>
+      <div class="sublabel" id="photoStatus">Loading USGS imagery…</div>
+    </div>
+<label>Time of day</label>
     <div class="sublabel" style="margin-bottom:6px">Whole-city time-lapse (not flights) — jumps the sim clock + weather.</div>
     <div class="btnrow" id="lapsePresets" aria-label="Time-lapse presets" style="margin-bottom:8px">
       <button type="button" class="btn" data-lapse="monday" title="Sim clock → Mon-style 7:30 AM rush, 5 min/s">Rush 7:30 AM</button>

@@ -1,3 +1,4 @@
+import {rideDisplay} from './ride-display.js';
 import {bicycle} from './cycle.js';
 import {guideLine} from './foot-guide.js';
 import {walkDrone,dockWalkMenu} from './walk-camera.js';
@@ -114,6 +115,7 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
   }
   const started=performance.now();
   let route=null,leg=0,arrived=false,shortfall=0;
+  const bars=cycling?rideDisplay():null;
   let stride=0,effort=0,path,retry=0,turn=0,auto=mode==='tour',view=0,yaw=0,refresh=0;
   const target=new T.Vector3();
   const canvas=document.getElementById('scene'),events=new AbortController();
@@ -282,6 +284,7 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
     stride=(stride+step/(1.24*model.height))%1;
     const t=stride*2*Math.PI;
     effort+=(Math.min(1,S.v)-effort)*(1-Math.exp(-dt*14));
+    bars?.update(view===0&&Math.abs(offset)<.95,S.v,t,offset);
     if(pedal)pedal(S.odo,window._nightF||0);else model.animate(t,effort,elapsed,window._nightF??window._htsNightF??0);
     if(!fingers.size&&auto&&view!==3){offset=Math.atan2(Math.sin(offset),Math.cos(offset))*Math.exp(-dt*1.65);tilt*=Math.exp(-dt*1.65);}
     if(view===4){
@@ -324,5 +327,5 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
       q('p').textContent=elapsed<12?source:turn?'Next available '+(turn===1?'left':'right'):nearest?nearest+' · '+Math.round(range)+' m away':'Exploring Houston';
     }
   }
-  return {key,update,dispose(){worker?.terminate();events.abort();hud.remove();camera.near=near;camera.updateProjectionMatrix();S.keys={};S.view='chase';}};
+  return {key,update,dispose(){bars?.remove();worker?.terminate();events.abort();hud.remove();camera.near=near;camera.updateProjectionMatrix();S.keys={};S.view='chase';}};
 }

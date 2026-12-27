@@ -592,6 +592,20 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     carColor: prefs.carColor, carStyle: prefs.carStyle, wheelColor: prefs.wheelColor, planeColor: prefs.planeColor, planeAccent: prefs.planeAccent, planeTail: prefs.planeTail || 0, planeStyle: prefs.planeStyle, jetModel: prefs.jetModel, acClass: 'prop',
     soundOn: prefs.soundOn !== false, soundVol: Number.isFinite(prefs.soundVol) ? prefs.soundVol : 0.45,
     radioOn: prefs.radioOn !== false, musicOn: !!prefs.musicOn };
+  let zoomGoal=1,zoomNow=1,pinchSpan=0;
+  const droneOn=e=>S.mode&&(S.view==='drone'||S.view==='steady')&&e.target.id==='scene';
+  function changeRange(f){zoomGoal=Math.max(.38,Math.min(S.kind==='car'?2500:350,zoomGoal*f))}
+  window.addEventListener('wheel',e=>{
+    if(!droneOn(e))return;
+    e.preventDefault();e.stopImmediatePropagation();
+    changeRange(Math.exp(Math.max(-.65,Math.min(.65,e.deltaY*(e.deltaMode?16:1)*.002))));
+  },{capture:true,passive:false});
+  for(const type of ['touchstart','touchmove','touchend','touchcancel'])window.addEventListener(type,e=>{
+    if(!droneOn(e)||e.touches.length!==2){pinchSpan=0;return}
+    const [a,b]=e.touches,d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+    if(type==='touchmove'&&pinchSpan&&d){e.preventDefault();e.stopImmediatePropagation();changeRange(pinchSpan/d)}
+    pinchSpan=d;
+  },{capture:true,passive:false});
   let driver=false,driverId=1;
   try{const n=Number(localStorage.htsDriverId);if(Number.isInteger(n)&&people[n])driverId=n}catch{}
   const crewRole=()=>S.kind==='car'?'Driver':S.planeStyle==='jet'?'Captain':'Pilot';
@@ -1724,7 +1738,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   }
   function setView(v) {
     if ((v === 'drone'||v==='steady') && S.view === v) v = 'chase'; /* Drone follow toggles */
-    S.droneAge=0;S.droneScale=null;S.droneYaw=null;S.droneLift=0;
+    zoomGoal=zoomNow=1;S.droneAge=0;S.droneScale=null;S.droneYaw=null;S.droneLift=0;
     droneLabel(v==='drone'?'Drone follow':v==='steady'?'Steady follow':null);
     S.view = v; renderHud();
     window._followOff = { x: 0, z: 0 };
@@ -3265,6 +3279,7 @@ function icRealLeft(x, z, t) {
       const delta=hdv-S.droneYaw;
       S.droneYaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*(orbit?1.35:4)));
       droneFrame(S.droneAge,!orbit,car,S.droneScale,S.droneYaw,v3);
+      zoomNow*=Math.pow(zoomGoal/zoomNow,1-Math.exp(-5*dt));v3.multiplyScalar(zoomNow);
       if(car&&orbit){
         let lift=0;
         for(const t of [.35,.6,.85,1]){

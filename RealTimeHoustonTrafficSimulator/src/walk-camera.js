@@ -1,10 +1,10 @@
 import {MathUtils} from 'three';
 const {clamp}=MathUtils;
 export function walkDrone(blocked){
- let heading=null,angle=0,time=0,reach=2,height=2,probe=0,clear=0,scale=1;
+ let heading=null,angle=0,time=0,reach=2,height=2,probe=0,clear=0,target=1,scale=1;
  return {
-   reset(){heading=null;time=0;probe=0;scale=1},
-   zoom(f){scale=clamp(scale*f,.55,1.85);probe=0},
+   reset(){heading=null;time=0;probe=0;target=scale=1},
+   zoom(f){if(f>0)target=clamp(target*f,.23,4200)},
    frame(camera,p,yaw,dt,mode,walking){
      if(heading===null){heading=yaw;angle=yaw+Math.PI;reach=3.7;height=2.1}
      const delta=yaw-heading;
@@ -15,12 +15,13 @@ export function walkDrone(blocked){
      const wide=mode==='cinema'?.5-.5*Math.cos(time*.235):mode==='orbit'?.5:0;
      const turn=heading+Math.PI+swing-angle;
      angle+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-.58,.58)*(1-Math.exp(-dt*2.35));
+     scale*=Math.pow(target/scale,1-Math.exp(-dt*5));
      const x=Math.sin(angle),z=Math.cos(angle),distance=(6+6*wide)*scale;
      probe-=dt;
      if(probe<=0){
-       probe=.14;clear=22;
-       for(let i=1.25;i<Math.max(reach,distance)+1;i+=.85){
-         if(blocked(p.x+x*i,p.z+z*i)){clear=Math.max(.8,i-1);break}
+       probe=.14;clear=Infinity;
+       for(let i=1.25;i<Math.min(24,Math.max(reach,distance)+1);i+=.85){
+         if(scale<4&&blocked(p.x+x*i,p.z+z*i)){clear=Math.max(.8,i-1);break}
        }
      }
      const ease=1-Math.exp(-dt*1.35);

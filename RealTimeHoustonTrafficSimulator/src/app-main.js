@@ -1105,7 +1105,11 @@ const canvas=document.getElementById('scene');
 const _isWin=/Windows/i.test(navigator.userAgent||'');
 /* after a GPU reset the next visits run in a lighter mode (no MSAA, 1x pixels) so the GPU isn't pushed over again */
 const ecoMode=new URLSearchParams(location.search).has('eco') || (navigator.deviceMemory||8)<=4 || (navigator.hardwareConcurrency||8)<=4;
-const _lowGpu=ecoMode||(()=>{try{const t=+localStorage.getItem('hts-lowgpu')||0;return Date.now()-t<3*864e5;}catch(_e){return false;}})();
+const softwareGPU=(()=>{try{
+ const gl=canvas.htsContext, ext=gl?.getExtension('WEBGL_debug_renderer_info');
+ return !!ext && /swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
+}catch{return false}})();
+const _lowGpu=softwareGPU||ecoMode||(()=>{try{const t=+localStorage.getItem('hts-lowgpu')||0;return Date.now()-t<3*864e5;}catch(_e){return false;}})();
 function htsMakeRenderer(){
   /* reversed-Z depth (where the GPU supports it): the 1 m - 300 km view range no longer z-fights far-off land, roofs and lanes into blinking glitter */
   const base={canvas,stencil:false,depth:true,alpha:false,preserveDrawingBuffer:false};
@@ -1144,7 +1148,7 @@ function displaySize(){
 }
 let recovering=false,restoredLite=false;
 function applyClarity(){
-  const ratio=HTS_PEEK?1:displayRatio(clarity.value,innerWidth,innerHeight,devicePixelRatio,maxEdge,_lowGpu||restoredLite);
+  const ratio=HTS_PEEK?1:softwareGPU&&clarity.value==="auto"?.52:displayRatio(clarity.value,innerWidth,innerHeight,devicePixelRatio,maxEdge,_lowGpu||restoredLite);
   window._drBase=ratio;window._drLow=window._drHi=0;
   renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
   canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';
@@ -1525,7 +1529,7 @@ window.HTS_FIREWORKS=HTS_FW;
 if(HTS_TERR){HTS_TERR.ready.then((i)=>i&&console.log('%cHouston terrain: '+i.source,'color:#9fd28a'));
   setInterval(()=>HTS_TERR.update(cam.target.x,cam.target.z,Math.max(cam.radius,camera.position.y*1.5,Math.hypot(cam.target.x,cam.target.z)>95000?20000:0)),HTS_PEEK?900:260);}
 /* Cinematic: soft shadows + env — skip in homepage peek (iframe FPS) */
-const htsCinematic=HTS_PEEK?null:createCinematic({renderer,scene,camera,sun,ground,isAus:HTS_IS_AUS,lowGpu:_lowGpu});
+const htsCinematic=HTS_PEEK||softwareGPU?null:createCinematic({renderer,scene,camera,sun,ground,isAus:HTS_IS_AUS,lowGpu:_lowGpu});
 window.HTS_CINEMATIC=htsCinematic;
 /* instance culler: skip trees/houses/tanks/airport lights that are past the fog or under a pixel (biggest FPS win). ?cull=0 turns it off */
 const htsCull=/[?&]cull=0\b/.test(location.search)?null:createInstanceCuller({scene,camera});
@@ -1624,6 +1628,20 @@ const matPlaza =new THREE.MeshLambertMaterial({color:HTS_IS_AUS?0x5a9848:0x3a683
 for(const m of [matForest,matPark,matLawn,matScrub,matPlaza])m.userData.baseColor=m.color.clone();
 for(const m of [matForest,matPark,matLawn,matScrub,matPlaza])photos?.patch(m);
 if(HTS_TERR){for(const m of [matForest,matPark,matLawn,matScrub,matPlaza])HTS_TERR.patch(m,'clip');for(const m of [matWater,matBayou,matLake])HTS_TERR.patch(m,'flat');}
+const rippleTime={value:0};
+function rippleMaterial(mat){
+ if(softwareGPU||!mat||mat.isMeshLambertMaterial)return;
+ const prior=mat.onBeforeCompile,cache=mat.customProgramCacheKey();
+ mat.customProgramCacheKey=()=>cache+'-ripple1';
+ mat.onBeforeCompile=function(s,r){
+   prior.call(this,s,r);
+   s.uniforms.rippleTime=rippleTime;
+   s.vertexShader='varying vec2 htsWave;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nhtsWave=position.xz;');
+   s.fragmentShader='varying vec2 htsWave;\nuniform float rippleTime;\n'+s.fragmentShader.replace('#include <normal_fragment_begin>',
+    '#include <normal_fragment_begin>\nnormal=normalize(normal+mat3(viewMatrix)*vec3(sin(dot(htsWave,vec2(.71,.36))+rippleTime),0.,cos(dot(htsWave,vec2(-.45,1.1))-rippleTime*.74))*.055*(1.-smoothstep(120.,750.,length(vViewPosition))));');
+ };
+}
+for(const m of new Set([matWater,matBayou,matLake,matBay]))rippleMaterial(m);
 function blobShape(r,irr,n){
   const sh=new THREE.Shape();
   for(let i=0;i<=n;i++){const a=i/n*TAU;
@@ -9980,7 +9998,10 @@ function updateUserMarker(){
 function applyGeoPosition(pos,forceWx){
   if(!pos||!pos.coords)return false;
   const lat=pos.coords.latitude,lng=pos.coords.longitude;
-  const acc=Number(pos.coords.accuracy);
+  const acc=pos.coords.accuracy;
+  if(pos.timestamp>Date.now()+5000)return false;
+  if(userGeo?.acc!=null && Date.now()-userGeo.at<30000 &&
+    (!Number.isFinite(acc)||acc<=0||acc>Math.max(100,userGeo.acc*3)))return false;
   if(!Number.isFinite(lat)||!Number.isFinite(lng))return false;
   /* Ignore very coarse IP-ish fixes when we already have a tighter fix */
   if(userGeo&&Number.isFinite(userGeo.acc)&&Number.isFinite(acc)){
@@ -9991,9 +10012,9 @@ function applyGeoPosition(pos,forceWx){
     ||(userGeo&&miBetween(userGeo.lat,userGeo.lng,lat,lng)>0.04);
   const fixAt=Number(pos.timestamp)||Date.now();
   if(Math.abs(lat)>90||Math.abs(lng)>180||fixAt<(userGeo?.at||0)||Date.now()-fixAt>60000)return false;
-  userGeo={lat,lng,acc:Number.isFinite(acc)?acc:null,at:fixAt};
+  userGeo={lat,lng,acc:Number.isFinite(acc)&&acc>0?acc:null,at:fixAt};
   const loc=$('locBtn');
-  if(loc)loc.title=(geoApprox()?'Approximate location (network estimate, not GPS) · ':'My location · ')+(userGeo.acc!=null?'±'+Math.ceil(userGeo.acc)+' m':'accuracy unavailable')+' · '+new Date(fixAt).toLocaleTimeString();
+  if(loc)loc.title=(geoApprox()?'Approximate location · ':'My location · ')+(userGeo.acc!=null?'±'+Math.ceil(userGeo.acc)+' m':'accuracy unavailable')+' · '+new Date(fixAt).toLocaleTimeString();
   updateUserMarker();
   hideGeoToast();
   if(forceWx||improved||(!localWx&&!gpsRevision))fetchLocalWeather(lat,lng,!!forceWx||!localWx);
@@ -10001,7 +10022,7 @@ function applyGeoPosition(pos,forceWx){
 }
 /* a fix wider than ~100 m is a Wi-Fi / cell / IP estimate, not GPS: the UI must say so instead of showing it as exact */
 function geoApprox(){return !!userGeo&&(userGeo.acc==null||userGeo.acc>100);}
-function geoAccuracyNote(){return 'Approximate location, ±'+(userGeo.acc>=1000?(userGeo.acc/1000).toFixed(1)+' km':Math.ceil(userGeo.acc)+' m')+'. This device gave a network estimate, not GPS. Turn on precise location, or set your pin manually.';}
+function geoAccuracyNote(){if(userGeo.acc==null)return 'Accuracy unavailable. Check your pin before starting.';return 'Approximate location, ±'+(userGeo.acc>=1000?(userGeo.acc/1000).toFixed(1)+' km':Math.ceil(userGeo.acc)+' m')+'. Device estimates can vary indoors. Turn on precise location, or set your pin manually.';}
 function requestGeo(cb,fresh=false){
   /* a precise fix from the last 15 seconds answers instantly; the watch keeps refining it in the background */
   if(!fresh&&userGeo&&userGeo.acc!=null&&userGeo.acc<=80&&Date.now()-userGeo.at<15000){
@@ -14268,7 +14289,7 @@ function updateWhereAmI(){
   let roadTxt='—';
   if(kind==='you'){
     const acc=userGeo&&userGeo.acc!=null?Math.round(userGeo.acc):null;
-    roadTxt=acc!=null?('GPS ±'+acc+' m'):'your GPS';
+    roadTxt=acc!=null?('Device ±'+acc+' m'):'Accuracy unknown';
   }
   else if(kind==='airport')roadTxt='airport';
   else if(kind==='bay'||kind==='lake'||kind==='reservoir'||kind==='bayou'||kind==='river'||kind==='water')roadTxt=kind;
@@ -15034,10 +15055,18 @@ function updateFlights(dt){
 let last=performance.now(),hudT=0;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)last=performance.now();});
 let firstPaint=false,nextStreetUpdate=0;
+let pendingFrame=null, frameEnd=0;
 function frame(now){
   requestAnimationFrame(frame);window._htsLastFrame=performance.now();if(recovering||document.hidden){last=now;return;} /* counts globe/city frames too: the watchdog reloaded every city visit */
   /* Peek / background tab: skip sim work — keeps homepage + laptop cool */
   if(renderer.getContext().isContextLost())return;
+  const gpu=renderer.getContext();
+  if(pendingFrame){
+    if(gpu.clientWaitSync(pendingFrame,0,0)===gpu.TIMEOUT_EXPIRED && performance.now()-frameEnd<1500)return;
+    gpu.deleteSync(pendingFrame);pendingFrame=null;
+  }
+  if(softwareGPU&&now-frameEnd<90)return;
+  const frameInterval=(now-(window._lastLiteFrame||now))/1000;
   if(_lowGpu&&now-(window._lastLiteFrame||0)<31)return;
   window._lastLiteFrame=now;
   if(window.HTS_WORLD_ACTIVE){try{integratedWorld.frame(now);}catch(e){console.warn('[world]',e);integratedWorld.close();}return;}
@@ -15103,13 +15132,13 @@ function frame(now){
   /* Day/night + sun/moon follow simH (same as early builds) so 5/30 min/s is a real time-lapse */
   /* far from Houston on the flat map (intercity trips): sun follows the local solar time under the camera */
   const _icOff=(window.HTS_IC&&HTS_IC.active())?((cam.target.x-60)/(59.9*UNITS_PER_MILE))/15:0;
-  const nightF=envUpdate(dt,((simH+_icOff)%24+24)%24);window._nightF=nightF; window.HTS_STADIUMS?.setNight(nightF); photos?.update(nightF);window.HTS_LAND2?.blocks?.light(nightF);finishCity?.update(nightF,wxBlend.rain||0);
+  const nightF=envUpdate(dt,((simH+_icOff)%24+24)%24);rippleTime.value=now*.001;window._rideRain=wxBlend.rain||0;window._nightF=nightF; window.HTS_STADIUMS?.setNight(nightF); photos?.update(nightF);window.HTS_LAND2?.blocks?.light(nightF);finishCity?.update(nightF,wxBlend.rain||0);
   try{if(!window.HTS_CELEB){window.HTS_CELEB=createCelebrations({scene,camera,u:UNITS_PER_MILE/1609.344});HTS_CELEB.bindUI();}HTS_CELEB.update(dt,nightF);}catch(e){if(!window._celebErr){window._celebErr=1;console.warn('[HTS] celebrations',e);}}
   {
     const tTarget=inOSM||window.HTS_TOUR?.active?0:clamp((cam.radius-4200*WS)/(3200*WS),0,1);
     mapT+=(tTarget-mapT)*0.07;
-    _fpsN++;_fpsDt+=dt;
-    if(_fpsN>=36){_fpsAvg=36/_fpsDt;_fpsN=0;_fpsDt=0;
+    _fpsN++;_fpsDt+=Math.min(.5,frameInterval||dt);
+    if(_fpsN>=12){_fpsAvg=_fpsN/_fpsDt;_fpsN=0;_fpsDt=0;
       /* dynamic resolution: render fewer pixels while frames are slow, restore when there is headroom */
       if(clarity.value==="auto"){
       const pr=renderer.getPixelRatio(),lo=Math.min(window._drBase,Math.max(_lowGpu ? .62 : .75,window._drBase*(_lowGpu ? .62 : .75)));
@@ -15255,7 +15284,7 @@ function frame(now){
   }
   /* Wheels/extras/pools cull early — big Windows win */
   const partsHideR=WS===1?3000:(_isWin?2200:3200);
-  const closeDetail=clarity.value!=='auto'&&cam.radius<800;
+  const closeDetail=(clarity.value!=='auto'||_fpsAvg>32)&&cam.radius<800;
   const showParts=vShow&&(closeDetail||!(_fpsAvg<(_isWin?48:38)||cam.radius>partsHideR));
   /* headlights/tails are one cheap instanced draw each — never drop them at night; daytime DRLs only when zoomed in */
   const showCarLights=vShow&&(nightF>0.18||cam.radius<(_isWin?2200:3200));
@@ -15340,6 +15369,10 @@ function frame(now){
   }else{
     renderer.render(scene,camera);
   }
+  if(gpu.fenceSync && (softwareGPU||_lowGpu||_fpsAvg<32)){
+    pendingFrame=gpu.fenceSync(gpu.SYNC_GPU_COMMANDS_COMPLETE,0);
+    frameEnd=performance.now();
+  }
   if(!firstPaint){
     firstPaint=true;
     performance.mark('hts-first-render');
@@ -15410,8 +15443,9 @@ if(!HTS_PEEK&&typeof initOsmLod==='function')setTimeout(()=>initOsmLod(),_isWin?
       radius:HTS_PEEK||_lowGpu?5400:(_isWin?7800:9400),
       detailRadius:HTS_PEEK||_lowGpu?2800:(_isWin?4300:5100),
     });
-    window.HTS_LAND2=land;
-    setInterval(()=>!document.hidden&&!window.HTS_WORLD_ACTIVE&&land.blocks.update(cam.target.x,cam.target.z,Math.max(cam.radius,camera.position.y)).catch(e=>console.warn('Houston blocks',e)),HTS_PEEK?600:180);
+    window.HTS_LAND2=land;rippleMaterial(land.materials.water);
+    let loadingBlocks=false;
+    setInterval(()=>!loadingBlocks&&!document.hidden&&!window.HTS_WORLD_ACTIVE&&(loadingBlocks=true)&&land.blocks.update(cam.target.x,cam.target.z,Math.max(cam.radius,camera.position.y)).finally(()=>{loadingBlocks=false}).catch(e=>console.warn('Houston blocks',e)),HTS_PEEK?600:180);
      photos?.patch(land.materials.land);
     /* real-time Houston seasons (experimental): fall colour, bare winter branches, dormant lawns, live snow only */
     if(!/[?&]noseasons\b/.test(location.search))try{const se=createHoustonSeasons({crownMat:[land.materials.crown,land.materials.oak],landMat:land.materials.land,getWcode:()=>liveWx&&liveWx.wcode});
