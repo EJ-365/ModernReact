@@ -3279,7 +3279,7 @@ function icRealLeft(x, z, t) {
       const delta=hdv-S.droneYaw;
       S.droneYaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*(orbit?1.35:4)));
       droneFrame(S.droneAge,!orbit,car,S.droneScale,S.droneYaw,v3);
-      zoomNow*=Math.pow(zoomGoal/zoomNow,1-Math.exp(-5*dt));v3.multiplyScalar(zoomNow);
+      zoomNow*=Math.pow(zoomGoal/zoomNow,1-Math.exp(-5*dt));v3.multiplyScalar(zoomNow).clampLength(0,camera.far*.8);
       if(car&&orbit){
         let lift=0;
         for(const t of [.35,.6,.85,1]){

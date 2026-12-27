@@ -1105,9 +1105,9 @@ const canvas=document.getElementById('scene');
 const _isWin=/Windows/i.test(navigator.userAgent||'');
 /* after a GPU reset the next visits run in a lighter mode (no MSAA, 1x pixels) so the GPU isn't pushed over again */
 const ecoMode=new URLSearchParams(location.search).has('eco') || (navigator.deviceMemory||8)<=4 || (navigator.hardwareConcurrency||8)<=4;
-const softwareGPU=(()=>{try{
+let softwareGPU=(()=>{try{
  const gl=canvas.htsContext, ext=gl?.getExtension('WEBGL_debug_renderer_info');
- return !!ext && /swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
+ return !!ext && /swiftshader|llvmpipe|software|basic render|lavapipe|virgl|softpipe/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
 }catch{return false}})();
 const _lowGpu=softwareGPU||ecoMode||(()=>{try{const t=+localStorage.getItem('hts-lowgpu')||0;return Date.now()-t<3*864e5;}catch(_e){return false;}})();
 function htsMakeRenderer(){
@@ -15058,7 +15058,7 @@ let firstPaint=false,nextStreetUpdate=0;
 // CPU rasterizers have no hardware vertex pipeline. Avoid drawing micro-detail
 // before static batches settle. Never change scene visibility, picking or source geometry.
 let uiUntil=0;
-if(softwareGPU){
+function limitRasterWork(){
   const draw=renderer.renderBufferDirect.bind(renderer),sphere=new THREE.Sphere();
   renderer.renderBufferDirect=function(cam3,world,g,m,o,group){
     if(cam3===camera && clarity.value==='auto' && o.frustumCulled && !o.isSkinnedMesh){
@@ -15069,14 +15069,26 @@ if(softwareGPU){
         if(d>sphere.radius+Math.max(1900,Math.abs(cam3.position.y)*3.4)||sphere.radius*innerHeight<d*2.5)return;
       }
       const vertices=(group?.count??g.index?.count??g.attributes.position?.count??0);
-      if(o.isInstancedMesh && vertices*o.count>135000){
+      if(o.isInstancedMesh && vertices*o.count>45000){
         const count=o.count;
-        o.count=Math.max(1,Math.floor(135000/vertices));
+        o.count=Math.max(1,Math.floor(45000/vertices));
         try{return draw(cam3,world,g,m,o,group)}finally{o.count=count}
       }
     }
     return draw(cam3,world,g,m,o,group)
   };
+}
+if(softwareGPU)limitRasterWork();
+let slowFrames=0;
+function adaptRenderer(ms){
+  if(softwareGPU||clarity.value!=='auto'||document.hidden)return;
+  slowFrames=ms>320?slowFrames+1:0;
+  if(slowFrames<3)return;
+  softwareGPU=true;
+  limitRasterWork();
+  renderer.shadowMap.enabled=false;
+  applyClarity();
+  console.info('[HTS] Sustained slow frames · adaptive city detail');
 }
 for(const event of ['pointerdown','wheel','keydown','touchmove']){
  window.addEventListener(event,e=>{
@@ -15091,12 +15103,13 @@ function frame(now){
   if(renderer.getContext().isContextLost())return;
   const gpu=renderer.getContext();
   if(pendingFrame){
-    if(gpu.clientWaitSync(pendingFrame,0,0)===gpu.TIMEOUT_EXPIRED && performance.now()-frameEnd<1500)return;
+    if(gpu.clientWaitSync(pendingFrame,0,0)===gpu.TIMEOUT_EXPIRED && performance.now()-frameEnd<10000)return;
     gpu.deleteSync(pendingFrame);pendingFrame=null;
   }
-  if(firstPaint && (now<uiUntil || (softwareGPU&&now-frameEnd<210)))return;
+  if(firstPaint && (now<uiUntil || (softwareGPU&&clarity.value==='auto'&&now-frameEnd<(_fpsAvg<6?440:45))))return;
   const frameInterval=(now-(window._lastLiteFrame||now))/1000;
   if(_lowGpu&&now-(window._lastLiteFrame||0)<31)return;
+  if(firstPaint&&frameInterval<10)adaptRenderer(frameInterval*1000);
   window._lastLiteFrame=now;
   if(window.HTS_WORLD_ACTIVE){try{integratedWorld.frame(now);}catch(e){console.warn('[world]',e);integratedWorld.close();}return;}
   if(window.HTS_IC&&HTS_IC.active()){ /* other cities on the flat map: far ground + embedded city scenes */
@@ -15387,22 +15400,22 @@ function frame(now){
   if(HTS_FW){try{HTS_FW.update(dt,nightF);}catch(e){if(!window._fwErr){window._fwErr=1;console.warn('[HTS] fireworks',e);}}}
   /* Always paint the frame first — HUD/API errors must never blank the canvas */
   if(htsCull){try{htsCull.update(scene.fog?scene.fog.far:42000*WS);}catch(e){if(!window._cullErr){window._cullErr=1;console.warn('[HTS] cull',e);}}}
-  if(window.HTS_CINEMATIC&&HTS_CINEMATIC.update){
+  if(!(softwareGPU&&clarity.value==='auto')&&window.HTS_CINEMATIC&&HTS_CINEMATIC.update){
     try{
       HTS_CINEMATIC.update(camGoal||cam,nightF,_fpsAvg,wxBlend);
     }catch(e){}
   }
-  if(window.HTS_CINEMATIC&&HTS_CINEMATIC.render){
+  if(!(softwareGPU&&clarity.value==='auto')&&window.HTS_CINEMATIC&&HTS_CINEMATIC.render){
     try{HTS_CINEMATIC.render();}
     catch(e){renderer.render(scene,camera);}
   }else{
     renderer.render(scene,camera);
   }
-  if(softwareGPU && (!firstPaint||now-(window._htsPerfAt||0)>20000)){
+  if(!firstPaint || now-(window._htsPerfAt||0)>15000){
     window._htsPerfAt=now;
     console.info('[HTS] draw calls, triangles, frame ms',renderer.info.render.calls,renderer.info.render.triangles,Math.round(frameInterval*1000));
   }
-  if(gpu.fenceSync && (softwareGPU||_lowGpu||_fpsAvg<32)){
+  if(gpu.fenceSync && (softwareGPU||_lowGpu||_fpsAvg<32||!firstPaint)){
     pendingFrame=gpu.fenceSync(gpu.SYNC_GPU_COMMANDS_COMPLETE,0);
     frameEnd=performance.now();
   }

@@ -15,7 +15,7 @@ export function walkDrone(blocked){
      const wide=mode==='cinema'?.5-.5*Math.cos(time*.235):mode==='orbit'?.5:0;
      const turn=heading+Math.PI+swing-angle;
      angle+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-.58,.58)*(1-Math.exp(-dt*2.35));
-     scale*=Math.pow(target/scale,1-Math.exp(-dt*5));
+     scale*=Math.pow(Math.min(target,(camera.far||300000)/18)/scale,1-Math.exp(-dt*5));
      const x=Math.sin(angle),z=Math.cos(angle),distance=(6+6*wide)*scale;
      probe-=dt;
      if(probe<=0){
