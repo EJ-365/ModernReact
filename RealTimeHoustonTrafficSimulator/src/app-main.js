@@ -1532,7 +1532,7 @@ if(HTS_TERR){HTS_TERR.ready.then((i)=>i&&console.log('%cHouston terrain: '+i.sou
 const htsCinematic=HTS_PEEK||softwareGPU?null:createCinematic({renderer,scene,camera,sun,ground,isAus:HTS_IS_AUS,lowGpu:_lowGpu});
 window.HTS_CINEMATIC=htsCinematic;
 /* instance culler: skip trees/houses/tanks/airport lights that are past the fog or under a pixel (biggest FPS win). ?cull=0 turns it off */
-const htsCull=/[?&]cull=0\b/.test(location.search)?null:createInstanceCuller({scene,camera});
+const htsCull=/[?&]cull=0\b/.test(location.search)?null:createInstanceCuller({scene,camera,...(softwareGPU?{settleMs:350,scanEveryMs:500,pixelThreshold:5}: {})});
 window.HTS_CULL=htsCull;
 
 /* ---------------- water & greenery (distinct nature palettes) ---------------- */
@@ -15055,6 +15055,35 @@ function updateFlights(dt){
 let last=performance.now(),hudT=0;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)last=performance.now();});
 let firstPaint=false,nextStreetUpdate=0;
+// CPU rasterizers have no hardware vertex pipeline. Avoid drawing micro-detail
+// before static batches settle. Never change scene visibility, picking or source geometry.
+let uiUntil=0;
+if(softwareGPU){
+  const draw=renderer.renderBufferDirect.bind(renderer),sphere=new THREE.Sphere();
+  renderer.renderBufferDirect=function(cam3,world,g,m,o,group){
+    if(cam3===camera && clarity.value==='auto' && o.frustumCulled && !o.isSkinnedMesh){
+      const bounds=o.isInstancedMesh?o.boundingSphere:g.boundingSphere;
+      if(bounds){
+        sphere.copy(bounds).applyMatrix4(o.matrixWorld);
+        const d=sphere.center.distanceTo(cam3.position);
+        if(d>sphere.radius+Math.max(1900,Math.abs(cam3.position.y)*3.4)||sphere.radius*innerHeight<d*2.5)return;
+      }
+      const vertices=(group?.count??g.index?.count??g.attributes.position?.count??0);
+      if(o.isInstancedMesh && vertices*o.count>135000){
+        const count=o.count;
+        o.count=Math.max(1,Math.floor(135000/vertices));
+        try{return draw(cam3,world,g,m,o,group)}finally{o.count=count}
+      }
+    }
+    return draw(cam3,world,g,m,o,group)
+  };
+}
+for(const event of ['pointerdown','wheel','keydown','touchmove']){
+ window.addEventListener(event,e=>{
+   if(e.target!==canvas&&(softwareGPU||_fpsAvg<15))uiUntil=performance.now()+600
+ },{capture:true,passive:true});
+}
+console.info('[HTS] render path',softwareGPU?'CPU rasterizer':_lowGpu?'light':'standard',clarity.value);
 let pendingFrame=null, frameEnd=0;
 function frame(now){
   requestAnimationFrame(frame);window._htsLastFrame=performance.now();if(recovering||document.hidden){last=now;return;} /* counts globe/city frames too: the watchdog reloaded every city visit */
@@ -15065,7 +15094,7 @@ function frame(now){
     if(gpu.clientWaitSync(pendingFrame,0,0)===gpu.TIMEOUT_EXPIRED && performance.now()-frameEnd<1500)return;
     gpu.deleteSync(pendingFrame);pendingFrame=null;
   }
-  if(softwareGPU&&now-frameEnd<90)return;
+  if(firstPaint && (now<uiUntil || (softwareGPU&&now-frameEnd<210)))return;
   const frameInterval=(now-(window._lastLiteFrame||now))/1000;
   if(_lowGpu&&now-(window._lastLiteFrame||0)<31)return;
   window._lastLiteFrame=now;
@@ -15368,6 +15397,10 @@ function frame(now){
     catch(e){renderer.render(scene,camera);}
   }else{
     renderer.render(scene,camera);
+  }
+  if(softwareGPU && (!firstPaint||now-(window._htsPerfAt||0)>20000)){
+    window._htsPerfAt=now;
+    console.info('[HTS] draw calls, triangles, frame ms',renderer.info.render.calls,renderer.info.render.triangles,Math.round(frameInterval*1000));
   }
   if(gpu.fenceSync && (softwareGPU||_lowGpu||_fpsAvg<32)){
     pendingFrame=gpu.fenceSync(gpu.SYNC_GPU_COMMANDS_COMPLETE,0);

@@ -47,6 +47,16 @@ function makeMaterials() {
   const asphalt = canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#b8b8b8'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 4800; i++) { const v = 164 + rnd() * 46 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
+    // Weathered aggregate and two worn tire paths baked into the existing tile.
+    for(const x of [w*.26,w*.74]){
+      const strip=g.createLinearGradient(x-23,0,x+23,0);
+      strip.addColorStop(0,'rgba(30,28,25,0)');strip.addColorStop(.5,'rgba(30,28,25,.062)');strip.addColorStop(1,'rgba(30,28,25,0)');
+      g.fillStyle=strip;g.fillRect(x-23,0,46,h);
+    }
+    for(let i=0;i<42;i++){
+      g.fillStyle='rgba(80,72,65,.044)';
+      g.beginPath();g.ellipse(18+rnd()*220,20+rnd()*215,1+rnd()*5,2+rnd()*14,.17,0,Math.PI*2);g.fill();
+    }
     // Subtle aggregate and sealed seams, without random crossing scratches.
     g.fillStyle='rgba(36,39,42,.09)';
     g.fillRect(0,0,w,2);g.fillRect(0,0,2,h);

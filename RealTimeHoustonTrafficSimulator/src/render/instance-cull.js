@@ -28,7 +28,7 @@ const _sphere = new THREE.Sphere();
 const _hits = [];
 const _probe = new THREE.Mesh();
 
-export function createInstanceCuller({ scene, camera, minCount = 120, settleMs = 2300, budgetMs = 2.5, scanEveryMs = 1200 } = {}) {
+export function createInstanceCuller({ scene, camera, minCount = 120, settleMs = 2300, budgetMs = 2.5, pixelThreshold=1.1, scanEveryMs = 1200 } = {}) {
   const regs = new Map();      // mesh -> record
   const pending = new Map();   // mesh -> {v, n, t}
   const banned = new WeakSet();
@@ -183,6 +183,7 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
   function scan(now) {
     // A detached tile still owns its children. Check membership against the whole scene.
     const attached=new Set();
+    let remaining=16000;
     scene.traverse((o) => {
       if(o.isInstancedMesh)attached.add(o);
       if (!o.isInstancedMesh || regs.has(o) || banned.has(o) || (o.userData && o.userData.noCull)) return;
@@ -191,7 +192,7 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
       const p = pending.get(o);
       if (!p) { pending.set(o, { v, n, t: now }); return; }
       if (p.v !== v || p.n !== n) { p.v = v; p.n = n; p.t = now; return; }
-      if (now - p.t >= settleMs) { pending.delete(o); register(o); }
+      if (remaining>0 && now - p.t >= settleMs) { remaining-=n;pending.delete(o);register(o);lastH=-1; }
     });
     for(const mesh of pending.keys())if(!attached.has(mesh))pending.delete(mesh);
     for(const [mesh,rec] of regs)if(!attached.has(mesh))release(rec,false);
@@ -208,7 +209,7 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
     if (!regs.size) return;
     const cp = camera.getWorldPosition(cameraPos);
     const H = (typeof innerHeight !== "undefined" && innerHeight) || 800;
-    const pxK = H / (Math.tan((camera.fov || 55) * Math.PI / 360) * 1.1); /* keep if projected size ≥ ~1.1 px */
+    const pxK = H / (Math.tan((camera.fov || 55) * Math.PI / 360) * pixelThreshold); /* keep if projected size ≥ ~1.1 px */
     const moveTol = Math.max(6, Math.abs(cp.y) * 0.02);
     const camMoved = cp.distanceTo(lastCam) > moveTol || Math.abs(fogFar - lastFog) > lastFog * 0.08 || H !== lastH;
     if (camMoved) {
@@ -218,7 +219,7 @@ export function createInstanceCuller({ scene, camera, minCount = 120, settleMs =
     }
     /* spread the work over frames so there is never a hitch */
     const t0 = performance.now();
-    while (queue.length && performance.now() - t0 < budgetMs) cull(queue.shift(), cp, fogFar * 1.02, pxK);
+    while (queue.length && performance.now() - t0 < budgetMs) cull(queue.pop(), cp, fogFar * 1.02, pxK);
     stats.meshes = regs.size;
   }
 
