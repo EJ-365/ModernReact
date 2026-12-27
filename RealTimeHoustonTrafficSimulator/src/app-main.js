@@ -15068,12 +15068,6 @@ function limitRasterWork(){
         const d=sphere.center.distanceTo(cam3.position);
         if(d>sphere.radius+Math.max(1900,Math.abs(cam3.position.y)*3.4)||sphere.radius*innerHeight<d*2.5)return;
       }
-      const vertices=(group?.count??g.index?.count??g.attributes.position?.count??0);
-      if(o.isInstancedMesh && vertices*o.count>45000){
-        const count=o.count;
-        o.count=Math.max(1,Math.floor(45000/vertices));
-        try{return draw(cam3,world,g,m,o,group)}finally{o.count=count}
-      }
     }
     return draw(cam3,world,g,m,o,group)
   };
@@ -15089,27 +15083,47 @@ function adaptRenderer(ms){
   renderer.shadowMap.enabled=false;
   applyClarity();
   console.info('[HTS] Sustained slow frames · adaptive city detail');
+  const notice=document.createElement('div');
+  notice.className='sublabel';
+  notice.textContent='Slow graphics detected. Auto can hold the scene while you use menus. Tap the map to resume.';
+  $('pixelSize')?.after(notice);
 }
-for(const event of ['pointerdown','wheel','keydown','touchmove']){
+// Isolate the DOM while using a menu on devices where one frame takes
+// longer than a click. Resume immediately on map input or a tour launch.
+const interactionPane='#panel,#top,.mFab,#mapTools,[role="dialog"]';
+for(const event of ['pointerover','pointerdown','wheel','keydown','touchmove','focusin']){
  window.addEventListener(event,e=>{
-   if(e.target!==canvas&&(softwareGPU||_fpsAvg<15))uiUntil=performance.now()+600
+   if(e.target===canvas){uiUntil=0;return}
+   if(e.target?.closest?.(interactionPane)){
+     uiUntil=performance.now()+8500;
+   }
  },{capture:true,passive:true});
 }
+document.addEventListener('click',e=>{
+ if(e.target?.closest?.('#tourGo,#tourFree,#routeDrive,#mMapFab,#locBtn'))uiUntil=0;
+},true);
+document.addEventListener('change',e=>{
+ if(e.target?.matches?.('select,input[type=range],input[type=checkbox]'))uiUntil=0;
+},true);
 console.info('[HTS] render path',softwareGPU?'CPU rasterizer':_lowGpu?'light':'standard',clarity.value);
 let pendingFrame=null, frameEnd=0;
 function frame(now){
   requestAnimationFrame(frame);window._htsLastFrame=performance.now();if(recovering||document.hidden){last=now;return;} /* counts globe/city frames too: the watchdog reloaded every city visit */
   /* Peek / background tab: skip sim work — keeps homepage + laptop cool */
+  if(firstPaint && now<uiUntil && softwareGPU && clarity.value==='auto' && !window.HTS_TOUR?.active){
+    last=now;
+    return;
+  }
   if(renderer.getContext().isContextLost())return;
   const gpu=renderer.getContext();
   if(pendingFrame){
     if(gpu.clientWaitSync(pendingFrame,0,0)===gpu.TIMEOUT_EXPIRED && performance.now()-frameEnd<10000)return;
     gpu.deleteSync(pendingFrame);pendingFrame=null;
   }
-  if(firstPaint && (now<uiUntil || (softwareGPU&&clarity.value==='auto'&&now-frameEnd<(_fpsAvg<6?440:45))))return;
+  if(firstPaint && softwareGPU&&clarity.value==='auto'&&now-frameEnd<(_fpsAvg<6?440:18))return;
   const frameInterval=(now-(window._lastLiteFrame||now))/1000;
   if(_lowGpu&&now-(window._lastLiteFrame||0)<31)return;
-  if(firstPaint&&frameInterval<10)adaptRenderer(frameInterval*1000);
+  if(firstPaint)adaptRenderer(frameInterval*1000);
   window._lastLiteFrame=now;
   if(window.HTS_WORLD_ACTIVE){try{integratedWorld.frame(now);}catch(e){console.warn('[world]',e);integratedWorld.close();}return;}
   if(window.HTS_IC&&HTS_IC.active()){ /* other cities on the flat map: far ground + embedded city scenes */
@@ -15411,7 +15425,7 @@ function frame(now){
   }else{
     renderer.render(scene,camera);
   }
-  if(!firstPaint || now-(window._htsPerfAt||0)>15000){
+  if(!firstPaint || (location.search.includes('perf=1')&&now-(window._htsPerfAt||0)>15000)){
     window._htsPerfAt=now;
     console.info('[HTS] draw calls, triangles, frame ms',renderer.info.render.calls,renderer.info.render.triangles,Math.round(frameInterval*1000));
   }
