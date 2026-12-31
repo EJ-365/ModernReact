@@ -35,8 +35,8 @@ function signTex(lines, kind) {
     const W2 = 128; c.width = c.height = W2;
     const g2 = c.getContext('2d');
     const oct = (r, fill) => { g2.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; g2.lineTo(64 + r * Math.cos(a), 64 + r * Math.sin(a)); } g2.closePath(); g2.fillStyle = fill; g2.fill(); };
-    oct(63, '#f4f4f0'); oct(57, '#c4161c');
-    g2.fillStyle = '#ffffff'; g2.font = 'bold 40px Arial, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('STOP', 64, 66, 108);
+    oct(68, '#951723'); oct(66, '#fffefa'); oct(61, '#c41023');
+    g2.fillStyle = '#ffffff'; g2.font = 'bold 44px Arial, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('STOP', 64, 65, 102);
   } else if (kind === 'speed') {
     const W2 = 96, H2 = 128; c.width = W2*2; c.height = H2*2;
     const g2 = c.getContext('2d'); g2.scale(2,2);
@@ -53,10 +53,10 @@ function signTex(lines, kind) {
     g.fillStyle = isI ? '#ffffff' : '#111'; g.font = 'bold 64px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(lines[0].replace(/^(I|US|SH|TX|FM|Beltway|BW)[- ]?/i, ''), W / 2, H / 2 + (isI ? 12 : 4), W - 30);
   } else {
-    g.fillStyle = '#106b3a'; g.fillRect(0, 0, W, H);
-    g.strokeStyle = '#f2f2ee'; g.lineWidth = kind === 'blade' ? 3 : 5; g.strokeRect(4, 4, W - 8, H - 8);
+    g.fillStyle = kind==='blade'?'#006348':'#106b3a'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#f2f2ee'; g.lineWidth = kind === 'blade' ? 2 : 5; g.beginPath();g.roundRect(3,3,W-6,H-6,5);g.stroke();
     g.fillStyle = '#f7f7f2'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (kind === 'blade') { g.font = 'bold 28px Arial, sans-serif'; g.fillText(lines[0], W / 2, H / 2 + 1, W - 16); }
+    if (kind === 'blade') { g.font = '600 33px Arial, sans-serif'; g.fillText(lines[0], W / 2, H / 2 + 1, W - 20); }
     else {
       g.font = 'bold 22px Arial, sans-serif'; g.fillStyle = '#f2c230'; g.fillText(lines[0], W / 2, 24, W - 20);
       g.fillStyle = '#f7f7f2'; g.font = 'bold 34px Arial, sans-serif'; g.fillText(lines[1] || '', W / 2, 74, W - 20);
@@ -259,6 +259,12 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
       /* retroreflective sheeting: faint self-glow at night so signs read under headlights / streetlights */
       const two = kind === 'blade';
       m = { mat: new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0, side: two ? THREE.DoubleSide : THREE.FrontSide, alphaTest: kind === 'stop' ? 0.5 : 0 }), ref: 0, tex: kind + '|' + lines.join('|') };
+      // Flip UV on rear faces so road names read correctly from both sides.
+      if(two)m.mat.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+          'vec2 readableUV=gl_FrontFacing?vMapUv:vec2(1.-vMapUv.x,vMapUv.y); diffuseColor*=texture2D(map,readableUV);')
+          .replace('#include <emissivemap_fragment>','totalEmissiveRadiance*=diffuseColor.rgb;');
+      };
       m.mat.userData.signKey = key;
       matCache.set(key, m);
     }
@@ -311,9 +317,9 @@ export function createHoustonSigns({ parent, roadsMajorUrl = '/data/houston/road
   function makeBlade(b) {
     const g = new THREE.Group();
     if (b.stop) {
-      addPole(g, b.x, b.z, 2.3, false);
-      g.add(panel(['STOP'], 'stop', 0.84, 0.84, b.x, 2.15, b.z, b.syaw));
-      g.add(panel([b.a], 'blade', 2.4, 0.42, b.x, 3.0, b.z, b.yaw));
+      addPole(g, b.x, b.z, 3.13, false);
+      g.add(panel(['STOP'], 'stop', 0.84, 0.84, b.x, 1.92, b.z, b.syaw));
+      g.add(panel([b.a], 'blade', 2.4, 0.42, b.x, 3.04, b.z, b.yaw));
       g.add(panel([b.b], 'blade', 2.4, 0.42, b.x, 2.6, b.z, b.yaw + Math.PI / 2));
       g.userData.h = 3.2;
       return g;

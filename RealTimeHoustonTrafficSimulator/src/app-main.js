@@ -1448,14 +1448,15 @@ function puffMaterial(tex,op){
     c.userData.vx=5+rand()*9;c.userData.baseOp=0.92;c.userData.type='cu';c.userData.u=rand();
     clouds.add(c);
   }
-  // High ice-cloud streaks and mid-level banks only render on flight tours.
+  // Share textures across the sky. Limit upper banks from street level.
+  const ice=cirrusTexture(),cells=dottedCloudTexture();
   for(let i=0;i<(HTS_PEEK?4:32);i++){
     const high=i%3===0;
-    const c=cluster(12,high?0:.48,high?1:0,ptex[i%4],0);
+    const c=cluster(high?6:8,high?0:.19,high?1:0,high?ice:cells,0);
     const w=high?5400+rand()*3900:2800+rand()*2900;
     c.scale.setScalar(w);
     c.position.set((rand()-.5)*34000,high?9750+rand()*1950:3750+rand()*2100,(rand()-.5)*34000);
-    Object.assign(c.userData,{type:high?'ci':'ac',vx:20+rand()*22,u:high?i/33:(i-1)/32,baseOp:0,upper:true});
+    Object.assign(c.userData,{type:high?'ci':'ac',vx:20+rand()*22,u:high?i/33:(i-1)/32,baseOp:0,upper:true,ground:i%2===0});
     c.visible=false;clouds.add(c);
   }
   /* stratus / overcast deck: wide, flat, lumpy grey sheets (no smooth oval) */
@@ -14116,10 +14117,21 @@ function envUpdate(dt,h){
     const cl=wxBlend.cloud,rn=wxBlend.rain||0;
     const lo=wxBlend.cLow==null?cl:wxBlend.cLow,md=wxBlend.cMid==null?cl*0.5:wxBlend.cMid,hiC=wxBlend.cHigh==null?0.2:wxBlend.cHigh;
     /* fraction of each layer's sprites shown = that deck's measured coverage; low deck >70% or rain = solid stratus */
-    /* mid deck now drawn as flatter cumulus — no dotted altocumulus sprites */
+    // Block upper cloud banks behind an opaque low deck.
+    const transmission=flyingT?1:1-THREE.MathUtils.smoothstep(lo,.58,.96);
+    const skyNote=document.getElementById('skyEstimate');
+    if(skyNote&&performance.now()>(skyNote.nextCheck||0)){
+      skyNote.nextCheck=performance.now()+1500;
+      const types=[];
+      if(lo>.04)types.push(rn>.15?'Nimbostratus':lo>.75?'Stratus':'Cumulus');
+      if(md*transmission>.04)types.push('Altocumulus');
+      if(hiC*transmission>.04)types.push('Cirrus');
+      const note=wxBlend.layersLive&&types.length?'Estimated · '+types.join(' / '):'';
+      if(skyNote.textContent!==note)skyNote.textContent=note;
+    }
     const amt={cu:clamp(lo*1.1,0,1)*(1-clamp((lo-0.75)*3,0,0.7)),
-      ac:clamp(md*1.05,0,1)*(1-clamp((lo-0.85)*5,0,0.9)),
-      ci:clamp(hiC*1.05,0,1),
+      ac:transmission*clamp(md*1.05,0,1)*(1-clamp((lo-0.85)*5,0,0.9)),
+      ci:transmission*clamp(hiC*1.05,0,1),
       st:clamp(Math.max((lo-0.6)*2.5,rn*1.3),0,1)};
     const grey=lerp(1,0.55,clamp(rn*1.2+Math.max(0,cl-0.85)*2,0,1));
     /* plane tours fly through the real cloud deck: inside a puff the view whites out briefly, like a real window */
@@ -14127,7 +14139,7 @@ function envUpdate(dt,h){
     _cloudU.uCloudTime.value+=Math.min(drift,.4)*.052;
     _cloudU.uSunV.value.copy(sun.position).sub(sun.target.position).normalize().transformDirection(camera.matrixWorldInverse);
     for(const c of clouds.children){
-      if(c.userData.upper&&!flyingT){c.visible=false;continue;}
+      if(c.userData.upper&&!flyingT&&!c.userData.ground){c.visible=false;continue;}
       const ty=c.userData.type||'cu';
       /* soft threshold + eased opacity: puffs fade in/out as the measured cover changes instead of popping */
       const on=amt[ty]>0?clamp((amt[ty]-c.userData.u)*8+Math.min(.5,amt[ty]*3),0,1):0;
@@ -15325,7 +15337,7 @@ function frame(now){
   for(const c of clouds.children){
     const base=(c.userData&&c.userData.baseOp!=null)?c.userData.baseOp:0.85;
     c.material.opacity=base*skyFade*(c.userData.nearFade??1)*(flyingClouds?1:clamp((c.position.y-camera.position.y+40)/260,0,1));
-    c.visible=c.material.opacity>.006&&(!c.userData.upper||flyingClouds);
+    c.visible=c.material.opacity>.006&&(!c.userData.upper||c.userData.ground||flyingClouds);
   }
   if(!HTS_PEEK){
     /* Place labels: only the nearest name, faint + mid-zoom — no suburb billboard clutter */

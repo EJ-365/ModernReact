@@ -7,7 +7,7 @@
 *{box-sizing:border-box}body{margin:0;background:#080f17;color:#faf9f6;font-family:Arial,Helvetica,sans-serif}a{color:inherit;text-decoration:none}a:hover{color:#ffbd74}a:focus-visible{outline:3px solid #ffa64d;outline-offset:6px}
 main{position:relative;isolation:isolate;min-height:100svh;display:flex;flex-direction:column;padding:0 6vw}
 main:before,main:after{content:"";position:absolute;inset:0;z-index:-1}
-main:before{background:url('/img/hts-close.webp') center 60%/cover}
+main:before{background:url('/img/houston-sunrise.webp') center 60%/cover}
 main:after{background:linear-gradient(0deg,#060e16 0%,#060e16b0 15%,transparent 50%,#06102160 80%,#061021a6),linear-gradient(90deg,#050d19f5,#071220aa 36%,#07122008 80%)}
 header,nav,footer,.row,.action,.link{display:flex;align-items:center}header,footer,.link{justify-content:space-between}header{height:88px;border-bottom:1px solid #ffffff30}
 nav{gap:30px;font-size:14px}
@@ -36,7 +36,7 @@ figure{margin:0;position:relative}figure img{width:100%;height:100%;object-fit:c
 .split{align-items:center;gap:6vw}.split img{width:100%;border-radius:12px;aspect-ratio:1.2;object-fit:cover}.split h2{margin-bottom:26px}.split h3{font-size:19px;margin:24px 0 5px}
 dl{margin:0}dl div{display:flex;justify-content:space-between;gap:15px;padding:14px 0;border-bottom:1px solid #ffffff24;font-size:14px}dd{text-align:right;color:#bcc9d6;margin:0}
 details{border-top:1px solid #ffffff30}summary{cursor:pointer;padding:21px 0;font-size:20px;list-style:none}summary:after{content:"+";color:#ffba72;float:right}details[open] summary:after{content:"−"}details p{padding-bottom:24px}
-.end{background:linear-gradient(90deg,#05101beb,#09152755),url('/img/hts-sky-noon.webp') center 60%/cover;padding:7vw 6vw}.end a{width:fit-content}footer{padding:24px 6vw}
+.end{background:linear-gradient(90deg,#05101beb,#09152755),url('/img/home-hero-dusk.webp') center 60%/cover;padding:7vw 6vw}.end a{width:fit-content}footer{padding:24px 6vw}
 @media(max-width:850px){.grid{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}.split img{aspect-ratio:1.8}.hx-gallery{grid-template-columns:1fr 1fr;gap:10px}.hx-wide{grid-column:span 2;aspect-ratio:1.78}.hx-gallery figcaption{font-size:12px;padding:25px 10px 8px}}
 @media(max-width:700px){nav{gap:14px;font-size:13px}nav a:nth-child(1),nav a:nth-child(2),nav a:nth-child(4){display:inline}.grid{grid-template-columns:1fr;gap:24px}.end{padding:56px 6vw}.hx-gallery{display:block}.hx-gallery figure{margin-bottom:12px}.more p{font-size:15px}}
 @media(max-width:360px){nav a:nth-child(2){display:none}}
@@ -68,6 +68,26 @@ dialog div{display:flex;align-items:center;justify-content:space-between;padding
 @media(max-width:700px){h1{font-size:11vw}nav a:nth-child(4){display:inline}.artist-card{flex-basis:67%}.radio-head{gap:22px;margin-bottom:18px}.artist-card figcaption{padding-bottom:24px}.deck button{width:44px;height:44px}}
  .filters{display:flex;gap:10px;margin:0 0 20px}.filters button{cursor:pointer;background:transparent;border:1px solid #577083;color:#dae7ee;padding:9px 18px;border-radius:30px;font:inherit;font-size:14px}.filters button[aria-pressed=true]{background:#efb271;color:#07111c;border-color:#efb271}.credits{font-size:13px;color:#aec1ce;line-height:1.8;margin-top:20px}.credits a,.item a{text-decoration:underline;text-underline-offset:3px}.credits summary{cursor:pointer}.artist-card img{object-fit:cover;object-position:50% 20%}
  .filters{flex-wrap:wrap}.filters button{padding:8px 13px}#artistQuery{font:inherit;font-size:16px;padding:10px 18px;border:1px solid #577083;border-radius:30px;background:#0c1925;color:#fff;margin-left:auto;max-width:100%;min-width:0}#artistQuery::placeholder{color:#aec1ce}.trackArt{background:linear-gradient(#2e414e,#07131f)}.artist-card.trackArt img{object-fit:contain;object-position:center;height:69%}.artist-card.trackArt figcaption{padding-top:20%}#noMatches{padding:2em 0;color:#c7d3dd}@media(max-width:650px){#artistQuery{width:100%}}
+.navIcon,.link .navIcon{width:20px;height:20px;display:inline-block;vertical-align:middle;color:inherit}
+main:before{filter:none;background-position:65% 52%}
+main:after{background:linear-gradient(90deg,#040e1beb,transparent 84%),linear-gradient(0deg,#060e16,transparent 45%,#06102188)}
+.hx-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
+.hx-gallery .hx-wide{grid-column:1/-1;grid-row:auto;aspect-ratio:2.65}
+.hx-gallery .hx-shot:not(.hx-wide){aspect-ratio:1.45}
+.hx-shot img{object-fit:cover;width:100%;height:100%}
+.artist-card{border:1px solid #ffffff20;aspect-ratio:auto;background:#101f2c}
+.artist-card img{aspect-ratio:1;height:auto;object-fit:cover;object-position:50% 25%}
+.artist-card figcaption{position:relative;padding:16px;background:none}
+.artist-card h3{font-size:clamp(17px,1.55vw,23px);overflow-wrap:anywhere}
+.filters button{white-space:nowrap}
+@media(max-width:700px){.hx-gallery{grid-template-columns:1fr 1fr}.hx-gallery .hx-wide,.hx-gallery figure:last-child{grid-column:1/-1;aspect-ratio:1.65}.hx-gallery figcaption{font-size:11px;padding:8px}.filters{flex-wrap:wrap}}
+@media(prefers-reduced-motion:no-preference){
+main:before{animation:arrival 1.6s ease-out}
+@keyframes arrival{from{transform:scale(1.045)}to{transform:scale(1)}}
+.link .navIcon,.action .navIcon,.artist-card,.hx-shot img{transition:transform .25s ease}
+.link:hover .navIcon{transform:translate(2px,-2px)}.action:hover .navIcon{transform:translateX(4px)}
+.artist-card:hover{transform:translateY(-3px)}.hx-shot:hover img{transform:scale(1.035)}
+}
 </style></head>
 <body><main><header>
 <nav><a href="#inside">Inside</a><a href="#features">Features</a><a href="#how">How to play</a><a href="#artists">Radio</a><a href="#faq">FAQ</a><a href="/about.html">About</a></nav><time id="clock">Houston, TX</time></header>
@@ -77,28 +97,28 @@ dialog div{display:flex;align-items:center;justify-content:space-between;padding
 <details style="max-width:35rem;font-size:14px;line-height:1.55;margin:12px 0;color:#f8e6ce;background:#09131dd9;border-radius:12px;padding:12px 16px">
 <summary style="cursor:pointer;font-weight:600">System requirements · Before you start</summary>
 <div style="padding-top:10px">Windows 10 or later, macOS, Android or iOS with a current WebGL 2 browser and hardware acceleration. Try Edge or Chrome on Windows, or Safari on iPhone. We recommend 8 GB RAM and a stable connection for city data. Integrated graphics can work. On older laptops and phones choose the lighter mode. Speed depends on the device and graphics driver.</div></details>
-<div class="row"><a class="action" href="/app.html">Enter Houston <span class="arrow">→</span></a><a class="lite" href="/app.html?eco=1&amp;fx=off">Launch Lite</a></div>
+<div class="row"><a class="action" href="/app.html">Enter Houston <span class="arrow"><svg class="navIcon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span></a><a class="lite" href="/app.html?eco=1&amp;fx=off">Launch Lite</a></div>
 </article>
 <div class="links">
-<a class="link" href="/app.html?world=1"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="16" cy="16" r="14"/><ellipse cx="16" cy="16" rx="6" ry="14"/><path d="M2 16H30M5 8Q16 12 27 8M5 24Q16 20 27 24"/></svg><div><b>World map</b><span>58 cities, with full detail in Houston</span></div><b>↗</b></a>
-<a class="link" href="/app.html?air=1"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 18L14 12V6Q16 -2 18 6V12L29 18V21L18 18V25L22 28V30L16 29L10 30V28L14 25V18L3 21Z" transform="rotate(35 16 16)"/></svg><div><b>Houston airspace</b><span>Follow a plane from the live flight board</span></div><b>↗</b></a>
+<a class="link" href="/app.html?world=1"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="16" cy="16" r="14"/><ellipse cx="16" cy="16" rx="6" ry="14"/><path d="M2 16H30M5 8Q16 12 27 8M5 24Q16 20 27 24"/></svg><div><b>World map</b><span>58 cities, with full detail in Houston</span></div><b><svg class="navIcon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 19 19 5M6 5h13v13"/></svg></b></a>
+<a class="link" href="/app.html?air=1"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 18L14 12V6Q16 -2 18 6V12L29 18V21L18 18V25L22 28V30L16 29L10 30V28L14 25V18L3 21Z" transform="rotate(35 16 16)"/></svg><div><b>Houston airspace</b><span>Follow a plane from the live flight board</span></div><b><svg class="navIcon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 19 19 5M6 5h13v13"/></svg></b></a>
 </div>
 <a class="down" href="#inside">Explore below <span class="arrow">↓</span></a></main>
 <div class="more">
-<section id="inside"><div class="label">Inside the simulator</div><h2>Houston from above</h2><div class="hx-gallery">
-        <figure class="hx-shot hx-wide"><img src="/img/hts-day-bayou.webp" alt="Simulator: aerial view of downtown Houston by day with Buffalo Bayou and the freeways" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Downtown and Buffalo Bayou</figcaption></figure>
-        <figure class="hx-shot"><img src="/img/hts-sky-noon.webp" alt="Simulator: downtown Houston skyline" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Downtown skyline</figcaption></figure>
-        <figure class="hx-shot"><img src="/img/hts-night.webp" alt="Simulator: downtown Houston at night with lit office windows" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Downtown after dark</figcaption></figure>
+<section id="inside"><div class="label">City views</div><h2>Houston from above</h2><div class="hx-gallery"><figure class="hx-shot hx-wide"><img src="/img/houston-sunrise.webp" loading="lazy" alt="Illustrated aerial view over Buffalo Bayou"><figcaption>Buffalo Bayou at sunrise · Illustration</figcaption></figure>
+        <figure class="hx-shot"><img src="/img/home-bayou-day.webp" alt="Houston skyline across parkland" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Skyline from the park</figcaption></figure>
+        <figure class="hx-shot"><img src="/img/home-hero-dusk.webp" alt="Downtown Houston skyline" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Downtown at dusk</figcaption></figure>
+        <figure class="hx-shot"><img src="/img/home-skyline-night.webp" alt="Downtown Houston at night with lit office windows" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Downtown after dark</figcaption></figure>
       </div></section>
 <section id="features"><div class="label">Features</div><h2>On the road and in the air</h2><div class="grid"><div class="item"><small>01 / Traffic</small><h3>Follow the freeway rush</h3><p>Watch cars and METRO buses cross Houston. Yellow school buses join them during the school term. The traffic panel shows measured speeds where fresh reports are available.</p></div><div class="item"><small>02 / Routes</small><h3>Plan a drive</h3><p>Search for a destination, choose a starting point and follow your route through the city.</p></div><div class="item"><small>03 / Flight</small><h3>Take off from Houston</h3><p>Fly over the bayous or choose a destination on the globe. Houston has the most detail of the 58 cities.</p></div><div class="item"><small>04 / Live aircraft</small><h3>Watch an arrival</h3><p>Select a plane or flight card to follow its path and see its reported speed, altitude and heading.</p></div><div class="item"><small>05 / Weather</small><h3>See the sky change</h3><p>Watch daylight fade over downtown. Live mode uses Houston time and available weather reports.</p></div><div class="item"><small>06 / Photo mode</small><h3>Frame your own view</h3><p>Press P to hide the controls and capture a clear view of the skyline. Press it again to bring them back.</p></div><div class="item"><small>07 / Houston radio</small><h3>Tune in across town</h3><p>Try rock on 94.5 The Buzz, soft hits on Sunny 99.1 or Christian music on KSBJ 89.3. Use the arrows to switch stations.</p></div>
 <div class="item"><small>08 / Spotify</small><h3>Today’s Top Hits</h3><p>Choose All or Pop and open Spotify for Today’s Top Hits. Switch genres to change playlists. Some tracks may play as previews.</p></div>
 <div class="item"><small>09 / Tour music</small><h3>Pick a soundtrack</h3><p>Choose Gospel for a drive with CeCe Winans and Kirk Franklin, or <a href="#artists">browse featured artists</a> to find your next song.</p></div></div></section>
-<section id="how" class="split"><img loading="lazy" src="/img/hts-night.webp" alt="Houston skyline at night"><div><div class="label">How to play</div><h2>Your first trip</h2>
+<section id="how" class="split"><img loading="lazy" src="/img/home-skyline-night.webp" alt="Houston skyline at night"><div><div class="label">How to play</div><h2>Your first trip</h2>
 <h3>1. Choose your view</h3><p>Open Houston or choose Lite for a slower computer.</p>
 <h3>2. Find a place</h3><p>Search for a landmark or drag the map to explore. Scroll or pinch to zoom.</p>
 <h3>3. Start a tour</h3><p>Pick a car or plane. To travel beyond Houston, open the globe and select a city.</p></div></section>
 <section id="artists" aria-label="Featured artists" aria-roledescription="carousel"><div class="label">Tour Houston radio</div><div class="radio-head"><h2>Featured artists</h2>
-<div class="deck"><span id="position"></span><button id="prev" aria-label="Previous artist">←</button><button id="auto" aria-label="Pause rotation">Ⅱ︎</button><button id="next" aria-label="Next artist">→</button></div></div>
+<div class="deck"><span id="position"></span><button id="prev" aria-label="Previous artist"><svg class="navIcon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><button id="auto" aria-label="Pause rotation"><svg class="navIcon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M8 5v14M16 5v14"/></svg></button><button id="next" aria-label="Next artist"><svg class="navIcon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button></div></div>
 <div class="filters" role="group" aria-label="Filter featured artists"><button aria-pressed="true">All artists</button><button aria-pressed="false">Gospel</button><button aria-pressed="false">New 50</button><input type="search" id="artistQuery" placeholder="Find an artist or song" aria-label="Find an artist or song"></div><div role="status" id="noMatches" hidden>No matches. Try another name or switch to All artists.</div><div class="artist-grid" tabindex="0" aria-label="Radio artists and songs"><figure class="artist-card" data-new data-gospel><img loading="lazy" decoding="async" src="/img/artists/artist-Yolanda_Adams.webp" alt="Yolanda Adams"><figcaption><h3>Yolanda Adams</h3><p>Open My Heart</p></figcaption></figure>
 <figure class="artist-card" data-new><img loading="lazy" decoding="async" src="/img/artists/artist-Rihanna.webp" alt="Rihanna"><figcaption><h3>Rihanna</h3><p>Diamonds</p></figcaption></figure>
 <figure class="artist-card" data-new><img loading="lazy" decoding="async" src="/img/artists/artist-Kendrick_Lamar.webp" alt="Kendrick Lamar"><figcaption><h3>Kendrick Lamar</h3><p>HUMBLE.</p></figcaption></figure>
@@ -199,7 +219,7 @@ dialog div{display:flex;align-items:center;justify-content:space-between;padding
 <details><summary>Is all the traffic live?</summary><p>Houston TranStar provides freeway reports where available. Individual cars and buses are simulated. The panel labels modeled speeds when current readings are unavailable.</p></details>
 <details><summary>How does flight tracking work?</summary><p>Aircraft positions come from ADS-B reports. Movement between reports and some airport matches are estimated. Live coverage depends on the feeds.</p></details>
 <details><summary>What if the map runs slowly?</summary><p>Choose <a class="lite" href="/app.html?eco=1&amp;fx=off">Launch Lite</a> to reduce graphics work. You can still drive, fly and explore the globe.</p></details>
-</section></div><div class="end"><h2>Ready to explore?</h2><a class="action" href="/app.html">Enter Houston <span class="arrow">→</span></a></div><footer><div>Built by Ejay Gabriel &nbsp; · &nbsp; <a href="/about.html">About</a></div><small>29.7604° N &nbsp; 95.3698° W</small><a href="/docs/index.html">Simulator guide</a></footer>
+</section></div><div class="end"><h2>Ready to explore?</h2><a class="action" href="/app.html">Enter Houston <span class="arrow"><svg class="navIcon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span></a></div><footer><div>Built by Ejay Gabriel &nbsp; · &nbsp; <a href="/about.html">About</a></div><small>29.7604° N &nbsp; 95.3698° W</small><a href="/docs/index.html">Simulator guide</a></footer>
 <dialog id="viewer"><img alt=""><div><span></span><button class="dismiss" aria-label="Close screenshot">×</button></div></dialog>
 <script>
 const one=q=>document.querySelector(q), viewer=one('#viewer');
@@ -227,7 +247,7 @@ function rotate(dir){
  rail.scrollTo({left:target,behavior:reduced.matches?'instant':'smooth'});
 }
 function schedule(){
- clearInterval(timer);auto.textContent=playing?'Ⅱ︎':'▶︎';auto.setAttribute('aria-label',playing?'Pause rotation':'Start rotation');
+ clearInterval(timer);auto.innerHTML=playing?'<svg class="navIcon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M8 5v14M16 5v14"/></svg>':'<svg class="navIcon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 4l12 8-12 8Z"/></svg>';auto.setAttribute('aria-label',playing?'Pause rotation':'Start rotation');
  if(playing&&visible&&!document.hidden&&!rail.matches(':hover'))timer=setInterval(()=>rotate(1),5000);
 }
 function pause(){playing=false;schedule()}

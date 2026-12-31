@@ -343,6 +343,27 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
           }
         }
         const edge=hw*side;
+        if(r.curbStart||r.curbEnd){
+          const start=r.curbStart||0,finish=length-(r.curbEnd||0);
+          let previous=-1;
+          for(let i=1;i<f.n&&finish>start;i++){
+            const a=f.cum[i-1],b=f.cum[i];
+            if(b<=start||a>=finish||a>=b)continue;
+            const row=d=>{
+              const t=(d-a)/(b-a),idx=lip.vc;
+              for(const off of [edge-.15,edge+.15]){
+                const x=j=>pts[j*2]+f.nx[j]*off*f.m[j]*sc[j];
+                const z=j=>pts[j*2+1]+f.nz[j]*off*f.m[j]*sc[j];
+                lip.vert(X(x(i-1)*(1-t)+x(i)*t),yAt(i-1)*(1-t)+yAt(i)*t+.065*kv,Z(z(i-1)*(1-t)+z(i)*t),0,1,0,off/3,d/3);
+              }
+              if(previous>=0)lip.quad(previous);
+              previous=idx;
+            };
+            if(previous<0)row(Math.max(start,a));
+            row(Math.min(finish,b));
+          }
+          continue;
+        }
         strip(lip,edge-.15,edge+.15,.065,1/3,1/3);
         wall(lip,edge-side*.15,-.03,.066);
       }
@@ -497,6 +518,20 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     const ok = (r) => r.p && r.p.length >= 4 && !r.t;
     const add = (x, z, r) => { const kk = nodeKey(x, z); let a = ends.get(kk); if (!a) ends.set(kk, (a = [])); a.push(r); };
     for (const r of roads) if (ok(r)) { const n = r.p.length; add(r.p[0], r.p[1], r); add(r.p[n - 2], r.p[n - 1], r); }
+    // Clear raised curb strips across actual cross streets, keeping bends intact.
+    for(const ways of ends.values()){
+      if(ways.length<3)continue;
+      for(const way of ways){
+        if(!/^(residential|living_street|unclassified|secondary|tertiary|primary)$/.test(way.h))continue;
+        for(const i of [0,way.p.length-2]){
+          if(ends.get(nodeKey(way.p[i],way.p[i+1]))!==ways)continue;
+          let clearance=0;
+          for(const cross of ways)if(cross!==way&&!cross.b&&!cross.tunnel)
+            clearance=Math.max(clearance,(cross.w||7)*.5+.4);
+          way[i?'curbEnd':'curbStart']=clearance;
+        }
+      }
+    }
     alignStripes(roads,ends,nodeKey);
     joinDecks(ends);
     const endW = (r, x, z) => {
@@ -505,7 +540,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
       const w0 = r.w || 7, w1 = o.w || 7, d = Math.abs(w0 - w1);
       return d > 0.3 && d < 12 ? (w0 + w1) / 2 : 0;
     };
-    for (const r of roads) if (ok(r)) { const n = r.p.length; r.wa = endW(r, r.p[0], r.p[1]); r.wb = endW(r, r.p[n - 2], r.p[n - 1]); }
+    for (const r of roads) if (ok(r)) { const n = r.p.length; r.wa = r.startDeckWidth || endW(r, r.p[0], r.p[1]); r.wb = r.endDeckWidth || endW(r, r.p[n - 2], r.p[n - 1]); }
   }
 
   async function build(roads, heights, group, tileNet) {

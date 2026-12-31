@@ -55,7 +55,13 @@ export function alignRoads(roads){
 // where two parts of a curved freeway have different endpoint tangents.
 export function joinDecks(ends){
  let count=0;
- for(const pair of ends.values()){
+ for(let pair of ends.values()){
+   // Preserve the through deck at a ramp split. Never pair ambiguous forks.
+   if(pair.length>2 && pair.length<=5){
+     const main=pair.filter(r=>r.h==='motorway'||r.h==='trunk');
+     if(main.length!==2||pair.some(r=>!main.includes(r)&&!r.h?.endsWith('_link')))continue;
+     pair=main;
+   }
    if(pair.length!==2)continue;
    let [a,b]=pair;
    if(a===b||!a.o||!b.o||a.h!==b.h||!/^(motorway|trunk)(_link)?$/.test(a.h)||a.j||b.j)continue;
@@ -65,7 +71,11 @@ export function joinDecks(ends){
    const l=Math.hypot(dx,dz),m=Math.hypot(ex,ez);
    if(l<1||m<1)continue;
    const dot=(dx*ex+dz*ez)/(l*m);
-   if(dot<.78||dot>.99999999)continue;
+   if(dot<.78)continue;
+   if(a.w>0&&b.w>0&&Math.abs(a.w-b.w)<16){
+     a.endDeckWidth=b.startDeckWidth=(a.w+b.w)/2;
+   }
+   if(dot>.99999999)continue;
    const x=dx/l+ex/m,z=dz/l+ez/m,n=Math.hypot(x,z);
    a.endJoin=b.startJoin=[-z/n,x/n,2/n];count++;
  }

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="11.14.6">
+<meta name="application-version" content="11.14.7">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Houston Traffic Simulator · 3D Live · Ejay Gabriel</title>
 <meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard scenarios. Created by Ejay Gabriel.">
@@ -1128,8 +1128,13 @@ html.hts-peek #airCompact{display:none!important}
 #controlScroll input[type=search]::placeholder{color:#c6b9a8}
 #controlScroll :focus-visible{outline:2px solid #f5bd74;outline-offset:2px}
 body.m-tab-go #controlScroll>#studyGroup{display:block}
-</style>  <script type="module" crossorigin src="/assets/app-Bt2FwI_P.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
+</style><style>
+#exploreJump{display:none}body.m-tab-go #exploreJump{position:sticky;top:0;z-index:6;background:#12191c;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px 0}
+#exploreJump button{font:600 12px system-ui;padding:9px 2px;color:#e4edec;background:#213035;border:1px solid #36464b;border-radius:8px;min-width:0}
+#exploreJump button:is(:hover,:focus-visible){color:#101b20;background:#efb96b}
+#controlScroll>.grp{scroll-margin-top:54px}
+@media(prefers-reduced-motion:no-preference){#controlScroll>details[open]>summary{animation:highlight .45s ease-out}@keyframes highlight{from{color:#ffc46e}}}
+</style>  <script type="module" crossorigin src="/assets/app-C2K8CqAR.js"></script>
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -1143,7 +1148,7 @@ body.m-tab-go #controlScroll>#studyGroup{display:block}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.14.6</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.14.7</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1156,7 +1161,7 @@ body.m-tab-go #controlScroll>#studyGroup{display:block}
         <div id="wxFeels">feels like --°</div>
       </div>
     </div>
-    <div id="wxGrid">
+    <div id="skyEstimate" style="font-size:11px;color:#afc9d8"></div><div id="wxGrid">
       <div class="wxs"><div class="v" id="wxHum">--%</div><div class="k">Humidity</div></div>
       <div class="wxs"><div class="v" id="wxWind">--</div><div class="k">Wind</div></div>
       <div class="wxs"><div class="v" id="wxPrec">0.00"</div><div class="k">Precip /hr</div></div>
@@ -1254,7 +1259,9 @@ body.m-tab-go #controlScroll>#studyGroup{display:block}
     <button type="button" data-tab="more" role="tab">Settings</button>
   </div>
 <div class="railScroll" id="controlScroll" tabindex="0" role="region" aria-label="Simulator controls">
-  <details class="grp fold" id="tourLocGrp" open><summary>Districts & landmarks</summary><p class="sublabel">Place pins can mark a center point. Check the entrance and your device’s accuracy before starting.</p>
+  <div id="exploreJump" role="group" aria-label="Explore shortcuts">
+<button data-jump="tourLocGrp">Places</button><button data-jump="addrGrp">Search</button><button data-jump="tourRouteGrp">Route</button><button data-jump="tourRideGrp">Tours</button></div>
+<details class="grp fold" id="tourLocGrp"><summary>Districts & landmarks</summary><p class="sublabel">Place pins can mark a center point. Check the entrance and your device’s accuracy before starting.</p>
     <input type="search" id="locSearch" placeholder="Search districts and places…" autocomplete="off" aria-label="Search districts" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(224,122,46,.28);background:#1a1410;color:#f3ebe0;font:inherit">
     <select id="locSelect">
       <option value="city" selected>Full metro view</option>
@@ -2041,6 +2048,14 @@ body.m-tab-go #controlScroll>#studyGroup{display:block}
  render();
 })();
 </script>
-</body>
+<script>
+document.getElementById('exploreJump').addEventListener('click',e=>{
+ const group=document.getElementById(e.target.dataset.jump);
+ if(!group)return;
+ for(const id of ['tourLocGrp','addrGrp','tourRouteGrp'])document.getElementById(id).open=id===group.id;
+ group.scrollIntoView({block:'start',behavior:'instant'});
+ group.querySelector('input[type=search],summary,button')?.focus({preventScroll:true});
+});
+</script></body>
 </html>
 </user_query>
