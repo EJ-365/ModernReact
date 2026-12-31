@@ -13,6 +13,7 @@ import {roofFinish} from './roof-finish.js';
 import * as THREE from 'three';
 
 const CHUNK = 520;
+const reflectedSkyTint=new THREE.Color(0xc6d6df);
 const GLASS = ['#6f8fae', '#58789a', '#7e98ac', '#4d6680', '#8ea4b4', '#62778a', '#9aa9b4'];
 const STONE = ['#c8bca6', '#b6a990', '#d2c8b4', '#a89a84', '#bdb4a4', '#9c958a', '#d8d0c0', '#b39a84', '#8e5446', '#a6aeb3', '#e2ded6', '#7d8790', '#b7704f', '#cfc6b0'];
 const LOW = ['#c4b296', '#9a5a44', '#e4ddd0', '#8f8a84', '#b26b4c', '#d9cfb8', '#6f7880', '#a88566', '#c9c3bb', '#7c5b48', '#e8e2d6', '#9fa8ad', '#b8845e', '#5f6a72', '#cdb69a', '#8a4c3c'];
@@ -108,6 +109,8 @@ function makeMaterials(aniso,houston) {
       emissiveIntensity: 0, vertexColors: true,
     });
     out[k].userData._shin = 0;
+    // Glass already has a tinted texture. Soften the second tint in linear space.
+    if(houston&&k==='glass')out[k].color.setRGB(1.25,1.22,1.18);
     if(houston&&k!=='glass')out[k].userData.nightStrength=.52;
   }
   if(houston){
@@ -347,6 +350,7 @@ export async function loadOsmCity(o) {
     if(wells)_c.set('#388b87');
     if(name==='609 Main')_c.set('#74abc5');
     if(name==='Bank of America Tower')_c.set('#6799a7');
+    if(houston&&cls==='glass')_c.lerp(reflectedSkyTint,.24);
     if(tc)_c.set('#f5ece1');
     if(chase)_c.set('#9d9b94');
     const k = 0.9 + hash(seed + 1) * 0.2;

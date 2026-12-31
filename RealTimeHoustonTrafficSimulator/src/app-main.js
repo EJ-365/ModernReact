@@ -11400,6 +11400,7 @@ canvas.addEventListener('touchend',e=>{for(const t of e.changedTouches)touches.d
 
 const CAM_VIEWS={
   tcenergy:{theta:-3.03,phi:1.39,radius:355,focusY:118,target:[365,25]},
+  uptownsky:{theta:1.06,phi:1.42,radius:995,focusY:125,target:[-8880,2410]},
   williamsview:{theta:.21,phi:1.48,radius:386,focusY:137,target:[-8764,2629]},
   palmroyale:{theta:-.75,phi:1.13,radius:135,target:[-23483,21294]},
   powerline:{theta:.68,phi:1.31,radius:135,target:[7685,530]},
@@ -14328,7 +14329,7 @@ function updateWhereAmI(){
   else if(kind==='ic')roadTxt=road;
   else if(road)roadTxt='near '+road;
   else roadTxt=name&&name!==METRO_NAME?'local area':'Greater Houston';
-  {const el=HTS_TERR&&HTS_TERR.elevationAt(cam.target.x,cam.target.z);if(el!=null&&kind!=='ic')roadTxt+=' · '+Math.round(el*3.2808)+' ft elev';}
+  {const el=HTS_TERR&&HTS_TERR.elevationAt(cam.target.x,cam.target.z);if(el!=null&&kind!=='ic')roadTxt+=' · '+Math.round(el*3.2808)+' ft est. elev';}
   $('waRoad').textContent=roadTxt;
   const mLoc=$('mHudLocLabel');
   if(mLoc)mLoc.textContent=name||CITY_NAME;
@@ -14663,7 +14664,7 @@ if(HTS_CITY_ID==='houston'){
   const sel=$('locSelect'),group=document.createElement('optgroup');
   group.label='Houston close-ups';
   for(const [id,,x,z,radius,theta] of closeUps)CAM_VIEWS[id]={theta,phi:1.17,radius,target:[x,z]};
-  for(const [id,label] of [['palmroyale','Palm Royale · Sweetwater'],['williamsview','Williams Tower · Waterwall side'],['tcenergy','TC Energy Center · Downtown'],...closeUps,['powerline','Electricity towers · East Houston'],['eztag','EZ TAG · Sam Houston Tollway']])group.append(new Option(label,id));
+  for(const [id,label] of [['palmroyale','Palm Royale · Sweetwater'],['uptownsky','Galleria · Uptown skyline'],['williamsview','Williams Tower · Waterwall side'],['tcenergy','TC Energy Center · Downtown'],...closeUps,['powerline','Electricity towers · East Houston'],['eztag','EZ TAG · Sam Houston Tollway']])group.append(new Option(label,id));
   sel.insertBefore(group,sel.children[1]||null);
 }
 $('locSelect').addEventListener('change',e=>{
@@ -14835,6 +14836,10 @@ $('todSelect').addEventListener('change',e=>{
   }
   shuffleTraffic();
 });
+if(HTS_CITY_ID==='houston'&&new URLSearchParams(location.search).get('view')==='uptownsky'){
+  const picker=$('todSelect');
+  requestAnimationFrame(()=>{picker.value='dusk';picker.dispatchEvent(new Event('change'));});
+}
 document.querySelectorAll('#dayBtns .btn').forEach(b=>b.addEventListener('click',()=>{
   if(liveMode)enterTimePreview(true);
   setSimDayOffset(b.dataset.day);

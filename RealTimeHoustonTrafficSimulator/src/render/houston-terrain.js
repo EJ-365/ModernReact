@@ -24,7 +24,13 @@ float htsRelief(vec2 xz){
   return -texture2D(uHtsRel,uv).r*15.9375*(1.0-smoothstep(uHtsNear.z-2400.0,uHtsNear.z-200.0,e))*uHtsNear.w;
 }`;
 
-export function createHoustonTerrain({ scene, groundMesh = null, base = '/data/houston/terrain/', near = 16000, seg = 320, step = 400 }) {
+// Match the 40 m relief raster near the viewer. Spend fewer vertices on
+// distant land. 400 m shifts align with both the 40 and 80 m grid.
+export function terrainAxis(i){
+  const d=Math.abs(i-150);
+  return Math.sign(i-150)*(40*Math.min(d,100)+80*Math.max(0,d-100));
+}
+export function createHoustonTerrain({ scene, groundMesh = null, base = '/data/houston/terrain/', near = 16000, seg = 300, step = 400 }) {
   const uniforms = {
     uHtsRel: { value: null },
     uHtsRelO: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -62,7 +68,7 @@ export function createHoustonTerrain({ scene, groundMesh = null, base = '/data/h
   transformed+=inverse(mat3(hM))*vec3(0.0,hD,0.0);
 }`);
       const clip = mode === 'clip' ? 'if(vHtsD-htsRelief(vHtsXZ)>0.45)discard;' : '';
-      const bank = shade ? 'diffuseColor.rgb*=mix(1.0,0.9,smoothstep(-1.5,-8.0,vHtsD));' : '';
+      const bank = shade ? 'float cutDepth=max(0.,-vHtsD); diffuseColor.rgb*=mix(vec3(1.),vec3(.89,.96,.82),smoothstep(.6,3.,cutDepth)); diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.78,.76),smoothstep(3.,10.,cutDepth));' : '';
       const nearCut = mode === 'far' ? 'if(uHtsNear.z>0.0&&abs(vHtsXZ.x-uHtsNear.x)<uHtsNear.z&&abs(vHtsXZ.y-uHtsNear.y)<uHtsNear.z)discard;' : '';
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\n' + GLSL_FN + '\nvarying float vHtsD; varying vec2 vHtsXZ;')
@@ -78,6 +84,11 @@ export function createHoustonTerrain({ scene, groundMesh = null, base = '/data/h
   let nearMesh = null;
   if (groundMesh) {
     const g = new THREE.PlaneGeometry(near, near, seg, seg); g.rotateX(-Math.PI / 2);
+    if(seg===300&&near===16000){
+      const pos=g.attributes.position;
+      for(let j=0;j<=seg;j++)for(let i=0;i<=seg;i++)
+        pos.setXYZ(j*(seg+1)+i,terrainAxis(i),0,terrainAxis(j));
+    }
     const m = groundMesh.material.clone();
     m.color = groundMesh.material.color; /* night/weather tint stays shared */
     m.onBeforeCompile = groundMesh.material.onBeforeCompile;
@@ -116,7 +127,7 @@ export function createHoustonTerrain({ scene, groundMesh = null, base = '/data/h
 
   /** absolute ground elevation (metres above sea level) from the 400 m grid, bilinear; null outside coverage */
   function elevationAt(x, z) {
-    if (!elev) return null;
+    if (!elev || !Number.isFinite(x) || !Number.isFinite(z)) return null;
     const m = elevMeta, fx = (x - m.x0) / m.cell - 0.5, fz = (z - m.z0) / m.cell - 0.5;
     if (fx < 0 || fz < 0 || fx > m.w - 1 || fz > m.h - 1) return null;
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, W = m.w;
@@ -133,7 +144,7 @@ export function createHoustonTerrain({ scene, groundMesh = null, base = '/data/h
       t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
       uniforms.uHtsRel.value = t; uniforms.uHtsRelOn.value = 1;
     });
-    const elP = fetch(base + d.elev.file).then((r) => r.arrayBuffer()).then((b) => { elev = new Int16Array(b); elevMeta = d.elev; });
+    const elP = fetch(base + d.elev.file).then((r) => r.arrayBuffer()).then((b) => { if(b.byteLength!==d.elev.w*d.elev.h*2)throw Error("Elevation size mismatch"); elev = new Int16Array(b); elevMeta = d.elev; });
     return Promise.all([texP, elP]).then(() => info);
   }).catch((e) => { console.warn('[HTS] terrain unavailable', e); return null; });
 

@@ -98,8 +98,12 @@ export function cityLight(){
           vec3 rayH=reflect(-viewH,normalH);
           float skyVariation=.95+.05*sin(dot(cityP.xz,vec2(.039,.027)));
           vec3 skyH=mix(vec3(.025,.042,.062),vec3(.48,.64,.8),smoothstep(-.58,.2,rayH.y+.46*hH));
-          float weightH=(1.-abs(normalH.y))*houDay*(.031+.038*rimH+.022*hH)*skyVariation;
-          outgoingLight=mix(outgoingLight*(.72-.14*hH),skyH,weightH);
+          float weightH=(1.-abs(normalH.y))*houDay*(.115+.12*rimH+.095*hH)*skyVariation;
+          // Retain the facade texture. Vary the daylight bounce by face orientation.
+          float faceH=dot(normalH.xz,vec2(.74,-.55));
+          skyH*=.87+.19*faceH;
+          vec3 litGlass=mix(outgoingLight*(.72-.14*hH),outgoingLight*1.18,houDay);
+          outgoingLight=mix(litGlass,skyH,weightH);
           outgoingLight+=vec3(.026,.018,.012)*(1.-houDay)*hH*(1.-abs(normalH.y))*smoothstep(120.,850.,cameraPosition.y);
         `}
         #include <opaque_fragment>`);

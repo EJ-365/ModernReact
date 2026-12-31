@@ -75,10 +75,10 @@ function makeMaterials() {
     yieldMark:new THREE.MeshLambertMaterial({color:0xdcdad0,side:THREE.DoubleSide}),
     curb: new THREE.MeshLambertMaterial({map:concrete,color:0xe3dfda}),
     surface: new THREE.MeshLambertMaterial({ map: asphalt, vertexColors: true, emissive: 0x000000, emissiveIntensity: 0 }),
-    deck: new THREE.MeshLambertMaterial({ map: concrete, color: 0x8e8c86, side: THREE.DoubleSide }),
+    deck: new THREE.MeshLambertMaterial({ map: concrete, color: 0xbebbb3, side: THREE.DoubleSide }),
     under: new THREE.MeshLambertMaterial({ color: 0x5c5b56, side: THREE.DoubleSide }),
-    pier: new THREE.MeshLambertMaterial({ map: concrete, color: 0x85837d }),
-    berm: new THREE.MeshLambertMaterial({ color: 0xb9b4a8, side: THREE.DoubleSide }),
+    pier: new THREE.MeshLambertMaterial({ map: concrete, color: 0xb2afa6 }),
+    berm: new THREE.MeshLambertMaterial({ color: 0x858d65, side: THREE.DoubleSide }),
   };
 }
 
@@ -394,6 +394,8 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
     }
     if (raised) {
       const dk = buckets('deck');
+      // Inside faces close the transparent gap under each parapet when seen from traffic.
+      wall(dk, hw, 0, .9); wall(dk, -hw, 0, .9);
       wall(dk, hw + 0.25, -1.7, 0.9); wall(dk, -hw - 0.25, -1.7, 0.9);
       strip(dk, hw, hw + 0.25, 0.9, 0, 0); strip(dk, -hw - 0.25, -hw, 0.9, 0, 0);
       const un = buckets('under'), b = un.vc;
@@ -408,7 +410,7 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
       let next = 12;
       for (let i = 0; i < f.n; i++) if (f.cum[i] >= next && ys[i] > 3.2) {
         next = f.cum[i] + 34;
-        buckets.piers.push([f.pts[2 * i], f.pts[2 * i + 1], ys[i] + cls.y - 1.7, Math.atan2(-f.nz[i], f.nx[i]), w]);
+        buckets.piers.push([f.pts[2 * i], f.pts[2 * i + 1], ys[i] + cls.y - 1.7, Math.atan2(-f.nz[i], f.nx[i]), w * sc[i]]);
       }
     }
     stats.ways++;
@@ -458,8 +460,8 @@ export function createHoustonRoads({ parent, k = 1, kv = k, base = '/data/housto
         const colH = Math.max(0.5, top - 1.2), n = nCol(w), d = n === 1 ? Math.min(2.0, 1.1 + w * 0.06) : 1.25;
         const cx = Math.cos(ang), cz = -Math.sin(ang);
         for (const o of offsets) {
-          /* columns run 14 m below grade: hidden by flat ground, they reach the bottom of bayou cuts (houston-terrain) */
-          t.set(X(x + cx * o), baseY - 14 * kv, Z(z + cz * o)); s.set(d * k, (colH + 14) * kv, d * k); m4.compose(t, q, s); ic.setMatrixAt(jc++, m4);
+          /* columns run 16 m below grade: hidden by flat ground, they reach the bottom of bayou cuts (houston-terrain) */
+          t.set(X(x + cx * o), baseY - 16 * kv, Z(z + cz * o)); s.set(d * k, (colH + 16) * kv, d * k); m4.compose(t, q, s); ic.setMatrixAt(jc++, m4);
         }
         t.set(X(x), baseY + colH * kv, Z(z)); s.set(w * 0.9 * k, 1.2 * kv, 1.9 * k); m4.compose(t, q, s); im.setMatrixAt(j++, m4);
       }

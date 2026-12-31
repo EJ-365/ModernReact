@@ -31,16 +31,16 @@ export function graniteMaterial(tex,aniso){
       }
       return tex(c,aniso);
     }
-    g.fillStyle='#79483f';g.fillRect(0,0,512,512);
+    g.fillStyle='#ae7562';g.fillRect(0,0,512,512);
     for(let f=0;f<8;f++)for(let b=0;b<8;b++){
       const x=b*64,y=f*64,r=(f*41+b*17+b*f*7)%97;
-      g.fillStyle='#533533';g.fillRect(x,y,6,64);
-      g.fillStyle='#a17160';g.fillRect(x+6,y,4,64);
+      g.fillStyle='#815147';g.fillRect(x,y,6,64);
+      g.fillStyle='#d7a28b';g.fillRect(x+6,y,4,64);
       g.fillStyle='#3e2e30';g.fillRect(x+12,y+7,42,47);
       const glass=g.createLinearGradient(x,y+10,x,y+52);
-      glass.addColorStop(0,r<65?'#405262':'#364654');glass.addColorStop(1,'#17202a');
+      glass.addColorStop(0,r<65?'#8298a6':'#708592');glass.addColorStop(1,'#465466');
       g.fillStyle=glass;g.fillRect(x+15,y+11,36,41);
-      g.fillStyle='#936354';g.fillRect(x+10,y+54,46,3);
+      g.fillStyle='#bb8572';g.fillRect(x+10,y+54,46,3);
       g.fillStyle='#1c222a';g.fillRect(x+32,y+11,2,41);
     }
     return tex(c,aniso);
