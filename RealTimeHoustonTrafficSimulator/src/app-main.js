@@ -1450,13 +1450,30 @@ function puffMaterial(tex,op){
   }
   // Share textures across the sky. Limit upper banks from street level.
   const ice=cirrusTexture(),cells=dottedCloudTexture();
+  // Broad, gently rippled mid-level banks share one mesh and one texture.
+  const midSheet=new THREE.PlaneGeometry(1,1,16,8);
+  midSheet.rotateX(-Math.PI/2);
+  const pos=midSheet.attributes.position;
+  for(let j=0;j<pos.count;j++)pos.setY(j,.008*Math.sin(17*pos.getX(j)+5*pos.getZ(j))+.004*Math.cos(29*pos.getZ(j)));
+  let bank=0;
   for(let i=0;i<(HTS_PEEK?4:32);i++){
     const high=i%3===0;
-    const c=cluster(high?6:8,high?0:.19,high?1:0,high?ice:cells,0);
-    const w=high?5400+rand()*3900:2800+rand()*2900;
-    c.scale.setScalar(w);
-    c.position.set((rand()-.5)*34000,high?9750+rand()*1950:3750+rand()*2100,(rand()-.5)*34000);
-    Object.assign(c.userData,{type:high?'ci':'ac',vx:20+rand()*22,u:high?i/33:(i-1)/32,baseOp:0,upper:true,ground:i%2===0});
+    const c=high?cluster(6,0,1,ice,0):new THREE.Mesh(midSheet,new THREE.MeshBasicMaterial({
+      map:cells,transparent:true,opacity:0,depthWrite:false,fog:false,side:THREE.DoubleSide
+    }));
+    if(high){
+      c.scale.setScalar(5400+rand()*3900);
+      c.position.set((rand()-.5)*34000,9750+rand()*1950,(rand()-.5)*34000);
+      Object.assign(c.userData,{type:'ci',vx:20+rand()*22,u:i/33,baseOp:0,upper:true,ground:i%2===0});
+    }else{
+      const angle=bank*2.39996,radius=2700+2700*Math.sqrt(bank);
+      c.position.set(radius*Math.cos(angle),3900+420*Math.sin(bank*3.7),radius*Math.sin(angle));
+      c.rotation.y=.38+.18*Math.sin(bank*1.9);
+      c.scale.set(13800+2400*Math.cos(bank),9500,6800+1200*Math.sin(bank));
+      c.material.forceSinglePass=true;
+      Object.assign(c.userData,{type:'ac',vx:27,u:bank/21,baseOp:0,upper:true,ground:true});
+      bank++;
+    }
     c.visible=false;clouds.add(c);
   }
   /* stratus / overcast deck: wide, flat, lumpy grey sheets (no smooth oval) */
@@ -14145,7 +14162,7 @@ function envUpdate(dt,h){
       const ty=c.userData.type||'cu';
       /* soft threshold + eased opacity: puffs fade in/out as the measured cover changes instead of popping */
       const on=amt[ty]>0?clamp((amt[ty]-c.userData.u)*8+Math.min(.5,amt[ty]*3),0,1):0;
-      const base0=on>0?on*(ty==='cu'?clamp(0.72+cl*0.25,0,0.97):ty==='ac'?0.82:ty==='ci'?0.24+0.35*dayN:clamp(0.35+cl*0.55,0,0.9))*lerp(1,0.35,nightF):0;
+      const base0=on>0?on*(ty==='cu'?clamp(0.72+cl*0.25,0,0.97):ty==='ac'?0.94:ty==='ci'?0.24+0.35*dayN:clamp(0.35+cl*0.55,0,0.9))*lerp(1,0.35,nightF):0;
       const base=c.userData.opS=c.userData.opS==null?base0:lerp(c.userData.opS,base0,clamp(dt*0.5,0,1));
       c.userData.baseOp=base;
       /* high clouds keep catching the sun for a while after sunset (that's when the dotted altocumulus glows) */
@@ -15342,7 +15359,7 @@ function frame(now){
   const skyFade=flyingClouds?1:inOSM?0:clamp(1-mapT,0,1)*clamp((650-camera.position.y)/400,0,1);
   for(const c of clouds.children){
     const base=(c.userData&&c.userData.baseOp!=null)?c.userData.baseOp:0.85;
-    c.material.opacity=base*skyFade*(c.userData.nearFade??1)*(flyingClouds?1:clamp((c.position.y-camera.position.y+40)/260,0,1));
+    c.material.opacity=base*(c.userData.type==='ac'&&!inOSM&&!flyingClouds?clamp(1-mapT,0,1):skyFade)*(c.userData.nearFade??1)*(flyingClouds?1:clamp((c.position.y-camera.position.y+40)/260,0,1));
     c.visible=c.material.opacity>.006&&(!c.userData.upper||c.userData.ground||flyingClouds);
   }
   if(!HTS_PEEK){

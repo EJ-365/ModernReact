@@ -96,14 +96,19 @@ export function cityLight(){
         `:`
           float hH=smoothstep(0.,195.,cityP.y);
           vec3 rayH=reflect(-viewH,normalH);
-          float skyVariation=.95+.05*sin(dot(cityP.xz,vec2(.039,.027)));
-          vec3 skyH=mix(vec3(.025,.042,.062),vec3(.48,.64,.8),smoothstep(-.58,.2,rayH.y+.46*hH));
-          float weightH=(1.-abs(normalH.y))*houDay*(.115+.12*rimH+.095*hH)*skyVariation;
-          // Retain the facade texture. Vary the daylight bounce by face orientation.
           float faceH=dot(normalH.xz,vec2(.74,-.55));
-          skyH*=.87+.19*faceH;
-          vec3 litGlass=mix(outgoingLight*(.72-.14*hH),outgoingLight*1.18,houDay);
-          outgoingLight=mix(litGlass,skyH,weightH);
+          float horizonH=smoothstep(-.45,.32,rayH.y+.31*hH);
+          vec3 skyH=mix(vec3(.052,.066,.085),vec3(.27,.53,.83),horizonH);
+          float weightH=(1.-abs(normalH.y))*houDay*(.065+.16*rimH+.055*hH);
+          #ifdef USE_COLOR
+            // Preserve each tower's tint and let solid spandrels interrupt reflections.
+            float stoneH=smoothstep(-.035,.12,vColor.r-vColor.b);
+            skyH*=mix(vec3(.32),vec3(1.26),clamp(vColor.rgb,0.,1.));
+            weightH*=(1.-.78*stoneH)*(1.-.83*trimMask);
+            outgoingLight*=mix(vec3(1.),vec3(1.58,1.19,.88),stoneH*houDay);
+          #endif
+          vec3 litGlass=mix(outgoingLight*(.72-.14*hH),outgoingLight*(1.43+.32*faceH),houDay);
+          outgoingLight=mix(litGlass,skyH*(.91+.32*faceH),weightH);
           outgoingLight+=vec3(.026,.018,.012)*(1.-houDay)*hH*(1.-abs(normalH.y))*smoothstep(120.,850.,cameraPosition.y);
         `}
         #include <opaque_fragment>`);

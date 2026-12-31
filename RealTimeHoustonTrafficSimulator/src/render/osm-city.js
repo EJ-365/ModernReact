@@ -144,7 +144,7 @@ function makeMaterials(aniso,houston) {
       float ribMask=towerCoverage(vTowerTrim.x,abs(vTowerTrim.z));
       float bandMask=towerCoverage(vTowerTrim.y,max(0.,vTowerTrim.w));
       float trimMask=max(ribMask,bandMask);
-      vec3 ribColor=vTowerTrim.z<0.?vec3(.205,.198,.182):vec3(.096,.119,.136);
+      vec3 ribColor=vTowerTrim.z<0.?vec3(.59,.54,.46):vec3(.24,.275,.30);
       diffuseColor.rgb=mix(diffuseColor.rgb,ribColor,ribMask);
       diffuseColor.rgb*=1.-.39*bandMask;
     `).replace('#include <emissivemap_fragment>',`
@@ -350,9 +350,15 @@ export async function loadOsmCity(o) {
     if(wells)_c.set('#388b87');
     if(name==='609 Main')_c.set('#74abc5');
     if(name==='Bank of America Tower')_c.set('#6799a7');
-    if(houston&&cls==='glass')_c.lerp(reflectedSkyTint,.24);
+    if(houston&&cls==='glass'){
+      if(!complex&&!col&&!wells&&name!=='609 Main'&&name!=='Bank of America Tower'){
+        const tones=['#408ecd','#a1c6d6','#d6b599','#7c909f','#eddac4','#538a94','#c39479'];
+        _c.set(tones[Math.floor(rv*tones.length)%tones.length]);
+      }
+      _c.lerp(reflectedSkyTint,.055);
+    }
     if(tc)_c.set('#f5ece1');
-    if(chase)_c.set('#9d9b94');
+    if(chase)_c.set('#ded9cc');
     const k = 0.9 + hash(seed + 1) * 0.2;
     const span=Math.max(maxX-minX,maxZ-minZ)/hs;
     const front=houston&&!tc&&cls!=='glass'&&cls!=='garage'?urbanStyle(oLat+ringArr[0]*q,oLng+ringArr[1]*q,cls,span,name,rv,frontStyle(cls,name,span,rv)):null;
@@ -368,9 +374,9 @@ export async function loadOsmCity(o) {
     const trim=chase?{pitch:3.35*hs,width:.47*hs,interval:4.12*hs,band:.24*hs,chase:true}:
       wells?{pitch:2.1*hs,width:.14*hs,interval:4.1*hs,band:.19*hs}:
       name==='Bank of America Tower'?{pitch:2.7*hs,width:.21*hs,interval:4*hs,band:.25*hs}:complex?{williams:true,pitch:1.65*hs,width:.13*hs,interval:4.18*hs,band:.13*hs}:hM>=70?{
-      pitch:bayW*(chase?2:4),width:hs*(chase?.62:.29),
-      interval:floorW*(chase?20:12+Math.floor(rv*6)),
-      band:hs*1.1,chase
+      pitch:bayW*(rv<.5?2:3),width:hs*(rv<.5?.38:.27),
+      interval:floorW*(3+Math.floor(rv*4)),
+      band:hs*.58,chase
     }:null;
     const R=bucket('roof',cx,cz);
     const startWall=B.v,startRoof=R.v;
