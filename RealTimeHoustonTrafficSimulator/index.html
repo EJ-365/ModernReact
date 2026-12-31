@@ -7,7 +7,7 @@
 *{box-sizing:border-box}body{margin:0;background:#080f17;color:#faf9f6;font-family:Arial,Helvetica,sans-serif}a{color:inherit;text-decoration:none}a:hover{color:#ffbd74}a:focus-visible{outline:3px solid #ffa64d;outline-offset:6px}
 main{position:relative;isolation:isolate;min-height:100svh;display:flex;flex-direction:column;padding:0 6vw}
 main:before,main:after{content:"";position:absolute;inset:0;z-index:-1}
-main:before{background:url('/img/houston-sunrise.webp') center 60%/cover}
+main:before{background:url('/img/home-hero-dusk.webp') center 60%/cover}
 main:after{background:linear-gradient(0deg,#060e16 0%,#060e16b0 15%,transparent 50%,#06102160 80%,#061021a6),linear-gradient(90deg,#050d19f5,#071220aa 36%,#07122008 80%)}
 header,nav,footer,.row,.action,.link{display:flex;align-items:center}header,footer,.link{justify-content:space-between}header{height:88px;border-bottom:1px solid #ffffff30}
 nav{gap:30px;font-size:14px}
@@ -69,9 +69,9 @@ dialog div{display:flex;align-items:center;justify-content:space-between;padding
  .filters{display:flex;gap:10px;margin:0 0 20px}.filters button{cursor:pointer;background:transparent;border:1px solid #577083;color:#dae7ee;padding:9px 18px;border-radius:30px;font:inherit;font-size:14px}.filters button[aria-pressed=true]{background:#efb271;color:#07111c;border-color:#efb271}.credits{font-size:13px;color:#aec1ce;line-height:1.8;margin-top:20px}.credits a,.item a{text-decoration:underline;text-underline-offset:3px}.credits summary{cursor:pointer}.artist-card img{object-fit:cover;object-position:50% 20%}
  .filters{flex-wrap:wrap}.filters button{padding:8px 13px}#artistQuery{font:inherit;font-size:16px;padding:10px 18px;border:1px solid #577083;border-radius:30px;background:#0c1925;color:#fff;margin-left:auto;max-width:100%;min-width:0}#artistQuery::placeholder{color:#aec1ce}.trackArt{background:linear-gradient(#2e414e,#07131f)}.artist-card.trackArt img{object-fit:contain;object-position:center;height:69%}.artist-card.trackArt figcaption{padding-top:20%}#noMatches{padding:2em 0;color:#c7d3dd}@media(max-width:650px){#artistQuery{width:100%}}
 .navIcon,.link .navIcon{width:20px;height:20px;display:inline-block;vertical-align:middle;color:inherit}
-main:before{filter:none;background-position:65% 52%}
+main:before{filter:none;background-position:55% 64%}
 main:after{background:linear-gradient(90deg,#040e1beb,transparent 84%),linear-gradient(0deg,#060e16,transparent 45%,#06102188)}
-.hx-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
+.hx-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
 .hx-gallery .hx-wide{grid-column:1/-1;grid-row:auto;aspect-ratio:2.65}
 .hx-gallery .hx-shot:not(.hx-wide){aspect-ratio:1.45}
 .hx-shot img{object-fit:cover;width:100%;height:100%}
@@ -80,7 +80,7 @@ main:after{background:linear-gradient(90deg,#040e1beb,transparent 84%),linear-gr
 .artist-card figcaption{position:relative;padding:16px;background:none}
 .artist-card h3{font-size:clamp(17px,1.55vw,23px);overflow-wrap:anywhere}
 .filters button{white-space:nowrap}
-@media(max-width:700px){.hx-gallery{grid-template-columns:1fr 1fr}.hx-gallery .hx-wide,.hx-gallery figure:last-child{grid-column:1/-1;aspect-ratio:1.65}.hx-gallery figcaption{font-size:11px;padding:8px}.filters{flex-wrap:wrap}}
+@media(max-width:700px){.hx-gallery{grid-template-columns:1fr 1fr}.hx-gallery .hx-wide{grid-column:1/-1;aspect-ratio:1.65}.hx-gallery figcaption{font-size:11px;padding:8px}.filters{flex-wrap:wrap}}
 @media(prefers-reduced-motion:no-preference){
 main:before{animation:arrival 1.6s ease-out}
 @keyframes arrival{from{transform:scale(1.045)}to{transform:scale(1)}}
@@ -105,9 +105,9 @@ main:before{animation:arrival 1.6s ease-out}
 </div>
 <a class="down" href="#inside">Explore below <span class="arrow">↓</span></a></main>
 <div class="more">
-<section id="inside"><div class="label">City views</div><h2>Houston from above</h2><div class="hx-gallery"><figure class="hx-shot hx-wide"><img src="/img/houston-sunrise.webp" loading="lazy" alt="Illustrated aerial view over Buffalo Bayou"><figcaption>Buffalo Bayou at sunrise · Illustration</figcaption></figure>
-        <figure class="hx-shot"><img src="/img/home-bayou-day.webp" alt="Houston skyline across parkland" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Skyline from the park</figcaption></figure>
-        <figure class="hx-shot"><img src="/img/home-hero-dusk.webp" alt="Downtown Houston skyline" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Downtown at dusk</figcaption></figure>
+<section id="inside"><div class="label">City views</div><h2>Downtown Houston</h2><div class="hx-gallery">
+        <figure class="hx-shot hx-wide"><img src="/img/home-bayou-day.webp" alt="Houston skyline across parkland" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Skyline from the park</figcaption></figure>
+        <figure class="hx-shot"><img src="/img/home-hero-dusk.webp" alt="Downtown Houston skyline" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Downtown Houston at dusk</figcaption></figure>
         <figure class="hx-shot"><img src="/img/home-skyline-night.webp" alt="Downtown Houston at night with lit office windows" width="1400" height="787" loading="lazy" decoding="async"><figcaption>Downtown after dark</figcaption></figure>
       </div></section>
 <section id="features"><div class="label">Features</div><h2>On the road and in the air</h2><div class="grid"><div class="item"><small>01 / Traffic</small><h3>Follow the freeway rush</h3><p>Watch cars and METRO buses cross Houston. Yellow school buses join them during the school term. The traffic panel shows measured speeds where fresh reports are available.</p></div><div class="item"><small>02 / Routes</small><h3>Plan a drive</h3><p>Search for a destination, choose a starting point and follow your route through the city.</p></div><div class="item"><small>03 / Flight</small><h3>Take off from Houston</h3><p>Fly over the bayous or choose a destination on the globe. Houston has the most detail of the 58 cities.</p></div><div class="item"><small>04 / Live aircraft</small><h3>Watch an arrival</h3><p>Select a plane or flight card to follow its path and see its reported speed, altitude and heading.</p></div><div class="item"><small>05 / Weather</small><h3>See the sky change</h3><p>Watch daylight fade over downtown. Live mode uses Houston time and available weather reports.</p></div><div class="item"><small>06 / Photo mode</small><h3>Frame your own view</h3><p>Press P to hide the controls and capture a clear view of the skyline. Press it again to bring them back.</p></div><div class="item"><small>07 / Houston radio</small><h3>Tune in across town</h3><p>Try rock on 94.5 The Buzz, soft hits on Sunny 99.1 or Christian music on KSBJ 89.3. Use the arrows to switch stations.</p></div>
