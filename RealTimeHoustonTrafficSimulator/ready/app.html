@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="11.14.10">
+<meta name="application-version" content="11.14.11">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Houston Traffic Simulator · 3D Live · Ejay Gabriel</title>
 <meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard scenarios. Created by Ejay Gabriel.">
@@ -729,7 +729,7 @@
     justify-content:center;gap:14px;width:min(780px,88vw);margin:0 auto}
   #loading .lcopy{display:flex;flex-direction:column;align-items:center;gap:10px;padding:0;
     background:none;border:0;max-width:100%}
-  #loading .lsign{font-weight:800;font-size:clamp(16px,2.6vw,24px);letter-spacing:.12em;text-transform:uppercase;
+  #loading .lsign{font-weight:800;font-size:clamp(11px,3.7vw,24px);letter-spacing:.12em;text-transform:uppercase;
     color:#fff6ea;text-align:center;text-shadow:0 2px 12px rgba(20,8,0,.35);white-space:nowrap}
   #loading .lbar{width:min(220px,52vw);height:3px;border-radius:999px;background:rgba(20,10,4,.35);
     overflow:hidden;border:0}
@@ -1148,7 +1148,7 @@ body.m-tab-go #controlScroll>#studyGroup{display:block}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.14.10</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.14.11</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1826,7 +1826,7 @@ body.m-tab-go #controlScroll>#studyGroup{display:block}
       <div class="lbar" aria-hidden="true"><i></i></div>
     </div>
     <div class="lcity">
-      <img src="/img/houston-skyline-dusk-light.png" alt="" width="1600" height="640" decoding="async">
+      <img src="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%201000%20390'%3e%3ctitle%3eDowntown%20Houston%20from%20the%20Buffalo%20Bayou%20side%3c/title%3e%3cdefs%3e%3cradialGradient%20id='glow'%3e%3cstop%20stop-color='%23ffdc85'%20stop-opacity='.89'/%3e%3cstop%20offset='1'%20stop-color='%23ff9e38'%20stop-opacity='0'/%3e%3c/radialGradient%3e%3clinearGradient%20id='fade'%20x2='0'%20y2='1'%3e%3cstop%20stop-color='white'/%3e%3cstop%20offset='1'/%3e%3c/linearGradient%3e%3cmask%20id='water'%3e%3cpath%20fill='url(%23fade)'%20d='M0%20273H1000V388H0Z'/%3e%3cpath%20stroke='%23000'%20stroke-width='2'%20d='M0%20278H1000M0%20283H1000M0%20290H1000M0%20298H1000M0%20307H1000M0%20317H1000M0%20329H1000M0%20343H1000M0%20358H1000'/%3e%3c/mask%3e%3cg%20id='city'%3e%3cpath%20fill='%23572510'%20d='M34%20270V215H62V200H90V172H119V229H174V190H202V155H232V206H269V180H311V143H342V193H378V163H417V208H487V118H521V195H575V156H610V212H684V168H731V184H765V147H808V199H884V179H915V225H963V270Z'/%3e%3c!--%20Western%20skyline,%20with%20the%20stepped%20gables,%20antenna,%20Chase%20chamfer%20and%20rounded%20Wells%20Fargo%20roof.%20--%3e%3cpath%20fill='%23311912'%20d='M22%20270V249H46V207L60%20203H101V249H114V160H122V151H132V142H141V117H146V112H155V87H160V83H165V79H167V83H173V87H177V103H181V126H185V144H189V270H194V71L208%2066H258L263%2069V270H277V147L295%20138L310%20150V171H330V207H339V131H342L344%2043L346%20131H349V215H370V270H382V31Q389%2020%20418%2020H439L448%2024V270H460V89H467V79H475V71H483V63H490V57H499V51H511V57H520V63H527V72H535V82H543V92H547V270H555V210H575V144H621V270H637V60L649%2058V53H667V49H690V54H703L713%2059V270H719V176H744V218H759V270H784V145H790V135H809V145H814V270H824V87Q854%2075%20884%2081L893%2088V270H901V131Q923%20124%20944%20131V270Z'/%3e%3cpath%20fill='%23211514'%20d='M8%20270V261H38V249H89V256H106V224H155V244H181V235H248V255H266V227H292V247H327V242H370V216H409V247H439V207H456V197H470V188H483V195H498V204H510V245H540V219H589V249H623V227H662V241H701V211H750V246H774V235H834V250H873V213H908V242H964V259H990V271Z'/%3e%3c/g%3e%3c/defs%3e%3cellipse%20cx='539'%20cy='202'%20rx='363'%20ry='195'%20fill='url(%23glow)'/%3e%3ccircle%20cx='548'%20cy='186'%20r='66'%20fill='%23ffcf79'/%3e%3cuse%20href='%23city'/%3e%3cg%20mask='url(%23water)'%20opacity='.38'%3e%3cuse%20href='%23city'%20transform='translate(0%20398)%20scale(1%20-.47)'/%3e%3c/g%3e%3cpath%20stroke='%23271410'%20stroke-width='3'%20d='M8%20271H990'/%3e%3c/svg%3e" alt="" width="1000" height="390" fetchpriority="high">
     </div>
   </div>
 </div>
