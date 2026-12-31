@@ -14118,6 +14118,7 @@ function envUpdate(dt,h){
     const lo=wxBlend.cLow==null?cl:wxBlend.cLow,md=wxBlend.cMid==null?cl*0.5:wxBlend.cMid,hiC=wxBlend.cHigh==null?0.2:wxBlend.cHigh;
     /* fraction of each layer's sprites shown = that deck's measured coverage; low deck >70% or rain = solid stratus */
     // Block upper cloud banks behind an opaque low deck.
+    const flyingT=!!(window.HTS_TOUR&&HTS_TOUR.active&&HTS_TOUR.state&&HTS_TOUR.state.kind==='plane');let mist=0;
     const transmission=flyingT?1:1-THREE.MathUtils.smoothstep(lo,.58,.96);
     const skyNote=document.getElementById('skyEstimate');
     if(skyNote&&performance.now()>(skyNote.nextCheck||0)){
@@ -14135,7 +14136,7 @@ function envUpdate(dt,h){
       st:clamp(Math.max((lo-0.6)*2.5,rn*1.3),0,1)};
     const grey=lerp(1,0.55,clamp(rn*1.2+Math.max(0,cl-0.85)*2,0,1));
     /* plane tours fly through the real cloud deck: inside a puff the view whites out briefly, like a real window */
-    const flyingT=!!(window.HTS_TOUR&&HTS_TOUR.active&&HTS_TOUR.state&&HTS_TOUR.state.kind==='plane');let mist=0;
+
     _cloudU.uCloudTime.value+=Math.min(drift,.4)*.052;
     _cloudU.uSunV.value.copy(sun.position).sub(sun.target.position).normalize().transformDirection(camera.matrixWorldInverse);
     for(const c of clouds.children){
