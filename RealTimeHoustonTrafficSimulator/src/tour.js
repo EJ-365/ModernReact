@@ -1,3 +1,4 @@
+import {legPlan,rotorSeconds,milestone,flyoverSeconds} from './core/local-flight.js';
 import {people} from './people.js';import {flightCrew} from './crew.js';
 import {driverSeat,grips,dashboardStreets} from './driver.js';
 import {createWalk} from './walk.js';
@@ -761,11 +762,15 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
         if (!ray.ray.intersectPlane(ground, hit) || !inMap(hit)) { note('That point is outside the Houston map. Pick again.'); return; }
         e.stopPropagation();
         const what = trip.picking, pt = { x: hit.x, z: hit.z, n: 'picked map point' };
+        if(what==='flight'){trip.picking=null;divert(pt);return;}
         if (what === 'start') { const q = $('tourStartQ'); if (q) q.value = ''; setTripStart({ mode: 'point', picked: true, ...pt }); } else { const q = $('tourDestQ'); if (q) q.value = ''; setTripDest(pt); }
         note((what === 'start' ? 'Start' : 'Destination') + ' set from the map.');
       }, true);
     }
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && trip.picking) { trip.picking = null; tripSync(); } });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && trip.picking) {
+      e.stopImmediatePropagation();trip.picking=null;tripSync();
+      const status=hud.querySelector('[data-leg-note]');if(status)status.textContent='';
+    } });
   }
   const vehBtns = document.querySelectorAll('#tourVeh .btn');
   vehBtns.forEach((b) => b.addEventListener('click', () => {
@@ -773,6 +778,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     /* switching travel mode mid-trip rebuilds the same trip (same start and destination) for the new mode */
     const onNow=(document.querySelector('#tourVeh .btn.on')||{}).dataset?.veh;
     const wasTrip=S.mode==='tour'&&onNow!=='plane'&&b.dataset.veh!=='plane'&&b.dataset.veh!==onNow?(trip.dest||S.dest):null;
+    if(S.mode && onNow!==b.dataset.veh && (onNow==='plane'||b.dataset.veh==='plane'))stop();
     if(wasTrip)stop();
     if(walker || (walking && S.mode))stop();
     $('walkHint').hidden=!walking;
@@ -788,7 +794,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
   function planLevel(){if(S.wx?.km)S.wx.alt=routeLevel(S.wx.km,flightModel(),S.wx.east);}
   function acName() { const id = S.planeStyle === 'jet' ? S.jetModel : S.planeStyle === 'heli' ? (S.heliModel || 'heli') : S.planeStyle; const a = AIRCRAFT.find((q) => q[0] === id); return a ? a[1] : 'Plane'; }
   function acRows() {
-    const v = ($('tourAc') || {}).value || '', heli = v === 'heli';
+    const v = ($('tourAc') || {}).value || '', heli = ['heli','uh60','ah64','ch47'].includes(v);
     const rw = $('tourRwRow'); if (rw) rw.style.display = heli ? 'none' : '';
     const a = AIRCRAFT.find((q) => q[0] === v);
     const hn = $('tourAcNote');
@@ -1542,6 +1548,55 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     if (S.kind === 'car') S.obj.rotation.set(0, hd, 0);
     else S.obj.rotation.set(-pitch, hd, roll, 'YXZ');
   }
+  function localControls(){
+    return S.kind==='plane' && S.localHome && !S.wx && houstonTour() && ['tour','free'].includes(S.mode);
+  }
+  function divert(target,code){
+    if(!localControls()||!target)return;
+    const airport=code?aptByCode(code)?.q:nearestAptTo(target.x,target.z)?.q;
+    if(!airport||!rwOk(airport,curNeed())){note('Choose a compatible Houston airport.');return;}
+    const leg=legPlan(S,target,airport.code);
+    if(!leg){
+      const status=hud.querySelector('[data-leg-note]');
+      if(status)status.textContent='Wait for takeoff or parking, or pick another stop.';
+      return;
+    }
+    trip.picking=null;
+    const previous=S.dest;
+    S.nextStop=null;
+    if(leg.origin){
+      start('plane','tour',target,{...leg,previous});
+      return;
+    }
+    Object.assign(S,leg,{previousStop:previous});
+    pad.classList.remove('on');
+    if(code&&S.planeStyle!=='heli'&&S.p.y>150)startLanding();
+    renderHud();
+    note('New course · '+target.n);
+  }
+  function bindLeg(){
+    const sel=hud.querySelector('[data-next]');
+    if(!sel)return;
+    const back=hud.querySelector('[data-home]');
+    back.textContent='Return to '+S.localHome.n;
+    back.onclick=()=>divert(S.localHome,S.localHome.code);
+    if(S.previousStop)sel.add(new Option('Previous · '+S.previousStop.n,'previous'));
+    for(const a of aptList())if(!a.world&&rwOk(a,curNeed()))sel.add(new Option('Airport · '+a.code,'apt:'+a.code));
+    for(const d of dests)if(inMap(d))sel.add(new Option(d.n,d.id));
+    const fly=hud.querySelector('[data-divert]');
+    sel.value=S.nextStop||'';
+    fly.disabled=!sel.value;sel.onchange=()=>{S.nextStop=sel.value;fly.disabled=!sel.value};
+    fly.onclick=()=>{
+      if(sel.value==='previous'){divert(S.previousStop,S.previousStop?.code);return;}
+      const code=sel.value.startsWith('apt:')?sel.value.slice(4):null;
+      const q=code&&aptByCode(code)?.q;
+      divert(q?{x:q.x,z:q.z,n:code,code}:findDest(sel.value),code);
+    };
+    hud.querySelector('[data-point]').onclick=()=>{
+      trip.picking='flight';
+      hud.querySelector('[data-leg-note]').textContent='Click the ground to fly there. Esc cancels.';
+    };
+  }
   function renderHud() {
     if(S.kind==="walk")return;
     const views = VIEWS[S.kind].map(([id, n], i) => '<button data-view="' + id + '" class="' + (S.view === id ? 'on' : '') + '" title="key ' + (i + 1) + '">' + n + '</button>').join('');
@@ -1581,15 +1636,20 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       + '<span id="mVsWrap" style="display:none"><b id="mVs">0</b> fpm</span>'
       + '<span id="mHdgWrap" style="display:none">HDG <b id="mHdg">000</b>°</span>'
       + '<span id="mRemWrap" style="display:none"><b id="mRem">0.0</b> mi to go</span>'
-      + '<span id="mEtaWrap" style="display:none">ETA · real time <b id="mEta">—</b></span>'
+      + '<span id="mEtaWrap" style="display:none"><span id="etaStage">ETA</span> <b id="mEta">—</b></span>'
       + '<span>trip <b id="mTrip">0.0</b> mi</span>'
       + '<span id="mLimWrap" style="display:none">limit <b id="mLim">—</b></span>'
       + '</div>'
       + (S.mode === 'crash' && crashSim ? crashSim.hudHtml() : '')
+      + (localControls()?`<div class="legPlan">
+        <button type="button" data-home></button><button type="button" data-point>Pick on map</button>
+        <select data-next aria-label="Next Houston destination"><option value="">Next stop in Houston</option></select>
+        <button type="button" data-divert>Fly there</button>
+        <small data-leg-note role="status"></small></div>`:'')
       + '<div class="row">' + views + '</div>'
       + '<div class="row" style="margin-top:6px">' + speeds
       + (S.kind === 'plane' && S.mode === 'tour' && window.HTS_WORLD_PENDING && window.HTS_WORLD_PENDING.dest === S.dest ? '<span style="color:#8a96a3;align-self:center;margin-left:6px">Land at</span><b style="align-self:center;margin-left:4px">' + window.HTS_WORLD_PENDING.apt + '</b>' : '')
-      + (S.kind === 'plane' && S.mode === 'tour' && !(window.HTS_WORLD_PENDING && window.HTS_WORLD_PENDING.dest === S.dest) ? '<span style="color:#8a96a3;align-self:center;margin-left:6px">Land at</span><select data-land="1" style="background:#1b232c;color:#dbe6f0;border:1px solid #34404c;border-radius:7px;padding:4px">' + aptList().map((a) => '<option value="' + a.code + '"' + (a.code === S.landApt ? ' selected' : '') + '>' + a.code + '</option>').join('') + '</select><button data-landnow="1">Land now</button>' : '')
+      + (S.kind === 'plane' && S.mode === 'tour' && S.planeStyle!=='heli' && !(window.HTS_WORLD_PENDING && window.HTS_WORLD_PENDING.dest === S.dest) ? '<span style="color:#8a96a3;align-self:center;margin-left:6px">Land at</span><select data-land="1" style="background:#1b232c;color:#dbe6f0;border:1px solid #34404c;border-radius:7px;padding:4px">' + aptList().filter(a=>rwOk(a,curNeed())).map((a) => '<option value="' + a.code + '"' + (a.code === S.landApt ? ' selected' : '') + '>' + a.code + '</option>').join('') + '</select><button data-landnow="1">Land now</button>' : '')
       + (S.mode === 'free' ? '<span style="color:#8a96a3;align-self:center;margin-left:6px">' + (S.kind === 'car' ? 'W/S throttle · A/D steer' : 'W/S pitch · A/D bank · Q/E yaw · Shift/X throttle') + '</span>' : '') + '</div>'
       + '<div class="row" style="margin-top:6px;flex-wrap:wrap"><span style="color:#8a96a3">' + (S.kind === 'car' ? 'Garage</span><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));width:100%;gap:4px;max-height:145px;overflow:auto">' + styles + '</div>' : 'Aircraft</span><b style="align-self:center;margin:0 4px">' + acName() + '</b>') + '<span style="color:#8a96a3;margin-left:4px">' + (S.kind === 'car' ? 'Color' : 'Main') + '</span>' + cols + accs
       + '<span class="snd"><button type="button" class="mute' + (S.soundOn ? '' : ' on') + '" data-mute="1" title="Mute engine sound (M)">' + (S.soundOn ? 'Sound' : 'Muted') + '</button>'
@@ -1597,6 +1657,17 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       + (S.kind==='plane'||S.carStyle!=='moto'?`<button type="button" data-person aria-pressed="${driver}" class="${driver?'on':''}">${crewRole()} ${driver?'on':'off'}</button><select data-crew aria-label="Choose ${crewRole()}">${people.map(([name],i)=>'<option value="'+i+'" '+(i===driverId?'selected':'')+'>'+name+'</option>').join('')}</select>`:'')
       + '<button type="button" class="' + (S.musicOn ? 'on' : '') + '" data-music="1" title="Shuffle music · ' + music.trackCount + ' songs">Music</button>'
       + '<input type="range" min="0" max="100" value="' + Math.round(S.soundVol * 100) + '" data-vol="1" title="Engine / radio volume" aria-label="Tour volume"/></span></div>';
+    bindLeg();
+    if(S.kind==='plane'){
+      const row=hud.querySelector('[data-mute]')?.closest('.row');
+      if(row){
+        const fold=document.createElement('details');
+        fold.className='airOptions';
+        fold.innerHTML='<summary>Aircraft, crew &amp; sound</summary>';
+        row.before(fold);fold.append(row);
+        fold.open=!!S.optionsOpen;fold.ontoggle=()=>{if(fold.isConnected){S.optionsOpen=fold.open;applyHudPos()}};
+      }
+    }
     applyHudPos();
     hud.classList.toggle('hid', !!S.hudHid);
     hudPeek.classList.toggle('on', !!(S.mode && S.hudHid));
@@ -1666,7 +1737,7 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
       if (/toFaf|final/.test(S.phase)) { S.phase = 'cruise'; S.landNow = false; startLanding({ force: true }); }
     });
     const ln = hud.querySelector('[data-landnow]'); if (ln) ln.addEventListener('click', () => {
-      if (/roll|parked|rollout/.test(S.phase)) { note('Wait until you’re airborne, then Land now.'); return; }
+      if (/roll|parked|taxi/.test(S.phase)) { note('Wait until you’re airborne, then Land now.'); return; }
       if (/toFaf|final/.test(S.phase)) { note('Already on approach to ' + (S.rw ? S.rw.code : S.landApt) + '.'); return; }
       if (!startLanding({ force: true })) note('Could not start landing — check the airport list.');
     });
@@ -1720,11 +1791,14 @@ export function createTour({ scene, camera, cam, camGoal, geoToWorld, getTraffic
     }
     const trip = hud.querySelector('#mTrip'); if (trip) trip.textContent = (S.odo / 1609.344).toFixed(1);
     const rw = hud.querySelector('#mRemWrap'), ew = hud.querySelector('#mEtaWrap');
-    if (S.mode === 'tour' && S.remain != null && S.phase !== 'arrived' && S.phase !== 'parked') {
-      if (rw) { rw.style.display = ''; const r = hud.querySelector('#mRem'); if (r) r.textContent = (S.remain / 1609.344).toFixed(1); }
+    if (S.mode === 'tour' && S.remain != null && S.phase !== 'arrived' && !['parked','heliParked'].includes(S.phase)) {
+      if (rw) { rw.style.display = ['orbit','rollout'].includes(S.phase)?'none':''; const r = hud.querySelector('#mRem'); if (r) r.textContent = (S.remain / 1609.344).toFixed(1); }
       const et = wallSeconds(S.kind === 'car' ? etaSec() : planeEtaSec(),S.speedX);
       if (ew && et != null) {
         ew.style.display = '';
+        const label=milestone(S)+' ETA · '+(S.destTz&&S.destTz!=='America/Chicago'?'local':'CT');
+        const stage=hud.querySelector('#etaStage');
+        if(stage&&stage.textContent!==label)stage.textContent=label;
         const at = new Date(Date.now() + et * 1000);
         const e = hud.querySelector('#mEta');
         if (e) {
@@ -2033,6 +2107,8 @@ function icRealLeft(x, z, t) {
     S.kind = kind; S.mode = mode; S.dest = dest; S.destTz = (dest && dest.tz) || null; S.view = 'chase'; S.v = 0; S.pitch = 0; S.roll = 0; S.s = 0; S._si = 0; S.progBase = 0; S.route = null; S._eta = null; S._etaF = 0; S._cm = null; S.phase = ''; S.odo = 0; S.vy = 0; S.taxi = null; S.pull = null;
     S.turnSide=0;S.waitOrigin=null;S.stalledFor=0;S.bypass=null;S.detourAfter=0;S.taxiChecked=false;S.checkedBay=false;S.parkingReady=false;S.loadingDrive=false;S.th0 = camGoal.theta; S.ph0 = camGoal.phi; camGoal.radius = kind === 'car' ? 14 : 45; camGoal.phi = 1.25; S.ph0 = 1.25;
     const cx = origin.x, cz = origin.z;
+    S.localHome=null;S.nextStop=null;S.previousStop=opts.previous||null;S.rw=null;S.heliPad=null;S.landNow=false;S.flare=0;S.rollT=0;S.remain=null;
+    if(trip.picking==='flight')trip.picking=null;
     S.origin = { x: cx, z: cz }; S.leg = 'out'; S.waitT = 0; S.orbT = 0;
     if (kind === 'car') {
       const localDrive=houstonTour()&&!opts.icRoute;
@@ -2193,16 +2269,21 @@ function icRealLeft(x, z, t) {
         /* flat map metres per real metre along this route, so speed / ETA match the real great-circle trip */
         S._todNote = 0; S.icK = S.wx && S.wx.km ? Math.max(0.3, S.trip0 / (S.wx.km * 1000)) : 1; S.icKNow = 1;
         S.flightT0 = performance.now();
-        const cruiseKt = S.planeStyle === 'jet' ? 220 : 110;
-        /* Cruise + takeoff + short orbit + short-final approach (matches planeEtaSec) */
-        S.flightEta0 = S.trip0 / (cruiseKt * KT) + 28 + 22 + (S.planeStyle === 'jet' ? 55 : 85);
+        S.remain=S.trip0;
         S._ga = 0;
         if (opts.arrive) { /* arriving from another city on the world map: already airborne, inbound to the landing airport */
           S.p.set(opts.arrive.x, 3500 * FT, opts.arrive.z); S.hd = Math.atan2(dest.x - S.p.x, dest.z - S.p.z);
           S.v = 220 * KT; S.phase = 'cruise'; S.rwLen = 0;
         }
       } else {
+        S.wx=null;S.apts=aptList().filter(a=>!a.world);
+        S.homeApt=nearestAptTo(cx,cz)?.q.code;
         S.p.set(cx, 600, cz); S.hd = cam.theta + Math.PI; S.v = 55; S.phase = 'free';
+      }
+      if(!S.wx&&!opts.arrive&&houstonTour()){
+        const base=aptByCode(S.homeApt)?.q;
+        S.localHome=opts.home||(S.planeStyle==='heli'||mode==='free'
+          ? {x:S.p.x,z:S.p.z,n:'start'} : base&&{x:base.x,z:base.z,n:base.code,code:base.code});
       }
       spawnVehicle();
       if (mode === 'tour') spawnEscorts();
@@ -2374,7 +2455,8 @@ function icRealLeft(x, z, t) {
     locationRequest++;if(walker){walker.dispose();walker=null;}
     S.loadingDrive=false;
     if (crashSim) crashSim.clear();
-    S.mode = null; S.hudHid = false; clearObj(); clearGround();
+    if(trip.picking==='flight')trip.picking=null;
+    S.localHome=null;S.mode = null; S.hudHid = false; clearObj(); clearGround();
     droneLabel(null); S.droneP = null; S.droneOff = null; S.droneT0 = 0; S.droneIdx = -1;
     { const T = getTraffic && getTraffic(); if (T && T.setEgo) T.setEgo(null); }
     { const AP3 = window.HTS_AIRPORTS2; if (AP3 && AP3.clearTaxiLane) AP3.clearTaxiLane(); }
@@ -2815,18 +2897,18 @@ function icRealLeft(x, z, t) {
   }
   /* static drive time along the route (limits, curves, cruise) — built once per route, then O(1) lookups */
   function routeTimes(P) {
-    if (P._tf && P._tfCr === S.cruise) return P._tf;
+    if (P._tf && P._tfCr === S.cruise && performance.now()-P._tfAt<60000) return P._tf;
     const tf = new Float64Array(P.length), hf = houDriveFactor();
     for (let i = 1; i < P.length; i++) {
-      const lim = Math.max(20, P[i - 1].ff || 45);
+      const segment=P[i-1],lim = Math.max(5, segment.ff || 45);
       /* Houston rush-hour factor only applies on Houston's own roads, not the open highway between cities */
       const hfi = S.icDrive && Math.hypot(P[i - 1].x - 60, P[i - 1].z - 60) > 60000 ? 0.97 : hf;
       let mph = S.cruise ? S.cruise : lim * hfi;
       if (!S.cruise && lim <= 45) mph = Math.min(mph, lim * Math.max(0.42, hf - 0.05));
-      const v = Math.max(4.5, Math.min(Math.max(8, Math.min(lim + 2, mph)) * MPH, curveLimit(P, i - 1)));
+      const v = Math.max(.5,Math.min((S.cruise||Math.min(lim,Math.max(5,mph)))*MPH,curveLimit(P,i-1),segment.circle?6.6:segment.parking?2.2:segment.departure?3.5:Infinity));
       tf[i] = tf[i - 1] + (P[i].s - P[i - 1].s) / (P[i - 1].k || 1) / v;
     }
-    P._tf = tf; P._tfCr = S.cruise;
+    P._tf = tf;P._tfAt=performance.now(); P._tfCr = S.cruise;
     return tf;
   }
   /* live traffic slow-down on the road ahead, resampled every 3 s and eased (no per-frame jumps) */
@@ -2847,7 +2929,7 @@ function icRealLeft(x, z, t) {
     return S._etaF;
   }
   function etaSec() {
-    const P = S.route; if (!P) return null;
+    const P = S.route; if (!P||P.length<2) return null;
     const rem = Math.max(0, P[P.length - 1].s - S.s);
     if (rem < 2) return 0;
     const now = performance.now();
@@ -2859,14 +2941,15 @@ function icRealLeft(x, z, t) {
     const tHere = tf[i] + (tf[i + 1] - tf[i]) * Math.min(1, Math.max(0, (S.s - a.s) / ((b.s - a.s) || 1)));
     let raw = (tf[P.length - 1] - tHere) * trafficFactor(P, tf);
     /* last few hundred metres: what you're actually doing matters most */
-    if (rem < 300) raw = raw * 0.5 + 0.5 * rem / Math.max(4.5, S.v);
+    if(rem<300&&S.v>0.5&&!S.icDrive)raw=.75*raw+.25*Math.min(raw*2,rem/S.v);
     const dtE = S._etaT ? Math.min(2, (now - S._etaT) / 1000) : 1; if(S._eta!=null)S._eta=Math.max(0,S._eta-dtE*S.speedX); S._etaT = now;
     if (S._eta == null || Math.abs(raw - S._eta) > 180) S._eta = raw;
     else S._eta += (raw - S._eta) * Math.min(1, dtE * 0.6);
     S._eta = Math.max(0, S._eta);
     return S._eta;
   }
-  function stepPlane(dt) {
+  function stepPlane(dt){advancePlane(S,dt,note)}
+  function advancePlane(S,dt,note) {
     let wantHd = S.hd, wantY = S.p.y, wantV = S.v;
     const jet = S.acClass === 'jet';
     const icx = !!(S.wx && S.mode === 'tour');
@@ -2987,7 +3070,7 @@ function icRealLeft(x, z, t) {
         } else if (S.phase === 'heliLand') {
           /* glide down toward ~40 m (never climb on approach) and keep at least walking pace so it actually reaches the pad */
           const tgtY = Math.min(S.p.y, Math.max(40, padD * 0.18));
-          vy = Math.max(-6, Math.min(0, (tgtY - S.p.y) * 0.3)); wantVH = padD < 8 ? 0 : Math.min(59, 2.5 + padD * 0.08);
+          vy = Math.max(-6, Math.min(0, (tgtY - S.p.y) * 0.3)); wantVH = padD < 8 ? 0 : Math.min(59, Math.min(2.5 + padD * 0.08,Math.sqrt(4*Math.max(0,padD-4))));
           /* street tiles around the destination stream in during the approach: re-check the spot whenever more arrive */
           if (S.heliPad.n !== tileWays.size) S.heliPad = heliPad(S.dest);
           if (padD < 8 && S.v < 4) S.phase = 'heliDown';
@@ -2998,6 +3081,7 @@ function icRealLeft(x, z, t) {
             note('Landed next to ' + (S.dest ? S.dest.n : 'the destination') + '. Pick another place to fly.');
           }
         } else { wantVH = 0; turn = 0; S.p.y = 1.4; }
+        if(Math.abs(wrapH(hBrg-S.hd))>1)wantVH=0;
         S.v = ease(S.v, wantVH, S.phase === 'heliLand' ? 2.2 : 3);
         const dH = wrapH(hBrg - S.hd), rate = turn ? Math.max(-0.35, Math.min(0.35, dH * 0.9)) : 0;
         S.hd += rate * dt;
@@ -3010,6 +3094,7 @@ function icRealLeft(x, z, t) {
           if (top > 0) floorY = top + 35;
         }
         if (S.heliPad.hover && S.phase === 'heliDown') floorY = Math.max(floorY, 40);
+        S.holdFloor=floorY;
         if (S.p.y < floorY && vy < 1) vy = Math.min(6, (floorY - S.p.y) * 0.8);
         S.vy = vy; S.p.y = Math.max(1.4, S.p.y + vy * dt);
         S.pitch += ((S.v > 1 ? -Math.min(0.12, (wantVH - S.v) * 0.01 + S.v * 0.0012) : 0) - S.pitch) * Math.min(1, dt * 1.5);
@@ -3018,7 +3103,7 @@ function icRealLeft(x, z, t) {
         const agl = S.p.y;
         if (S.phase === 'climb') {
           wantV = (icx && agl > 3000 ? cruiseKt * 0.8 : climbKt) * KT; wantY = cruiseAlt * FT; if (agl > 150) wantHd = brg;
-          if (agl > (cruiseAlt - 100) * FT || (icx && rr < tod && agl > 600)) S.phase = 'cruise';
+          if ((!icx&&agl>150) || agl > (cruiseAlt - 100) * FT || (icx && rr < tod && agl > 600)) S.phase = 'cruise';
         }
         if (S.phase === 'cruise' && icx) {
           /* top of descent on a 3° path, then the normal Houston approach to the destination runway */
@@ -3028,7 +3113,7 @@ function icRealLeft(x, z, t) {
           if (desc && !S._todNote) { S._todNote = 1; note('Top of descent · ' + Math.round(rr / 1609.344) + ' mi to ' + D.n + ' · approach to ' + S.landApt + '.'); }
           if (rr < 28000) startLanding();
         } else if (S.phase === 'cruise') {
-          wantV = cruiseKt * KT; wantY = dist < (jet ? 6000 : 3500) ? Math.min(1000, cruiseAlt * 0.65) * FT : cruiseAlt * FT; wantHd = brg;
+          wantV = (jet&&dist<5000?150:cruiseKt) * KT; wantY = dist < (jet ? 6000 : 3500) ? Math.min(1000, cruiseAlt * 0.65) * FT : cruiseAlt * FT; wantHd = brg;
           if (dist < S.orbitR * 1.35) {
             /* keep the airport the user picked in Land at; only fall back to nearest when none was chosen */
             const near = !S.landApt && nearestAptTo(D.x, D.z);
@@ -3051,7 +3136,7 @@ function icRealLeft(x, z, t) {
           let hErr = S.hd - rw.hd; while (hErr > Math.PI) hErr -= 2 * Math.PI; while (hErr < -Math.PI) hErr += 2 * Math.PI;
           if (S.phase === 'final') S.appT = (S.appT || 0) + dt;
           if (S.phase === 'toFaf') {
-            const distToRw = Math.hypot(rw.tx - S.p.x, rw.tz - S.p.z);
+            
             const fafDist = S.landNow ? (jet ? 5500 : 3800) : (jet ? 7500 : 5000);
             const fx = rw.tx - ux * fafDist, fz = rw.tz - uz * fafDist;
             wantHd = Math.atan2(fx - S.p.x, fz - S.p.z);
@@ -3062,7 +3147,7 @@ function icRealLeft(x, z, t) {
               S.phase = 'final';
               S.flare = 0;
             }
-            S.remain = distToRw;
+            S.remain = dFaf+fafDist;
           } else {
             /* Smooth final: glide path + flare, no teleport on touchdown */
             const kXt = S.landNow ? 0.0035 : 0.0025;
@@ -3142,7 +3227,7 @@ function icRealLeft(x, z, t) {
           }
           S.v += Math.max(-1.4 * dt, Math.min(1.8 * dt, wantV - S.v));
           let d = wantHd - S.hd; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-          const maxRate = S.phase === 'final' ? 0.08 : (S.landNow || S.phase === 'toFaf' ? 0.1 : 0.0524);
+          const maxRate = !icx&&S.phase==='cruise'&&dist<5000?.085:S.phase === 'final' ? 0.08 : (S.landNow || S.phase === 'toFaf' ? 0.1 : 0.0524);
           const rate = Math.max(-maxRate, Math.min(maxRate, d * (S.phase === 'final' ? 0.7 : S.landNow ? 1.0 : 0.6)));
           S.hd += rate * dt;
           const wantRoll = Math.atan(-rate * S.v / G);
@@ -3153,7 +3238,9 @@ function icRealLeft(x, z, t) {
           S.pitch += (wantPitch - S.pitch) * Math.min(1, dt * 1.8);
         }
       }
-      if (!/toFaf|final|rollout|parked/.test(S.phase)) S.remain = rr; else if (S.phase !== 'toFaf' && S.phase !== 'final') S.remain = 0;
+      if(/^heli/.test(S.phase)&&S.heliPad)S.remain=Math.hypot(S.p.x-S.heliPad.x,S.p.z-S.heliPad.z);
+      else if(/^(climb|cruise|roll|orbit)$/.test(S.phase))S.remain=rr;
+      else if(/^(parked|rollout)$/.test(S.phase))S.remain=0;
       S.info = S.phase === 'roll' ? 'Takeoff roll · ' + S.apt : S.phase === 'climb' ? 'Climbing' : S.phase === 'cruise' ? 'Cruise → ' + D.n : S.phase === 'orbit' ? 'Arriving · ' + D.n
         : S.phase === 'toFaf' ? 'Approach · ' + S.rw.code : S.phase === 'final' ? 'Final · ' + S.rw.code + ' RWY ' + S.rw.name : S.phase === 'rollout' ? 'Landing rollout' : S.phase === 'taxi' ? 'Taxiing to parking · ' + (S.rw ? S.rw.code : S.landApt) : 'Landed · ' + (S.rw ? S.rw.code : S.landApt);
       if (/^heli/.test(S.phase)) S.info = S.phase === 'heliLift' ? 'Lifting off' : S.phase === 'heliCruise' ? 'Cruise → ' + D.n : S.phase === 'heliParked' ? 'Landed · ' + D.n : 'Landing · ' + D.n;
@@ -3413,11 +3500,16 @@ function icRealLeft(x, z, t) {
       }
     }
   }
+  function jetBrake(s){return s.rollT<2?.8:s.acClass==='jet'?(s.v>20?2.1:1.5):1.3}
   function planeEtaSec() {
     if (S.kind !== 'plane' || S.mode !== 'tour') return null;
-    if (S.phase === 'parked') return 0;
-    if (S.phase === 'taxi') return Math.max(5, (S.remain || 0) / Math.max(2, S.v || 0));
-    if (S.phase === 'rollout') return Math.max(2, Math.min(25, (S.v || 0) / 2.4));
+    if (S.phase === 'parked'||S.phase==='heliParked') return 0;
+    if(S.planeStyle==='heli')return rotorSeconds(S);
+    if (S.phase === 'taxi') {
+      const d=S.remain||0;
+      return Math.max(0,d-300)/11+Math.min(260,Math.max(0,d-40))/8.5+Math.min(40,d)/Math.max(1.2,Math.min(5,S.v||1.2));
+    }
+    if (S.phase === 'rollout') return Math.max(0,S.v-.45)/Math.max(jetBrake(S),S._needDecel*1.15||0);
     const jet = S.acClass === 'jet';
     if (S.wx && /^(roll|climb|cruise)$/.test(S.phase)) {
       const fast=S.supersonic&&/^(jet|fighter)$/.test(S.planeStyle);
@@ -3425,27 +3517,30 @@ function icRealLeft(x, z, t) {
       return arrivalSeconds({remaining:S.remain,altitude:S.p.y,speed:S.v,phase:S.phase,jet,fast,concorde,
         level:fast&&concorde&&S.wx.alt>=30000?55000:S.wx.alt});
     }
-    /* Short-final approach after orbit (matches startLanding joining final when near) */
-    const apprSec = jet ? 55 : 85;
-    if (S.phase === 'toFaf' || S.phase === 'final') {
-      const rem = S.remain || 0;
-      const v = Math.max(28, S.v || (jet ? 90 : 65) * KT);
-      return rem / v;
+    if(S.phase==='orbit')return Math.max(0,22-S.orbT);
+    if(S.phase==='toFaf'||S.phase==='final'){
+      // Project the same turn, flare and go-around logic on a detached state.
+      // A short cache keeps the forecast out of the per-frame render loop.
+      if(S.rw&&!S.wx){
+        const now=performance.now(),last=S.approachForecast;
+        if(last&&last.rw===S.rw&&last.phase===S.phase&&last.speed===S.speedX&&now-last.at<1000)
+          return Math.max(0,last.seconds-(now-last.at)*S.speedX/1000);
+        const copy={...S,p:{x:S.p.x,y:S.p.y,z:S.p.z},obj:null};
+        const quiet=()=>{};
+        let seconds=0;
+        while((copy.phase==='toFaf'||copy.phase==='final')&&seconds<1500){
+          advancePlane(copy,.25,quiet);seconds+=.25;
+        }
+        if(seconds<1500){
+          S.approachForecast={at:now,seconds,rw:S.rw,phase:S.phase,speed:S.speedX};
+          return seconds;
+        }
+      }
+      const finalSpeed=(jet?92:65)*KT;
+      const approach=S.phase==='toFaf'?Math.min(S.remain,S.landNow?(jet?5500:3800):(jet?7500:5000)):S.remain;
+      return (S.remain-approach)/((jet?140:100)*KT)+approach/Math.max(finalSpeed,(S.v+finalSpeed)/2);
     }
-    if (S.phase === 'orbit') return Math.max(0, 22 - (S.orbT || 0));
-    const dist = S.dest ? Math.hypot(S.dest.x - S.p.x, S.dest.z - S.p.z) : (S.remain || 0);
-    const cruise = (jet ? 220 : 110) * KT;
-    const ground = Math.max(40, Math.min(cruise, (S.v || cruise) * Math.max(0.85, Math.cos(S.pitch || 0))));
-    let t = dist / ground; void apprSec;
-    if (S.phase === 'roll') t += 28;
-    else if (S.phase === 'climb') t += 16;
-    /* Light planned blend only en-route — freeze once circling / landing */
-    if ((S.phase === 'cruise' || S.phase === 'climb' || S.phase === 'roll') && S.trip0 > 0 && S.flightEta0 > 0) {
-      const flown = Math.min(1, Math.max(0, 1 - dist / S.trip0));
-      const plannedLeft = Math.max(0, S.flightEta0 * (1 - flown));
-      t = t * 0.78 + plannedLeft * 0.22;
-    }
-    return Math.max(0, t);
+    return flyoverSeconds(S,jet);
   }
   /* streamed street tiles (local + minor roads) so the helicopter can see every street, not just the freeways */
   const tileWays = new Map(); let tilesHooked = false;
@@ -3484,6 +3579,7 @@ function icRealLeft(x, z, t) {
       if (hitsBldg(x + 18, z) || hitsBldg(x - 18, z) || hitsBldg(x, z + 18) || hitsBldg(x, z - 18)) return false;
       return true;
     };
+    if(D===S.localHome&&clear(D.x,D.z))return {d:D,x:D.x,z:D.z,n:tileWays.size};
     for (let r = 55; r <= 1800; r += 28) {
       const n = Math.max(10, Math.round(r / 10));
       for (let i = 0; i < n; i++) {
@@ -3503,6 +3599,7 @@ function icRealLeft(x, z, t) {
     if (S.mode !== 'tour') return 0;
     if (S.kind === 'car' && S.route && S.tripLen) { const b = S.progBase || 0; return Math.min(1, b + (1 - b) * Math.min(1, S.s / S.tripLen)); }
     if (S.kind === 'plane') {
+      if(S.planeStyle==='heli')return S.phase==='heliParked'?1:S.phase==='heliDown' ? .95:.9*Math.max(0,1-(S.remain??S.trip0)/Math.max(1,S.trip0));
       if (S.phase === 'parked' || S.phase === 'rollout' || S.phase === 'taxi') return 1;
       if (S.phase === 'toFaf' || S.phase === 'final') return 0.82 + 0.16 * (1 - Math.min(1, (S.remain || 0) / 12000));
       if (S.phase === 'orbit') return 0.72 + 0.1 * Math.min(1, (S.orbT || 0) / 22);

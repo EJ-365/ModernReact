@@ -1,3 +1,4 @@
+import {aircraftArrival,milesBetween} from './core/arrival.js';
 import {jetRanger} from './jet-ranger.js';
 import {liveAirFeed} from './feeds/live-air.js';
 import {setupFlightSearch} from './flight-search.js';
@@ -249,8 +250,10 @@ function packDowntown(){
   if(HTS_IS_AUS)return geoToWorld(30.2672,-97.7431);
   return {x:W(60),z:W(60)};
 }
+const houstonClockFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
 function fmtFlightTime(t){
-  return t?new Date(t).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'}):'—';
+  const time=parseMaybeTime(t);
+  return Number.isFinite(time)?houstonClockFormat.format(time):'—';
 }
 function icaoToDisp(code){
   if(code==null||code==='')return '—';
@@ -395,7 +398,7 @@ function fmtDur(ms){
 }
 function parseMaybeTime(t){
   if(t==null||t==='')return null;
-  if(typeof t==='number')return t>1e12?t:t*1000;
+  if(typeof t==='number'||/^\d{10,13}$/.test(t))return +t>1e12?+t:+t*1000;
   const n=Date.parse(t);
   return Number.isFinite(n)?n:null;
 }
@@ -597,9 +600,7 @@ function flightTiming(f){
   const now=Date.now();
   let dep=parseMaybeTime(f.atd)||parseMaybeTime(f.etd);
   const ata=parseMaybeTime(f.ata);
-  let arr=parseMaybeTime(f.eta);
-  if(ata&&now-ata>5*60000)arr=ata; /* landed — show actual */
-  else if(!arr)arr=estimateEtaFromNow(f);
+  const {time:arr,label,landed}=arrivalFor(f,now);
   let depTxt='—',arrTxt='—',pct=0;
   if(dep){
     const d=now-dep;
@@ -609,20 +610,21 @@ function flightTiming(f){
   }
   if(arr){
     const a=arr-now;
-    arrTxt=a>=0?('ETA in '+fmtDur(a)):('Arrived '+fmtDur(-a)+' ago');
+    arrTxt=landed?'Arrived '+fmtDur(-a)+' ago':label+' in '+fmtDur(a);
   }else{
-    arrTxt='ETA computing…';
+    arrTxt=label;
   }
   /* progress = share of the great-circle trip already flown (live position); else timed ETA; else unknown */
   pct=null;
   const lat=Number.isFinite(f._lat)?f._lat:f._tLat,lon=Number.isFinite(f._lon)?f._lon:f._tLon;
   const dD=aptDistMi(f.dep,lat,lon),dA=aptDistMi(f.arr,lat,lon);
-  if(dD!=null&&dA!=null&&dD+dA>1)pct=clamp(dD/(dD+dA),0,1);
+  if(landed)pct=1;
+  else if(dD!=null&&dA!=null&&dD+dA>1)pct=clamp(dD/(dD+dA),0,1);
   else if(dep&&arr&&arr>dep){
     /* Prefer actual off-blocks; else scheduled/estimated departure so the bar still moves */
     const t0=parseMaybeTime(f.atd)||dep;
     pct=clamp((now-t0)/Math.max(60000,arr-t0),0,0.99);
-    if(ata&&now-ata>30000)pct=1;
+    if(landed)pct=1;
   }else if(arr&&arr>now&&Number.isFinite(lat)){
     /* No origin airport coords — estimate from remaining time vs typical haul */
     const rem=arr-now;
@@ -636,7 +638,7 @@ function flightTiming(f){
 function aptDistMi(code,lat,lon){
   const a=APT_COORDS[icaoToDisp(code)];
   if(!a||!Number.isFinite(lat)||!Number.isFinite(lon))return null;
-  return Math.hypot((a.lat-lat)*69,(a.lng-lon)*69.17*Math.cos(lat*Math.PI/180));
+  return milesBetween(lat,lon,a);
 }
 function routeFitsPosition(dep,arr,lat,lon,vsFpm){
   /* Reject city-pairs that can't match where the plane actually is */
@@ -839,38 +841,10 @@ function classifyLiveCorridor(f){
   if(alt!=null&&alt>16000&&mi>10)return null; /* high cruise — keep geo */
   return {apt,mode,mi,alt};
 }
-function estimateEtaFromNow(f){
-  /* Never treat actual arrival (landed) as a future ETA */
-  const known=parseMaybeTime(f.eta);
-  if(known&&known>Date.now()-30*60000)return known;
-  const dest=icaoToDisp(f.arr);
-  const origin=icaoToDisp(f.dep);
-  const apt=APT_COORDS[dest]||(isHoustonApt(dest)?APT_COORDS[DEFAULT_APT]:null);
-  const lat=Number.isFinite(f._lat)?f._lat:(Number.isFinite(f._tLat)?f._tLat:null);
-  const lon=Number.isFinite(f._lon)?f._lon:(Number.isFinite(f._tLon)?f._tLon:null);
-  if(apt&&Number.isFinite(lat)&&Number.isFinite(lon)){
-    const dLat=(apt.lat-lat)*69, dLng=(apt.lng-lon)*69.17*Math.cos(lat*Math.PI/180);
-    const mi=Math.hypot(dLat,dLng);
-    const kts=Math.max(120,(f.gsKts||f.kts||380));
-    const hours=mi/Math.max(1,kts*1.15078);
-    return Date.now()+Math.max(0.12,hours)*3600*1000;
-  }
-  /* outbound from Houston with known city pair — typical short/medium haul ETA */
-  if(isHoustonApt(origin)&&dest&&dest!=='—'&&APT_COORDS[dest]){
-    const o=APT_COORDS[origin]||APT_COORDS.IAH;
-    const d=APT_COORDS[dest];
-    const dLat=(d.lat-o.lat)*69, dLng=(d.lng-o.lng)*69.17*Math.cos(o.lat*Math.PI/180);
-    const mi=Math.hypot(dLat,dLng);
-    const kts=Math.max(280,(f.gsKts||f.kts||420));
-    const hours=mi/Math.max(1,kts*1.15078)+0.35; /* climb/taxi buffer */
-    return Date.now()+hours*3600*1000;
-  }
-  if(f.kind==='live'||f.kind==='board'||f.kind==='sim'){
-    const alt=(f.altFt!=null?f.altFt:28000);
-    const remH=clamp((38000-Math.min(alt,38000))/18000,0.35,2.8);
-    return Date.now()+remH*3600*1000;
-  }
-  return null;
+function arrivalFor(f,now=Date.now()){
+  const distance=!f.onGround&&hasVerifiedRoute(f)?aptDistMi(f.arr,f._lat??f._tLat,f._lon??f._tLon):null;
+  return aircraftArrival({now,distance,knots:flightGsKts(f),actual:parseMaybeTime(f.ata),
+    expected:parseMaybeTime(f.eta),scheduled:f._scheduledArrival||f.kind==='board'});
 }
 function flightVerifyUrl(f){
   /* Prefer ICAO24 — use globe.airplanes.live for the live aircraft page */
@@ -991,10 +965,9 @@ function patchFlightCardStats(el,f){
   const alt=flightAltFt(f);
   const spd=flightGsKts(f);
   const baro=(f.baroInHg!=null&&isFinite(f.baroInHg))?Number(f.baroInHg).toFixed(2):(typeof liveWx!=='undefined'&&liveWx&&liveWx.press!=null?Number(liveWx.press).toFixed(2):'—');
-  const landedAgo=parseMaybeTime(f.ata)&&Date.now()-parseMaybeTime(f.ata)>5*60000;
-  const etaT=landedAgo?parseMaybeTime(f.ata):(verified?estimateEtaFromNow(f):parseMaybeTime(f.eta));
+  const {landed:landedAgo,time:etaT,label:etaLabel}=arrivalFor(f);
   const etaTxt=etaT?fmtFlightTime(etaT):(verified?'—':'—');
-  const etaRel=etaT?(etaT>Date.now()?('in '+fmtDur(etaT-Date.now())):('landed '+fmtDur(Date.now()-etaT)+' ago')):'';
+  const etaRel=etaT?(landedAgo?fmtDur(Date.now()-etaT)+' ago':'in '+fmtDur(Math.max(0,etaT-Date.now()))):'';
   const tim=flightTiming(f);
   const type=f.actype&&f.actype!=='—'?String(f.actype).toUpperCase():'';
   const isLive=f.kind==='live';
@@ -1020,6 +993,7 @@ function patchFlightCardStats(el,f){
     chips[0].textContent=(spd!=null?Math.round(spd)+' kts':'—');
     chips[1].textContent=alt!=null?(alt.toLocaleString()+' ft'):'—';
     chips[2].textContent=baro!=='—'?(baro+' inHg'):'—';
+    chips[3].previousElementSibling.textContent=etaLabel+(etaT?' · CT':'');
     chips[3].innerHTML=etaTxt+(etaRel?' <span style="color:#8a939c;font-weight:600">· '+etaRel+'</span>':'');
   }
   const bar=el.querySelector('.fbar i');
@@ -1046,15 +1020,14 @@ function renderFlightCard(f){
   const dir=flightDirection(f);
   const isLive=f.kind==='live';
   const isBoard=f.kind==='board';
-  const landedAgo=parseMaybeTime(f.ata)&&Date.now()-parseMaybeTime(f.ata)>5*60000;
+  const {landed:landedAgo,time:etaT,label:etaLabel}=arrivalFor(f);
   const badge=landedAgo?'LANDED':(isBoard?'SCHEDULED':(verified?(dir==='arr'?'ARRIVING':(dir==='dep'?'DEPARTING':'LIVE')):'LIVE ADS-B'));
   const badgeCls=landedAgo?'unk':(isBoard?'unk':(verified?(dir==='arr'?'arr':(dir==='dep'?'dep':'unk')):'unk'));
   const alt=flightAltFt(f);
   const spd=flightGsKts(f);
   const baro=(f.baroInHg!=null&&isFinite(f.baroInHg))?Number(f.baroInHg).toFixed(2):(typeof liveWx!=='undefined'&&liveWx&&liveWx.press!=null?Number(liveWx.press).toFixed(2):'—');
-  const etaT=landedAgo?parseMaybeTime(f.ata):(verified?estimateEtaFromNow(f):parseMaybeTime(f.eta));
   const etaTxt=etaT?fmtFlightTime(etaT):(verified?'—':('—'));
-  const etaRel=etaT?(etaT>Date.now()?('in '+fmtDur(etaT-Date.now())):('landed '+fmtDur(Date.now()-etaT)+' ago')):'';
+  const etaRel=etaT?(landedAgo?fmtDur(Date.now()-etaT)+' ago':'in '+fmtDur(Math.max(0,etaT-Date.now()))):'';
   const tim=flightTiming(f);
   const lat=Number.isFinite(f._lat)?f._lat:(Number.isFinite(f._tLat)?f._tLat:null);
   const lon=Number.isFinite(f._lon)?f._lon:(Number.isFinite(f._tLon)?f._tLon:null);
@@ -1076,7 +1049,7 @@ function renderFlightCard(f){
       +'<div class="fchip"><div class="k">Ground speed</div><div class="v">'+(spd!=null?(Math.round(spd)+' kts'):'—')+'</div></div>'
       +'<div class="fchip"><div class="k">Altitude</div><div class="v">'+(alt!=null?(alt.toLocaleString()+' ft'):'—')+'</div></div>'
       +'<div class="fchip"><div class="k">Barometric</div><div class="v">'+(baro!=='—'?(baro+' inHg'):'—')+'</div></div>'
-      +'<div class="fchip"><div class="k">'+(landedAgo?'ATA':'ETA')+'</div><div class="v">'+etaTxt+(etaRel?' <span style="color:#8a939c;font-weight:600">· '+etaRel+'</span>':'')+'</div></div>'
+      +'<div class="fchip"><div class="k">'+(etaLabel+(etaT?' · CT':''))+'</div><div class="v">'+etaTxt+(etaRel?' <span style="color:#8a939c;font-weight:600">· '+etaRel+'</span>':'')+'</div></div>'
     +'</div>'
     +'<div class="fbar" title="'+(tim.pct==null?'Route unknown — progress not available':Math.round(tim.pct*100)+'% of the trip flown')+'"><i style="width:'+(tim.pct==null?0:Math.round(tim.pct*100))+'%"></i><span class="fbarplane" style="left:'+(tim.pct==null?0:Math.round(tim.pct*100))+'%;'+(tim.pct==null?'display:none':'')+'">✈</span></div>'
     +'<div class="fstats"><span><b>'+(f.reg||f.icao24||'—')+'</b> '+(f.reg?'reg':'hex')+'</span><span><b>'+acFullName(f.actype)+'</b></span>'
@@ -4735,6 +4708,10 @@ function makeMilitary(kind,col,acc){
     add(new THREE.BoxGeometry(0.5,0.35,1.6),paint,0,0.7,-5.2);                                 /* drag-chute / fin root fairing */
     add(new THREE.CylinderGeometry(0.6,0.5,0.9,14,1,true),dark,0,0,-6.4,Math.PI/2);          /* nozzle */
     for(const sd of [1,-1])add(new THREE.CylinderGeometry(0.08,0.08,3.2,6),metal(),sd*4.75,0,-1.4,Math.PI/2); /* wingtip rails */
+    // Tapered exhaust lip, dark recessed core and wing-root extensions.
+    add(new THREE.CylinderGeometry(.51,.61,.54,18,1,true),metal(),0,0,-6.94,-Math.PI/2);
+    add(new THREE.CircleGeometry(.51,18),dark,0,0,-7.18,0,Math.PI);
+    for(const sign of [-1,1])flat([[sign*.4,3.7],[sign*1.78,.63],[sign*.38,-1.5]],.075,paint,.04);
     wheel(0,-1.3,3.4,0.32);wheel(1.2,-1.3,-1.2,0.4);wheel(-1.2,-1.3,-1.2,0.4);
   }else if(kind==='b2'){
     /* B-2 Spirit flying wing: 52.4 m span, 21 m long, 33° swept leading edges, double-W saw-tooth trailing edge, no tail */
@@ -4749,7 +4726,9 @@ function makeMilitary(kind,col,acc){
       add(new THREE.BoxGeometry(1.7,0.18,0.8),dark,sd*4.6,0.78,1.9,-0.3);                     /* intake */
       add(new THREE.BoxGeometry(2.3,0.12,1.2),dark,sd*4.6,0.55,-6.6);                          /* buried exhaust trough */
     }
-    const cw=add(new THREE.BoxGeometry(2.4,0.45,1.3),glass,0,1.55,5.2,0.55);                   /* four-pane windscreen */
+    const cw=add(new THREE.SphereGeometry(1,20,10),glass,0,1.49,5.17,.39);
+    cw.scale.set(1.32,.33,1.04);
+    add(new THREE.BoxGeometry(.075,.18,1.66),paint,0,1.77,5.23,.39);                   /* four-pane windscreen */
     cw.material=new THREE.MeshPhongMaterial({color:0x1d2630,specular:0xffffff,shininess:140});
     wheel(0,-2.4,5.5,0.45);for(const sd of [1,-1]){wheel(sd*6.2,-2.4,-0.6,0.62);wheel(sd*6.2,-2.4,-2.2,0.62);}
     g.userData.wingTip=26.2;
@@ -4773,7 +4752,11 @@ function makeMilitary(kind,col,acc){
     for(const ex of [-11,-5.5,5.5,11]){
       add(new THREE.CylinderGeometry(0.75,0.6,4.6,12),accM,ex,1.6,2.2,Math.PI/2);            /* nacelle */
       const hub=new THREE.Group();hub.position.set(ex,1.6,4.7);props.add(hub);
-      for(let i=0;i<4;i++){const bl=new THREE.Mesh(new THREE.BoxGeometry(0.28,2.0,0.06),dark);bl.position.y=1;const arm=new THREE.Group();arm.rotation.z=i*Math.PI/2;arm.add(bl);hub.add(arm);}
+      add(new THREE.ConeGeometry(.37,.82,14),accM,ex,1.6,4.93,Math.PI/2);
+      const blade=new THREE.BoxGeometry(.27,1.97,.068).rotateY(.22).translate(0,1.08,0);
+      for(let i=0;i<4;i++){
+        const bl=new THREE.Mesh(blade,dark);bl.rotation.z=i*Math.PI/2;hub.add(bl);
+      }
     }
     g.userData.propHubs=props.children;
     g.userData.prop={rotation:{set z(v){for(const h of props.children)h.rotation.z=v;},get z(){return props.children[0].rotation.z;}}};
@@ -4782,6 +4765,8 @@ function makeMilitary(kind,col,acc){
     wheel(0,-2.6,8.6,0.5);for(const sd of [1,-1]){wheel(sd*2.4,-2.6,1.2,0.62);wheel(sd*2.4,-2.6,-1.2,0.62);}
   }
   function metal(){return new THREE.MeshPhongMaterial({color:0x9aa1a8,shininess:60});}
+  const [span,aft,tip,height]=kind==='fighter'?[4.7,-7,-2,0]:kind==='b2'?[26,-10,-6.6,.15]:[20,-18,.24,1.9];
+  g.userData.nav=addNavLights(g,span,aft,tip,height,kind==='fighter'?3:6);
   g.userData.gear=gear;g.userData.gearDrop=kind==='fighter'?1.7:kind==='b2'?2.85:3.22;
   g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
   return g;
@@ -5234,7 +5219,7 @@ window.FLIGHTS=[];
     if(dep==='—'&&arr==='—'){f.sched=null;return;}
     let s=dep+' → '+arr;
     if(f.etd)s+=' · ETD '+fmtFlightTime(f.etd);
-    if(f.eta)s+=' · ETA '+fmtFlightTime(f.eta);
+    const timing=arrivalFor(f);if(timing.time)s+=' · '+timing.label+' '+fmtFlightTime(timing.time)+' CT';
     f.sched=s;
   }
   window.htsRouteLookup=routeQueue(enrichFlight,f=>window.LIVE_FLIGHTS.get(f.icao24)===f);
@@ -5297,7 +5282,7 @@ window.FLIGHTS=[];
               f.dep=d;f.arr=a;f._guessRoute=false;f._guessArr=false;
               f.etd=fl.scheduled_out||fl.estimated_out||fl.actual_out||null;
               f.atd=fl.actual_out||null;
-              f.eta=fl.estimated_in||fl.scheduled_in||null; /* never use actual_in as ETA */
+              f.eta=fl.estimated_in||fl.scheduled_in||null;f._scheduledArrival=!fl.estimated_in&&!!fl.scheduled_in; /* never use actual_in as ETA */
               f.ata=fl.actual_in||null;
               if(fl.aircraft_type){f.actype=fl.aircraft_type;maybeUpgradeLiveMesh(f);}
               if(fl.registration)f.reg=fl.registration;
@@ -5377,10 +5362,6 @@ window.FLIGHTS=[];
       f._routeVerified=true;
     }
     if(f.baroInHg==null&&typeof liveWx!=='undefined'&&liveWx&&liveWx.press!=null)f.baroInHg=liveWx.press;
-    if(!f.eta&&f._routeVerified){
-      const est=estimateEtaFromNow(f);
-      if(est)f.eta=est;
-    }
     syncFlightRoute(f);
     /* Only keep flights that are Houston arrivals or departures once route is known */
     if(f._routeVerified)f._houston=isHoustonFlight(f);
@@ -10851,8 +10832,8 @@ function poiEtaText(p){
   if(userGeo){const w=geoToWorld(userGeo.lat,userGeo.lng);
     if(Math.abs(w.x)<9000&&Math.abs(w.z)<9000){ox=w.x;oz=w.z;src='from your location';}}
   const dist=Math.hypot(ox-p.x,oz-p.z)/UNITS_PER_MILE;
-  const eta=dist/(34*(1-0.5*overallCong))*60;
-  return dist.toFixed(1)+' mi · about '+fmtMin(Math.max(2,eta))+' in current traffic · '+src;
+  const eta=dist*1.25/(34*(1-0.5*overallCong))*60;
+  return dist.toFixed(1)+' mi straight line · rough drive '+fmtMin(Math.max(1,eta))+' · '+src;
 }
 /* iconic buildings: OSM wikipedia tag -> Wikipedia REST summary (CC BY-SA), cached; shown in the hover tip */
 let _wikiB=null;const _wikiS=new Map();
@@ -14218,7 +14199,8 @@ function updateDriveTimes(){
     const src=entry
       ?(entry.src==='tomtom-route'?'TomTom':(entry.pad?'TranStar + estimate':'TranStar')+' · '+Math.max(0,Math.round((Date.now()-entry.at)/1000))+'s ago')
       :(fromFlow!=null?'estimated from traffic':liveMph!=null?'modeled ETA · corridor speed':'modeled');
-    c.el.querySelector('.tm').innerHTML=fmtMin(t)+'<small>'+sub+' · '+mi.toFixed(0)+' mi · usually '+fmtMin(usual)+' · '+src+' · '+showMph+' mph</small>';
+    const arrival=fmtFlightTime(Date.now()+t*60000);
+    c.el.querySelector('.tm').innerHTML=fmtMin(t)+'<small>Arrive ~'+arrival+' CT · '+sub+' · '+mi.toFixed(0)+' mi · usually '+fmtMin(usual)+' · '+src+' · '+showMph+' mph</small>';
   }
 }
 function placeNameAt(x,z){
@@ -14712,9 +14694,10 @@ window.renderAirportBoard=function(force){
     const route=resolveFlightAirports(f);
     const other=ui.kind==='nearby'?'—':f._inferred?'Unconfirmed':(ui.kind==='departures'?route.arr:route.dep);
     const otherInfo=other==='…'?{n:'Updating…',c:''}:aptInfo(other);
+    const arrivalInfo=ui.kind==='arrivals'?arrivalFor(f):null;
     const when=ui.kind==='departures'
       ?(parseMaybeTime(f.atd)||parseMaybeTime(f.etd))
-      :(parseMaybeTime(f.eta)||parseMaybeTime(f.ata));
+      :arrivalInfo?.time;
     const _alt=flightAltFt(f),_gs=flightGsKts(f);
     const _air=!when&&f.kind==='live'&&!f.onGround;
     const timeTxt=when?fmtFlightTime(when):(_air?'Airborne':'—');
@@ -14730,7 +14713,7 @@ window.renderAirportBoard=function(force){
       +'<div><div class="brt">'+(ui.kind==='nearby'?f._miles.toFixed(1)+' mi from '+ui.apt:(ui.kind==='departures'?('→ '+other):('← '+other)))+' · '+(ui.kind==='nearby'?'Observed position':f._inferred?'Estimated airport':otherInfo.c||otherInfo.n||'')+'</div>'
       +'<div class="bmeta">'+(f.status||'')+(f.actype&&f.actype!=='—'?' · '+f.actype:'')+(f.reg?' · '+f.reg:'')+(f.gate?' · gate '+f.gate:'')
       +'<br>'+aptInfoN.n+'</div></div>'
-      +'<div class="btime">'+timeTxt+(rel?'<small>'+rel+'</small>':'')+'</div>';
+      +'<div class="btime">'+timeTxt+(arrivalInfo?'<small>'+arrivalInfo.label+(when?' · CT':'')+'</small>':'')+(rel?'<small>'+rel+'</small>':'')+'</div>';
     el.appendChild(row);
   }
 };
@@ -14978,7 +14961,7 @@ function updateFlights(dt){
         f.cs=newCallsign();
         const c1=CITIES[Math.floor(rand()*CITIES.length)],c2=CITIES[Math.floor(rand()*CITIES.length)];
         f.city=c1+'→'+c2;
-        f.sched='Dep '+houClock(-(1800+rand()*4200),false)+' · ETA '+c2+' '+houClock(2400+rand()*5400,false);
+        f.sched='Simulated overflight · '+c1+' to '+c2;
       }
       f.m.position.set(f.x,f.alt,f.z);
       f.m.rotation.set(0,Math.atan2(dx,dz),0);

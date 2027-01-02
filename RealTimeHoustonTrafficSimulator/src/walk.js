@@ -1,3 +1,4 @@
+import {activeSeconds} from './core/arrival.js';
 import {bikeLight} from './bike-light.js';
 import {rideDisplay} from './ride-display.js';
 import {bicycle} from './cycle.js';
@@ -324,12 +325,13 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
       stats.hidden=!route;
       if(route){
         const gap=p.distanceTo(path.to),left=arrived?0:Math.max(0,path.remaining-path.len+gap);
-        const mins=Math.ceil(left/pace()/60);
+        const secs=activeSeconds(left,pace(),S.v,cycling);
+        const mins=Math.ceil(secs/60);
         q('progress').value=1-left/total;
         metrics[0].textContent=(S.odo/1609.344).toFixed(2)+' mi';
         metrics[1].textContent=(left/1609.344).toFixed(2)+' mi';
-        metrics[2].textContent=mins>=60?Math.floor(mins/60)+'h '+mins%60+'m':mins+' min';
-        metrics[3].textContent=arrived?'Here':!auto?'Paused':arrival.format(Date.now()+left/pace()*1000);
+        metrics[2].textContent=secs<60?Math.ceil(secs)+' sec':mins>=60?Math.floor(mins/60)+'h '+mins%60+'m':mins+' min';
+        metrics[3].textContent=arrived?'Here':!auto?'Paused':wait?'Traffic':arrival.format(Date.now()+secs*1000);
         q('#walkGps').textContent=arrived?'Route end · '+Math.round(shortfall*3.28)+' ft from pin':guideLine(route,leg,gap,pace(),!auto).split(' · ')[0];
         q('p').textContent=source+' → '+dest.n+' · '+(total/1609.344).toFixed(2)+' mi'+(shortfall>35?' · ends '+Math.round(shortfall*3.28)+' ft away':'')+(path.side?'':' · roadside');
         return;

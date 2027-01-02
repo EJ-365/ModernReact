@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="application-version" content="11.14.13">
+<meta name="application-version" content="11.14.14">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Houston Traffic Simulator · 3D Live · Ejay Gabriel</title>
 <meta name="description" content="Live 3D Houston metro simulator: traffic, weather, flights, hazard scenarios. Created by Ejay Gabriel.">
@@ -1134,7 +1134,28 @@ body.m-tab-go #controlScroll>#studyGroup{display:block}
 #exploreJump button:is(:hover,:focus-visible){color:#101b20;background:#efb96b}
 #controlScroll>.grp{scroll-margin-top:54px}
 @media(prefers-reduced-motion:no-preference){#controlScroll>details[open]>summary{animation:highlight .45s ease-out}@keyframes highlight{from{color:#ffc46e}}}
-</style></head>
+</style><style>
+#tourRideGrp #tourVeh{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#tourRideGrp #tourVeh button{margin:0;min-height:34px;white-space:nowrap}
+#tourRideGrp #tourAptRow{padding:10px;border-radius:10px;background:#ffffff07;border:1px solid #ffffff17}
+#tourRideGrp #tourAptRow select{width:100%;min-width:0}
+#tourRideGrp details summary,#tourHud .airOptions summary{cursor:pointer;padding:9px 0;color:#edbd86}
+#tourHud.on{box-sizing:border-box;width:min(464px,95vw);min-width:0;max-height:78dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+#tourHud .tt{touch-action:none}
+#tourHud.on .snd{flex-wrap:wrap;min-width:0;max-width:100%}
+#tourHud.on select{max-width:100%}
+#tourHud .legPlan{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;background:#ffffff07;padding:8px;border:1px solid #ffffff17;border-radius:10px;margin:6px 0 10px}
+#tourHud .legPlan :is(select,button){font:inherit;min-width:0;min-height:34px;border:1px solid #ffffff29;background:#292621;color:#ffeddb;border-radius:7px;padding:5px 9px}
+#tourHud .legPlan button{cursor:pointer;white-space:nowrap}
+#tourHud .legPlan [data-home]{color:#ffbd73;border-color:#ffbd7377}
+#tourHud .legPlan button:enabled:hover{background:#57402a}
+#tourHud .legPlan button:disabled{opacity:.5;cursor:default}
+#tourHud .legPlan small{grid-column:1/-1;color:#ffd5a0;font-size:12px}
+#tourHud .legPlan small:empty{display:none}
+#tourHud .airOptions{margin-top:9px;border-top:1px solid #ffffff20}
+@media(max-width:480px){#tourHud.on{max-height:61dvh}#tourHud .legPlan :is(button,select){min-height:40px}}
+</style>
+</head>
 <body>
 <canvas id="scene"></canvas>
 <div id="vignette"></div>
@@ -1147,7 +1168,7 @@ body.m-tab-go #controlScroll>#studyGroup{display:block}
 <div id="sign">
   <h1>Houston<br>Traffic Simulator</h1>
   <div class="sub">Live conditions</div>
-  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.14.13</span></div>
+  <div id="clockRow"><div id="clock">--:--</div><div id="phase">—</div><span id="vtag">v11.14.14</span></div>
   <div id="dateLine">—</div>
   <div id="wxCard">
     <div id="wxPlace">Houston · Downtown</div>
@@ -1454,10 +1475,11 @@ body.m-tab-go #controlScroll>#studyGroup{display:block}
       <button type="button" class="btn" id="tourSurprise" title="Random Houston landmark">Surprise me</button>
       <button type="button" class="btn" id="tourFree">Free drive</button>
     </div>
-    <div class="sublabel" style="margin-top:10px"><b>Crash simulator</b> · Simplified physics · fictional outcomes · not flight training</div>
+    <details><summary>Crash simulator</summary><div class="sublabel" style="margin-top:10px"><b>Crash simulator</b> · Simplified physics · fictional outcomes · not flight training</div>
     <select id="crashScn" style="margin-top:4px" aria-label="Crash scenario"></select>
     <select id="crashApt" style="margin-top:4px" aria-label="Crash test airport"><option value="">Loading airports…</option></select>
     <div class="btnrow" style="margin-top:6px"><button type="button" class="btn" id="crashGo">Start crash sim</button><button type="button" class="btn" id="crashWrong" aria-pressed="false" title="Fly it the way the crew in the real accident did">Response: textbook</button></div>
+    </details>
     <div class="sublabel" id="tourNote" style="margin-top:6px">Car: real OSM roads to your pick. Plane: choose your aircraft first — airliners (Boeing 737/747/777/787, Airbus A320/A350/A380), Cessna, C-130 and F-16 take off from an airport runway long enough for them; the helicopter lifts straight up from your location. Pick a genre in the tour Music panel (Pop, Hip-hop/R&amp;B, Rock, Electronic, Latin, Afrobeat, Gospel, Classics). Keys 1–5 camera · H hide panel · Esc exit.</div>
   </div>
   <div class="grp" id="studyGroup"><details class="fold"><summary>Lo-fi · Study</summary>

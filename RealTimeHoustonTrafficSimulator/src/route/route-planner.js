@@ -275,7 +275,7 @@ export function createRoutePlanner({
     if (!path || !eta || !state.from || !state.to) return;
     const via = eta.refs.length ? ' via ' + eta.refs.slice(0, 3).join(' · ') : '';
     const delay = eta.delayMin >= 2 ? ' · +' + Math.round(eta.delayMin) + ' min traffic' : '';
-    const mode = state.useAlt ? 'Alternate route' : state.altPath?'Fastest estimate':'Suggested route';
+    const mode = state.useAlt ? 'Alternate route' : state.altPath?'Recommended':'Suggested route';
     let jam = '';
     if (!state.useAlt && state.jamRefs.length) {
       jam = ' · Traffic on ' + state.jamRefs.slice(0, 2).join(' / ');
@@ -301,6 +301,16 @@ export function createRoutePlanner({
       + (jam ? '<div style="margin-top:2px;color:#f5b642">' + esc(jam.replace(/^ · /, '')) + '</div>' : '');
   }
 
+  // Refresh the two planned routes without rebuilding the road graph.
+  function updateEstimates(){
+    if(document.hidden||state.planning||!state.path||!$('routeEta')?.querySelector('b'))return;
+    const traffic=getTraffic?.();
+    state.eta=estimateRouteEta(state.path,traffic);
+    state.altEta=state.altPath?estimateRouteEta(state.altPath,traffic):null;
+    refreshStatus();
+  }
+  setInterval(updateEstimates,30000);
+  document.addEventListener('visibilitychange',updateEstimates);
   let planVersion=0;
   async function plan() {
     const ticket=++planVersion;
