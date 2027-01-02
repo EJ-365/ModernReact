@@ -1,3 +1,4 @@
+import {jetRanger} from './jet-ranger.js';
 import {liveAirFeed} from './feeds/live-air.js';
 import {setupFlightSearch} from './flight-search.js';
 import {trafficSummary,modeledSlowdown,reportedSlowdown} from './hotspots.js';
@@ -4694,62 +4695,7 @@ function makeMilHeli(kind){
 }
 function makeTourHeli(col,acc,model){
   if(model&&MIL_HELI[model])return makeMilHeli(model);
-  /* Bell 206 JetRanger-class: egg cabin with a big glass nose, white belly, slim boom with upper/lower fin, tall skids, 2-blade rotor */
-  const g=new THREE.Group();
-  const paint=new THREE.MeshPhongMaterial({color:col,specular:0x666666,shininess:70});
-  const accM=acc!=null?new THREE.MeshPhongMaterial({color:acc,specular:0x555555,shininess:60}):paint;
-  const belly=acc!=null?accM:new THREE.MeshPhongMaterial({color:0xf2f3f5,specular:0x777777,shininess:70});
-  const dark=new THREE.MeshPhongMaterial({color:0x202328,specular:0x222222,shininess:20});
-  const metal=new THREE.MeshPhongMaterial({color:0xb4bac0,specular:0x999999,shininess:80});
-  const glass=new THREE.MeshPhongMaterial({color:0x14222e,specular:0xcfe0ee,shininess:140,transparent:true,opacity:0.62,depthWrite:false,side:THREE.DoubleSide});
-  const add=(geo,m,x,y,z,rx=0,ry=0,rz=0)=>{const me=new THREE.Mesh(geo,m);me.position.set(x,y,z);me.rotation.set(rx,ry,rz);g.add(me);return me;};
-  /* cabin: one lofted shell (rounded nose, flat floor, tapering into the boom), glazed nose, chin windows, white belly */
-  const st=[[2.5,0.05,1.2,0.95,2],[2.25,0.55,1.7,0.42,2.2],[1.75,0.82,2.0,0.25,2.4],[0.9,0.9,2.08,0.2,2.8],[-0.3,0.9,2.05,0.22,3],[-1.1,0.82,2.0,0.4,3],[-1.7,0.55,1.92,0.95,2.6],[-2.15,0.26,1.72,1.25,2.2],[-2.4,0.05,1.6,1.35,2]];
-  add(seLoft(st,-2.4,2.5),paint,0,0,0);
-  add(seLoft(st,-1.9,2.45,1.75,TAU-1.75,0.006,36,14),belly,0,0,0);
-  add(seLoft(st,0.95,2.5,-1.3,1.3,0,18,20,0.012),glass,0,0,0);
-  for(const sd of [1,-1])add(seLoft(st,1.55,2.46,sd>0?1.78:-2.4,sd>0?2.4:-1.78,0,10,6,0.014),glass,0,0,0);
-  add(seLoft(st,0.93,2.5,-0.035,0.035,0,18,2,0.022),paint,0,0,0);                                 /* centre windshield post */
-  for(const sd of [1,-1]){
-    add(new THREE.BoxGeometry(0.03,0.5,0.75),glass,sd*0.91,1.32,0.85);                           /* front door window */
-    add(new THREE.BoxGeometry(0.03,0.45,0.6),glass,sd*0.91,1.32,0.0);                            /* rear door window */
-    add(new THREE.BoxGeometry(0.035,0.05,1.7),dark,sd*0.915,1.04,0.45);                          /* door sill line */
-    for(const z of [1.3,0.42,-0.42])add(new THREE.BoxGeometry(0.035,0.95,0.035),dark,sd*0.915,1.3,z);  /* door edges */
-  }
-  /* engine/transmission fairing behind the mast, exhaust stack, rotor mast */
-  add(seLoft([[1.0,0.05,2.12,2.0,2],[0.6,0.5,2.45,1.95,3],[-0.9,0.52,2.5,1.95,3],[-1.9,0.34,2.3,1.8,2.6],[-2.5,0.08,2.0,1.65,2]],-2.5,1.0),paint,0,0,0);
-  add(new THREE.CylinderGeometry(0.13,0.15,0.3,10),dark,0,2.25,-1.35,-0.6);                                  /* exhaust */
-  add(new THREE.CylinderGeometry(0.09,0.14,0.55,10),dark,0,2.55,0.15);                                       /* mast */
-  /* slim tail boom rising slightly to the fins, horizontal stabiliser with endplates, upper + lower vertical fin */
-  add(new THREE.CylinderGeometry(0.1,0.24,4.6,12),paint,0,1.42,-3.85,Math.PI/2-0.03);
-  add(new THREE.BoxGeometry(1.5,0.05,0.36),paint,0,1.45,-4.6);
-  for(const sd of [1,-1])add(new THREE.BoxGeometry(0.05,0.36,0.34),accM,sd*0.75,1.5,-4.6);
-  add(new THREE.BoxGeometry(0.06,1.15,0.6),accM,0,2.0,-6.1,-0.42);                                           /* upper fin */
-  add(new THREE.BoxGeometry(0.06,0.6,0.42),accM,0,1.08,-6.05,0.45);                                          /* ventral fin */
-  add(new THREE.CylinderGeometry(0.05,0.05,0.5,6),metal,0,0.9,-5.9,0.4);                                     /* tail skid */
-  /* tall skids: curved cross tubes down to long skids with upturned toes */
-  for(const sd of [1,-1]){
-    add(new THREE.CapsuleGeometry(0.055,3.5,4,8),metal,sd*0.95,-0.2,0.35,Math.PI/2);
-    add(new THREE.CylinderGeometry(0.055,0.055,0.45,8),metal,sd*0.95,-0.08,2.25,-0.9);                       /* upturned toe */
-    for(const zz of [1.3,-0.55]){const t=add(new THREE.CylinderGeometry(0.05,0.05,1.25,8),metal,sd*0.74,0.3,zz,0,0,sd*0.42);t.castShadow=true;}
-  }
-  for(const zz of [1.3,-0.55])add(new THREE.CylinderGeometry(0.05,0.05,1.0,8),metal,0,0.55,zz,0,0,Math.PI/2);  /* cross-tube tops under the belly */
-  /* 2-blade teetering main rotor */
-  const rotor=new THREE.Group();rotor.position.set(0,2.85,0.15);g.add(rotor);
-  rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.16,12),dark));
-  const bladeM=new THREE.MeshPhongMaterial({color:0x22252a,specular:0x222222,shininess:20,transparent:true,opacity:0.6,depthWrite:false});
-  const disc=new THREE.Mesh(new THREE.CircleGeometry(5.3,40),new THREE.MeshBasicMaterial({color:0x2a2e33,transparent:true,opacity:0.12,side:THREE.DoubleSide,depthWrite:false}));
-  disc.rotation.x=-Math.PI/2;disc.position.y=0.06;rotor.add(disc);
-  const blade=new THREE.Mesh(new THREE.BoxGeometry(0.32,0.04,10.4),bladeM);blade.position.y=0.06;rotor.add(blade);
-  /* 2-blade tail rotor on the left of the fin */
-  const tail=new THREE.Group();tail.position.set(-0.14,1.72,-6.05);g.add(tail);
-  {const b=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.12,1.3),dark);tail.add(b);tail.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.12,8),dark).rotateZ(Math.PI/2));}
-  add(new THREE.CircleGeometry(0.12,14),new THREE.MeshBasicMaterial({color:0xfff6dc}),0,0.42,2.3,0.6,0,0);  /* landing light under the nose */
-  const beacon=add(new THREE.SphereGeometry(0.11,8,6),new THREE.MeshBasicMaterial({color:0xff3030,transparent:true,opacity:0.4}),0,2.38,-1.0);
-  /* red/green side lights, white tail light and strobes like a real Bell 206; beacon flashes */
-  g.userData.rotor=rotor;g.userData.prop=tail;g.userData.beacon=beacon.material;g.userData.gearDrop=0.26;g.userData.nav=addNavLights(g,1.1,-4);
-  g.traverse(o=>{if(o.isMesh)o.castShadow=true;});disc.castShadow=false;g.userData.rotorBlur={blade:bladeM,disc};
-  return g;
+  return jetRanger(col,acc,addNavLights);
 }
 function makeMilitary(kind,col,acc){
   /* F-16 Fighting Falcon (~15 m) or C-130 Hercules (~30 m), built in metres facing +z */
@@ -4910,7 +4856,7 @@ function makeHeli(col,actype){
   g.scale.setScalar(mk?1:1.45);
   g.traverse((o)=>{if(o.isMesh)o.castShadow=false;});
   const ud=g.userData;
-  g.userData={strobe:{opacity:0},beacon:{opacity:0},acClass:'heli',rotor:ud.rotor,rotor2:ud.rotor2,tRotor:ud.prop,rotorBlur:ud.rotorBlur,gearDrop:ud.gearDrop,nav:ud.nav};
+  g.userData={strobe:{opacity:0},beacon:ud.beacon||{opacity:0},acClass:'heli',rotor:ud.rotor,rotor2:ud.rotor2,tRotor:ud.prop,rotorBlur:ud.rotorBlur,gearDrop:ud.gearDrop,nav:ud.nav};
   return g;
 }
 /* Classify ADS-B type → airliner | prop | heli */
