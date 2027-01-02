@@ -233,7 +233,7 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
   }
   function update(dt){
     const elapsed=(performance.now()-started)/1000;
-    dt=document.hidden?0:Math.min(.25,Math.max(0,dt||.05));refresh-=dt;
+    dt=document.hidden?0:Math.min(.25,Math.max(0,Number.isFinite(dt)?dt:.05));refresh-=dt;
     const p=S.p,traffic=getTraffic(),roads=traffic?.carriageways||[];
     cam.target.copy(p);camGoal.target.copy(p);cam.radius=camGoal.radius=6;
     if(planning||failure||!path){lights?.update(null);bars?.update(false)}
@@ -255,6 +255,7 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
     const {a,i}=path;
     if(route)target.copy(path.to);else target.fromArray(a,i);
     const gap=p.distanceTo(target);
+    const grade=(target.y-p.y)/Math.max(.1,Math.hypot(target.x-p.x,target.z-p.z));
     if(gap>.001)path.yaw=Math.atan2(target.x-p.x,target.z-p.z);
     let wait=false;
     if(path.joining&&gap>1){
@@ -292,7 +293,7 @@ export function createWalk({gps=null,source:sourceName='',cycling=false,scene,ca
     stride=(stride+step/(1.24*model.height))%1;
     const t=stride*2*Math.PI;
     effort+=(Math.min(1,S.v)-effort)*(1-Math.exp(-dt*14));
-    lights?.update(p,yaw,lighting?.value,window._nightF||0);
+    lights?.update(p,yaw,lighting?.value,window._nightF||0,S.v,dt,grade);
     bars?.update(view===0&&Math.abs(offset)<.95,dt>0?step/dt:0,t,offset);
     if(pedal)pedal(S.odo,window._nightF||0);else model.animate(t,effort,elapsed,window._nightF??window._htsNightF??0);
     if(!fingers.size&&auto&&view!==3){offset=Math.atan2(Math.sin(offset),Math.cos(offset))*Math.exp(-dt*1.65);tilt*=Math.exp(-dt*1.65);}

@@ -180,7 +180,14 @@ export function pedestrian(index,style,outfit={}){
    }else line(hip,navy,.003,[[s*.089,-.06,0],[s*.081,-.22,0],[s*(wide?.085:.072),-.408,0]],0x979aa8);
    const boot=shoeStyle==='boot',high=shoeStyle==='high',slip=shoeStyle==='slip';
    const sole=boot?dark:ivory;
-   oval(foot,dark,0,-.061,.048,.13,.028,.267);
+   // Flat contact patch, rolled toe, heel counter and pull tab.
+   form(foot,dark,[[-.075,0,0,.036],[-.075,.058,.113,.036],[-.07,.065,.132,.047],[-.057,.066,.136,.05],[-.054,0,0,.05]]);
+   oval(foot,shoes,0,.006,-.065,.093,.069,.031,0,0x9299a2,true);
+   oval(foot,sole,0,.024,-.081,.027,.015,.008,0,undefined,true);
+   if(!slip){
+     oval(foot,shoes,0,.01,.052,.077,.036,.103,0,0x999999);
+     for(const side of [-1,1])line(foot,sole,.003,[[side*.037,.021,.022],[-side*.037,.024,.05],[side*.035,.017,.08]]);
+   }
    oval(foot,sole,0,-.047,.049,.132,.036,.269,0,undefined,boot||high);
    oval(foot,shoes,0,-.023,.047,.124,.079,.245);
    oval(foot,shoes,0,.004,-.019,.122,.103,.122);

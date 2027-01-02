@@ -33,5 +33,17 @@ test('bike lights follow rider, support manual override and clean up',t=>{
  lamp.update(p,.7,'auto',1);assert.ok(rig.visible&&rig.position.equals(p));assert.equal(rig.rotation.y,.7);
  lamp.update(p,0,'off',1);assert.equal(rig.visible,false);
  lamp.update(p,0,'on',0);assert.ok(rig.visible);
+ lamp.update(p,0,"on",0,8,.1,.04);const reach=rig.children[0].scale.y,tail=rig.children[1].material.opacity;
+ lamp.update(p,0,"on",0,3,.1,.04);assert.ok(rig.children[0].scale.y<reach);assert.ok(rig.children[1].material.opacity>tail);
  lamp.dispose();assert.equal(scene.children.length,0);
+});
+
+test('I-69 short deck continuation retains grade through the ramp split',async()=>{
+ const {solveHeights,profile}=await import('../src/render/houston-roads.js');
+ const roads=[[0,0,100,0],[100,0,100.7,0],[100.7,0,180,0],[100.7,0,180,30]].map((p,i)=>({p,h:i===3?'motorway_link':'motorway',b:i===0}));
+ const {H,ends}=solveHeights(roads);
+ const {ys}=profile(roads[1],ends[1],H);
+ assert.notEqual(ends[1].a,ends[1].b);
+ assert.ok(ys.at(-1)>5 && Math.abs(ys[0]-ys.at(-1))<.05);
+ assert.equal(ys.at(-1),profile(roads[3],ends[3],H).ys[0]);
 });

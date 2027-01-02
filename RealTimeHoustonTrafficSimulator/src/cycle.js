@@ -59,6 +59,11 @@ export function bicycle(person,prefs={}){
    bar(crank,steel,[s*.079,0,0],[s*.079,s*.16,0],.015);
    bar(crank,rubber,[s*.08,s*.16,0],[s*.17,s*.16,0],.016);
  }
+ // Mounts share the frame batches, including when lights are off.
+ bar(root,steel,[0,.972,.52],[0,.972,.613],.046);
+ bar(root,rubber,[0,.972,.551],[0,.972,.608],.052);
+ bar(root,steel,[0,.78,-.154],[0,.78,-.30],.014);
+ add(root,rubber,new T.BoxGeometry(.116,.056,.041).translate(0,.78,-.303));
  for(const [parent,parts] of pieces)for(const [mat,partsList] of parts)parent.add(new T.Mesh(mergeGeometries(partsList),mat));
  return (meters,night)=>{
    person.animate(0,0,meters,night);
